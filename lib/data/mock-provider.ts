@@ -890,8 +890,10 @@ export class MockDataProvider implements DataProvider {
   }
 
   async getTasaActual() {
-    const ordenadas = [...db.tasas_cambio].sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
-    return ordenadas[0] ?? null;
+    return dataCache.fetchOr("tasa:actual", async () => {
+      const ordenadas = [...db.tasas_cambio].sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+      return ordenadas[0] ?? null;
+    });
   }
 
   async createTasa(input: { tasa: number; fuente?: "BCV" | "manual" }): Promise<TasaCambio> {

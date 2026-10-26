@@ -33,6 +33,11 @@ export function pct(valor: number | null | undefined): string {
 
 export function fecha(iso: string | null | undefined): string {
   if (!iso) return "—";
+  const str = iso.slice(0, 10);
+  const match = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) {
+    return `${match[3]}/${match[2]}/${match[1]}`;
+  }
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -40,9 +45,14 @@ export function fecha(iso: string | null | undefined): string {
 
 export function fechaCorta(iso: string | null | undefined): string {
   if (!iso) return "—";
+  const str = iso.slice(0, 10);
+  const match = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) {
+    return `${match[3]}/${match[2]}`;
+  }
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("es-VE", { day: "2-digit", month: "short" });
+  return d.toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit" });
 }
 
 export function fechaHora(iso: string | null | undefined): string {

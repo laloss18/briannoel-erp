@@ -6,7 +6,6 @@ import { ScoreEstrellas } from "@/components/clientes/score-estrellas";
 import { numero, usd } from "@/lib/format";
 import {
   DEUDA_ESTADO_LABELS,
-  UBICACION_FUENTE_LABELS,
 } from "@/lib/labels";
 import type { Cliente } from "@/types";
 
@@ -99,9 +98,6 @@ export function ClienteInfoHeader({
               Ubicación del cliente
             </span>
           </div>
-          <Badge tone="neutral" size="sm">
-            {UBICACION_FUENTE_LABELS[cliente.ubicacion_fuente]}
-          </Badge>
         </div>
         <div className="flex items-baseline justify-between text-xs text-muted">
           <span className="font-medium text-foreground/80 truncate pr-2">{cliente.direccion}</span>

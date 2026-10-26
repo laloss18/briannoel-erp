@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, Plus, Search, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
+import { MapPin, Pencil, Plus, Search, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
 import { ClienteCard } from "@/components/clientes/cliente-card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -18,6 +18,7 @@ import { coincideTelefono, numero } from "@/lib/format";
 import {
   filtrarClientes,
   puedeCapturarCliente,
+  puedeEditarCliente,
   puedeEliminarCliente,
   puedeVerMontos,
 } from "@/lib/permisos";
@@ -384,6 +385,17 @@ export default function ClientesPage() {
 
   function menuCliente(cliente: Cliente): CardAction[] {
     const items: CardAction[] = [];
+
+    if (user && puedeEditarCliente(user.role, user.id, cliente)) {
+      items.push({
+        key: "editar",
+        label: "Editar",
+        description: "Modificar datos del cliente",
+        icon: Pencil,
+        ariaLabel: `Editar cliente ${cliente.nombre}`,
+        onSelect: () => router.push(`/clientes/${cliente.id}/editar`),
+      });
+    }
 
     if (puedeEliminar) {
       items.push({

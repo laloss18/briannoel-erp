@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { InfoHint } from "@/components/ui/info-hint";
-import { fechaCorta, usd } from "@/lib/format";
+import { fecha, usd } from "@/lib/format";
 import type { AlertaPreventiva } from "@/lib/kpis";
 
 export type OrdenVencimientos = "urgencia_asc" | "saldo_desc" | "factura_desc";
@@ -116,7 +116,7 @@ export function VencimientosProximosCard({ alertas, nombreCliente }: Vencimiento
 
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
                   <span className="font-medium text-foreground/80">
-                    Fecha límite: {fechaCorta(a.fechaVencimiento)}
+                    Fecha límite: {fecha(a.fechaVencimiento)}
                   </span>
                   <span>·</span>
                   <span>Factura {usd(a.montoTotalUsd)}</span>

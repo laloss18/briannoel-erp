@@ -44,6 +44,7 @@ export function CobroCard({
           </span>
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted mt-1">
             <IdChip>{reciboTexto}</IdChip>
+            <IdChip tone="primary">{METODO_PAGO_LABELS[cobro.metodo_pago]}</IdChip>
             <span>·</span>
             <span className="font-medium">{fechaHora(cobro.fecha_cobro)}</span>
             <span>·</span>
@@ -56,7 +57,7 @@ export function CobroCard({
         ) : null}
       </div>
 
-      {/* Bloque central: Monto dominante y método */}
+      {/* Bloque central: Monto dominante y responsable */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border/60 bg-surface-muted/70 px-3 py-2.5 text-xs">
         <div className="flex items-baseline gap-2">
           <span className="text-lg sm:text-xl font-extrabold text-foreground tracking-[-0.02em]">
@@ -69,10 +70,7 @@ export function CobroCard({
           ) : null}
         </div>
         <div className="flex items-center gap-1.5 ml-auto">
-          <Badge tone="primary">
-            {METODO_PAGO_LABELS[cobro.metodo_pago]}
-          </Badge>
-          <span className="text-muted truncate max-w-[140px] text-right text-xs">
+          <span className="text-muted truncate max-w-[180px] text-right text-xs">
             Por <strong className="text-foreground/90 font-medium">{cobradorNombre}</strong>
           </span>
         </div>

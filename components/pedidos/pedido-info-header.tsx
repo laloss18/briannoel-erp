@@ -18,17 +18,17 @@ export function PedidoInfoHeader({
 }: PedidoInfoHeaderProps) {
   return (
     <Card className="flex flex-col gap-3.5 p-4 sm:p-5 bg-surface shadow-card">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border/40">
-        <div className="flex flex-col min-w-0 flex-1">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 pb-3 border-b border-border/40">
+        <div className="flex flex-col min-w-0">
           <span className="text-xs text-muted font-medium">Cliente</span>
           <Link
             href={`/clientes/${pedido.cliente_id}`}
-            className="truncate text-base sm:text-lg font-bold text-primary hover:underline"
+            className="text-base sm:text-lg font-bold text-primary hover:underline break-words"
           >
             {cliente?.nombre ?? "Cliente"}
           </Link>
         </div>
-        <div className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-surface-muted px-3 py-1.5 border border-border/60">
+        <div className="inline-flex self-start sm:self-auto shrink-0 items-center gap-1.5 rounded-xl bg-surface-muted px-3 py-1.5 border border-border/60">
           <span className="text-xs font-semibold text-muted">Volumen:</span>
           <span className="text-sm font-bold text-foreground">{numero(pedido.cantidad)} cajas</span>
         </div>

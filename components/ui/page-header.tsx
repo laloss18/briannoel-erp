@@ -10,12 +10,12 @@ export interface PageHeaderProps {
 
 export function PageHeader({ title, subtitle, action, className }: PageHeaderProps) {
   return (
-    <div className={cn("flex items-start justify-between gap-3", className)}>
-      <div className="flex flex-col gap-1">
+    <div className={cn("flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3", className)}>
+      <div className="flex flex-col gap-1 min-w-0">
         <h1 className="text-[26px] font-bold tracking-[-0.03em] text-foreground">{title}</h1>
         {subtitle ? <p className="text-sm text-muted">{subtitle}</p> : null}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? <div className="shrink-0 self-start sm:self-auto">{action}</div> : null}
     </div>
   );
 }

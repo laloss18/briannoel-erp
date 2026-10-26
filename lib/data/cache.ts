@@ -26,9 +26,9 @@ class MemoryCache {
   }
 
   /**
-   * Almacena un valor con un TTL en milisegundos (por defecto 30 segundos).
+   * Almacena un valor con un TTL en milisegundos (por defecto 60 segundos).
    */
-  set<T>(key: string, data: T, ttlMs = 30_000): void {
+  set<T>(key: string, data: T, ttlMs = 60_000): void {
     this.store.set(key, {
       data,
       expiresAt: Date.now() + ttlMs,
@@ -38,7 +38,7 @@ class MemoryCache {
   /**
    * Ejecuta o recupera un valor memoizado mediante una función async si no está en caché.
    */
-  async fetchOr<T>(key: string, fetcher: () => Promise<T>, ttlMs = 30_000): Promise<T> {
+  async fetchOr<T>(key: string, fetcher: () => Promise<T>, ttlMs = 60_000): Promise<T> {
     const cached = this.get<T>(key);
     if (cached !== null) return cached;
     const fresh = await fetcher();

@@ -3,7 +3,7 @@
 import { MapPin } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { InfoHint } from "@/components/ui/info-hint";
-import { fechaCorta, numero, usd } from "@/lib/format";
+import { fecha, fechaCorta, numero, usd } from "@/lib/format";
 import type { ProyeccionCobranza7Dias } from "@/lib/kpis";
 
 export interface ProyeccionVencimientosCardProps {
@@ -26,7 +26,7 @@ export function ProyeccionVencimientosCard({ proyeccion }: ProyeccionVencimiento
           />
         </div>
         <span className="text-xs text-muted">
-          {fechaCorta(proyeccion.desde)} al {fechaCorta(proyeccion.hasta)}
+          {fecha(proyeccion.desde)} al {fecha(proyeccion.hasta)}
         </span>
       </div>
 

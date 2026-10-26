@@ -85,6 +85,7 @@ describe("ClienteCard", () => {
     );
     const inactivos = screen.getAllByText("Inactivo");
     expect(inactivos.length).toBe(1);
+    expect(screen.queryByText(/sin compra/i)).not.toBeInTheDocument();
   });
 
   it("oculta montos de deuda cuando verMontos es false", () => {

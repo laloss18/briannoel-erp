@@ -322,7 +322,7 @@ export default function HomePage() {
                   href={item.href}
                   className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-3.5 shadow-xs transition-all duration-160 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-card active:scale-[0.99]"
                 >
-                  <div className="flex items-start sm:items-center gap-3">
+                  <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                     <div
                       className={cn(
                         "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
@@ -337,7 +337,7 @@ export default function HomePage() {
                         <Receipt className="h-4.5 w-4.5" aria-hidden />
                       )}
                     </div>
-                    <div className="flex flex-col min-w-0">
+                    <div className="flex flex-col min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-bold text-foreground truncate">
                           {item.titulo}

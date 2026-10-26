@@ -4,8 +4,8 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
+import { ProfileMultiSelect } from "@/components/ui/profile-multi-select";
 import { ZoneMultiSelect } from "@/components/ui/zone-multi-select";
-import { cn } from "@/lib/cn";
 import { numero } from "@/lib/format";
 import {
   DEUDA_ESTADO_LABELS,
@@ -44,17 +44,6 @@ export function PedidosFiltrosModal({
 }: PedidosFiltrosModalProps) {
   function setFiltro<K extends keyof FiltrosPedidos>(campo: K, valor: FiltrosPedidos[K]) {
     onFiltrosChange((prev) => ({ ...prev, [campo]: valor }));
-  }
-
-  function toggleFiltroArray(campo: "promotoresIds" | "supervisoresIds", id: string) {
-    onFiltrosChange((prev) => {
-      const actuales = prev[campo];
-      const yaExiste = actuales.includes(id);
-      return {
-        ...prev,
-        [campo]: yaExiste ? actuales.filter((item) => item !== id) : [...actuales, id],
-      };
-    });
   }
 
   return (
@@ -144,81 +133,21 @@ export function PedidosFiltrosModal({
           />
         </div>
 
-        {/* Multi-selección de Promotores */}
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Promotores
-            </label>
-            {filtros.promotoresIds.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onFiltrosChange((prev) => ({ ...prev, promotoresIds: [] }))}
-                className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-              >
-                Limpiar ({filtros.promotoresIds.length})
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-2 rounded-xl border border-border bg-surface-muted/40">
-            {promotores.map((p) => {
-              const activo = filtros.promotoresIds.includes(p.id);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => toggleFiltroArray("promotoresIds", p.id)}
-                  className={cn(
-                    "min-h-10 px-3.5 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer",
-                    activo
-                      ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                      : "bg-surface text-muted border-border hover:border-primary/50 hover:text-foreground",
-                  )}
-                >
-                  {p.name}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* Multi-selección con búsqueda y orden A-Z de Promotores */}
+        <ProfileMultiSelect
+          label="Promotores"
+          profiles={promotores}
+          selectedIds={filtros.promotoresIds}
+          onChange={(ids) => onFiltrosChange((prev) => ({ ...prev, promotoresIds: ids }))}
+        />
 
-        {/* Multi-selección de Supervisores */}
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Supervisores
-            </label>
-            {filtros.supervisoresIds.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onFiltrosChange((prev) => ({ ...prev, supervisoresIds: [] }))}
-                className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-              >
-                Limpiar ({filtros.supervisoresIds.length})
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-2 rounded-xl border border-border bg-surface-muted/40">
-            {supervisores.map((s) => {
-              const activo = filtros.supervisoresIds.includes(s.id);
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => toggleFiltroArray("supervisoresIds", s.id)}
-                  className={cn(
-                    "min-h-10 px-3.5 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer",
-                    activo
-                      ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                      : "bg-surface text-muted border-border hover:border-primary/50 hover:text-foreground",
-                  )}
-                >
-                  {s.name}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* Multi-selección con búsqueda y orden A-Z de Supervisores */}
+        <ProfileMultiSelect
+          label="Supervisores"
+          profiles={supervisores}
+          selectedIds={filtros.supervisoresIds}
+          onChange={(ids) => onFiltrosChange((prev) => ({ ...prev, supervisoresIds: ids }))}
+        />
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Entrega desde" htmlFor="f-entrega-desde">
