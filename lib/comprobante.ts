@@ -1,13 +1,13 @@
-﻿import { fecha, usd, ves } from "@/lib/format";
+import { fecha, usd, ves } from "@/lib/format";
 import { METODO_PAGO_LABELS } from "@/lib/labels";
 import { idCorto } from "@/lib/pedidos";
 import { saldoPendienteUsd, type Cobro, type Pedido } from "@/types";
 
 export interface DatosComprobante {
   cobro: Cobro;
-  pedido: Pedido;
+  pedido?: Pedido | null;
   clienteNombre: string;
-  cobradorNombre: string;
+  cobradorNombre?: string;
 }
 
 /**
@@ -21,12 +21,13 @@ export function construirComprobante({
   cobradorNombre,
 }: DatosComprobante): string {
   const recibo = cobro.numero_recibo || `REC-${idCorto(cobro.id).replace("#", "")}`;
+  const pedidoId = pedido?.id || cobro.pedido_id;
   const lineas = [
     "*Briannoel — Comprobante de pago*",
     `Recibo: ${recibo}`,
     `Fecha: ${fecha(cobro.fecha_cobro)}`,
     `Cliente: ${clienteNombre}`,
-    `Pedido: ${idCorto(pedido.id)}`,
+    `Pedido: ${idCorto(pedidoId)}`,
     "",
     `Monto abonado: ${usd(cobro.monto_usd)}`,
   ];
@@ -35,11 +36,15 @@ export function construirComprobante({
   }
   lineas.push(`Método: ${METODO_PAGO_LABELS[cobro.metodo_pago]}`);
   if (cobro.numero_transaccion) lineas.push(`Referencia: ${cobro.numero_transaccion}`);
-  lineas.push(
-    "",
-    `Saldo actual del pedido: ${usd(saldoPendienteUsd(pedido))}`,
-    `Vence: ${fecha(pedido.fecha_vencimiento)}`,
-    `Atendido por: ${cobradorNombre}`,
-  );
+  if (pedido) {
+    lineas.push(
+      "",
+      `Saldo actual del pedido: ${usd(saldoPendienteUsd(pedido))}`,
+      `Vence: ${fecha(pedido.fecha_vencimiento)}`,
+    );
+  }
+  if (cobradorNombre) {
+    lineas.push(`Atendido por: ${cobradorNombre}`);
+  }
   return lineas.join("\n");
 }

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { CobroCard } from "@/components/cobros/cobro-card";
 import { CobroForm } from "@/components/cobros/cobro-form";
+import { ComprobanteModal } from "@/components/cobros/comprobante-modal";
 import type { CardAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -29,6 +30,7 @@ import {
   puedeRegistrarCobroCliente,
   puedeVerificarCobro,
 } from "@/lib/permisos";
+import { cobradoPorId } from "@/lib/cobros";
 import { esCobrable } from "@/lib/pedidos";
 import { useSession } from "@/lib/session/session-provider";
 import { saldoPendienteUsd, type Cliente, type Cobro, type Pedido, type Profile } from "@/types";
@@ -60,6 +62,7 @@ export default function CobrosPage() {
   const [modal, setModal] = useState(false);
   const [pedidoInicial, setPedidoInicial] = useState<string>("");
   const [cobroEditar, setCobroEditar] = useState<Cobro | null>(null);
+  const [cobroComprobante, setCobroComprobante] = useState<Cobro | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [busquedaQuery, setBusquedaQuery] = useState("");
   const [, startTransition] = useTransition();
@@ -349,6 +352,7 @@ export default function CobrosPage() {
                   menuItems={accionesCobro(c)}
                   puedeVerificar={verificaCobros}
                   onAlternarVerificado={(cobro) => void alternarVerificado(cobro)}
+                  onVerComprobante={(cobro) => setCobroComprobante(cobro)}
                 />
               </li>
             ))}
@@ -497,6 +501,21 @@ export default function CobrosPage() {
           </div>
         </div>
       </Modal>
+
+      <ComprobanteModal
+        isOpen={Boolean(cobroComprobante)}
+        onClose={() => setCobroComprobante(null)}
+        cobro={cobroComprobante}
+        cliente={cobroComprobante ? mapaClientes.get(cobroComprobante.cliente_id) : null}
+        pedido={
+          cobroComprobante && pedidos
+            ? pedidos.find((p) => p.id === cobroComprobante.pedido_id)
+            : null
+        }
+        cobradorNombre={
+          cobroComprobante ? nombrePerfil(cobradoPorId(cobroComprobante)) : undefined
+        }
+      />
     </div>
   );
 }

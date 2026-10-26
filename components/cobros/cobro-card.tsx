@@ -1,10 +1,11 @@
 "use client";
 
-import { ShieldCheck } from "lucide-react";
+import { Receipt, ShieldCheck } from "lucide-react";
 import { CardMenu, type CardAction } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { IdChip } from "@/components/ui/id-chip";
 import { fechaHora, usd, ves } from "@/lib/format";
 import { METODO_PAGO_LABELS } from "@/lib/labels";
 import { idCorto } from "@/lib/pedidos";
@@ -18,6 +19,7 @@ export interface CobroCardProps {
   menuItems?: CardAction[];
   puedeVerificar?: boolean;
   onAlternarVerificado?: (cobro: Cobro) => void;
+  onVerComprobante?: (cobro: Cobro) => void;
 }
 
 export function CobroCard({
@@ -27,6 +29,7 @@ export function CobroCard({
   menuItems = [],
   puedeVerificar = false,
   onAlternarVerificado,
+  onVerComprobante,
 }: CobroCardProps) {
   const cobradorNombre = nombrePerfil(cobradoPorId(cobro));
   const reciboTexto = cobro.numero_recibo || `REC-${idCorto(cobro.id)}`;
@@ -39,16 +42,13 @@ export function CobroCard({
           <span className="truncate text-base sm:text-lg font-bold text-foreground tracking-[-0.01em]">
             {clienteNombre}
           </span>
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted mt-0.5">
-            <span className="font-mono text-[11px] font-semibold text-foreground/80 bg-surface-muted px-1.5 py-0.5 rounded border border-border/50">
-              {reciboTexto}
-            </span>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted mt-1">
+            <IdChip>{reciboTexto}</IdChip>
             <span>·</span>
-            <span>{fechaHora(cobro.fecha_cobro)}</span>
+            <span className="font-medium">{fechaHora(cobro.fecha_cobro)}</span>
             <span>·</span>
-            <span className="font-mono text-[11px] font-bold text-foreground/80 bg-surface-muted px-1.5 py-0.5 rounded border border-border/50">
-              {idCorto(cobro.pedido_id)}
-            </span>
+            <span className="text-muted">Pedido</span>
+            <IdChip>{idCorto(cobro.pedido_id)}</IdChip>
           </div>
         </div>
         {menuItems.length > 0 ? (
@@ -72,13 +72,13 @@ export function CobroCard({
           <Badge tone="primary">
             {METODO_PAGO_LABELS[cobro.metodo_pago]}
           </Badge>
-          <span className="text-muted truncate max-w-[140px] text-right text-[11px]">
+          <span className="text-muted truncate max-w-[140px] text-right text-xs">
             Por <strong className="text-foreground/90 font-medium">{cobradorNombre}</strong>
           </span>
         </div>
       </div>
 
-      {/* Pie: Badges de verificación + Acción rápida */}
+      {/* Pie: Badges de verificación + Botón de Comprobante + Acción de Verificación */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
         <div className="flex flex-wrap items-center gap-1.5">
           {cobro.verificado ? (
@@ -92,22 +92,37 @@ export function CobroCard({
           {cobro.editado_en ? <Badge tone="warning">Editado</Badge> : null}
         </div>
 
-        {puedeVerificar && onAlternarVerificado ? (
-          <Button
-            variant={cobro.verificado ? "secondary" : "success"}
-            size="sm"
-            className="min-h-[44px] px-3.5 text-xs font-bold ml-auto"
-            aria-label={
-              cobro.verificado
-                ? `Sin verificar cobro de ${clienteNombre}`
-                : `Verificar cobro de ${clienteNombre}`
-            }
-            onClick={() => onAlternarVerificado(cobro)}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-            {cobro.verificado ? "Sin Verificar" : "Verificar"}
-          </Button>
-        ) : null}
+        <div className="flex items-center gap-1.5 ml-auto">
+          {onVerComprobante ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="min-h-11 px-3 text-xs font-semibold gap-1.5"
+              onClick={() => onVerComprobante(cobro)}
+              aria-label={`Ver comprobante de cobro de ${clienteNombre}`}
+            >
+              <Receipt className="h-3.5 w-3.5 text-primary" aria-hidden />
+              Comprobante
+            </Button>
+          ) : null}
+
+          {puedeVerificar && onAlternarVerificado ? (
+            <Button
+              variant={cobro.verificado ? "secondary" : "success"}
+              size="sm"
+              className="min-h-11 px-3.5 text-xs font-bold"
+              aria-label={
+                cobro.verificado
+                  ? `Sin verificar cobro de ${clienteNombre}`
+                  : `Verificar cobro de ${clienteNombre}`
+              }
+              onClick={() => onAlternarVerificado(cobro)}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+              {cobro.verificado ? "Sin Verificar" : "Verificar"}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </Card>
   );
