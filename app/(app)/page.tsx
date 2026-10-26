@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  AlertCircle,
   ArrowRight,
   BarChart3,
   ClipboardCheck,
@@ -81,6 +82,8 @@ export default function HomePage() {
     cantCobros,
     tabInbox,
     setTabInbox,
+    itemsAtencion,
+    tasaActual,
     loading,
   } = useDashboard(user);
 
@@ -93,11 +96,22 @@ export default function HomePage() {
       <PageHeader
         title={`Hola, ${primerNombre(user.name)}`}
         subtitle={`${ROLE_LABELS[user.role]} — Briannoel ERP`}
+        action={
+          tasaActual ? (
+            <div className="flex items-center gap-1.5 rounded-full border border-border/80 bg-surface px-3 py-1.5 shadow-2xs">
+              <span className="h-2 w-2 rounded-full bg-success animate-pulse" />
+              <span className="text-xs font-semibold text-muted">Tasa del día:</span>
+              <strong className="text-xs font-bold text-foreground font-mono">
+                1$ = {tasaActual.tasa.toFixed(2)} Bs
+              </strong>
+            </div>
+          ) : undefined
+        }
       />
 
       {/* Grid responsivo: 1 columna en móvil, 2 columnas equilibradas en desktop */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Columna Izquierda (lg:col-span-5): Acción Hero, Resumen y Acciones Rápidas */}
+        {/* Columna Izquierda (lg:col-span-5): Acción Hero, Requiere Atención, Resumen y Acciones Rápidas */}
         <div className="flex flex-col gap-5 lg:col-span-5">
           {/* Acción Hero Destacada para el Rol */}
           {acciones[0] ? (
@@ -125,9 +139,57 @@ export default function HomePage() {
             </Link>
           ) : null}
 
+          {/* Sección: Requiere tu atención */}
+          {itemsAtencion && itemsAtencion.length > 0 ? (
+            <section className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                  <AlertCircle className="h-3.5 w-3.5 text-warning" aria-hidden />
+                  Requiere tu atención
+                </h2>
+                <span className="text-xs font-bold text-warning font-mono bg-warning-soft px-2 py-0.5 rounded-full">
+                  {itemsAtencion.length}
+                </span>
+              </div>
+              <div className="flex flex-col gap-2">
+                {itemsAtencion.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    className="group flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-surface p-3 transition-[transform,box-shadow,border-color] duration-160 ease-out hover:-translate-y-0.5 hover:shadow-card hover:border-border-strong active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={cn(
+                          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold",
+                          item.tone === "danger"
+                            ? "bg-danger-soft text-danger"
+                            : item.tone === "warning"
+                              ? "bg-warning-soft text-warning"
+                              : "bg-info-soft text-info",
+                        )}
+                      >
+                        {item.count}
+                      </span>
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-sm font-bold text-foreground truncate">
+                          {item.titulo}
+                        </span>
+                        <span className="text-xs text-muted truncate">
+                          {item.descripcion}
+                        </span>
+                      </div>
+                    </div>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-1 group-hover:text-foreground" aria-hidden />
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
           {/* Resumen del día */}
           <section className="flex flex-col gap-2.5">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-muted">Resumen del día</h2>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-muted">Resumen del día</h2>
             <div className="grid grid-cols-2 gap-3">
               {stats
                 ? stats.map((stat) => (
@@ -135,7 +197,7 @@ export default function HomePage() {
                       key={stat.label}
                       className="flex flex-col justify-between gap-1 p-3.5 transition-[transform,box-shadow,border-color] duration-160 ease-out hover:shadow-card hover:border-border-strong"
                     >
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted">
                         {stat.label}
                       </p>
                       <p className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground">

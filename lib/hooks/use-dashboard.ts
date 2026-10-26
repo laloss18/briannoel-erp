@@ -5,7 +5,8 @@ import { getDataProvider } from "@/lib/data";
 import { resumenParaPerfil, type StatItem } from "@/lib/resumen";
 import { idCorto } from "@/lib/pedidos";
 import { usd } from "@/lib/format";
-import type { Cliente, Profile } from "@/types";
+import { calcularAtencion, type ItemAtencion } from "@/lib/atencion";
+import type { Cliente, Profile, TasaCambio } from "@/types";
 
 export type TabInbox = "todos" | "pedidos" | "cobros";
 
@@ -25,6 +26,8 @@ export interface ItemJornada {
 export function useDashboard(user: Profile | null) {
   const [stats, setStats] = useState<StatItem[] | null>(null);
   const [jornadaItems, setJornadaItems] = useState<ItemJornada[]>([]);
+  const [itemsAtencion, setItemsAtencion] = useState<ItemAtencion[]>([]);
+  const [tasaActual, setTasaActual] = useState<TasaCambio | null>(null);
   const [tabInbox, setTabInbox] = useState<TabInbox>("todos");
   const [loading, setLoading] = useState(true);
 
@@ -37,9 +40,12 @@ export function useDashboard(user: Profile | null) {
       provider.listPedidos(),
       provider.listCobros(),
       provider.listVisitas(),
-    ]).then(([clientes, pedidos, cobros, visitas]) => {
+      provider.getTasaActual ? provider.getTasaActual() : Promise.resolve(null),
+    ]).then(([clientes, pedidos, cobros, visitas, tasa]) => {
       if (!activo) return;
       setStats(resumenParaPerfil(user, { clientes, pedidos, cobros, visitas }));
+      setTasaActual(tasa);
+      setItemsAtencion(calcularAtencion(user, { pedidos, cobros, clientes }));
 
       const clientesMap = new Map<string, Cliente>();
       for (const c of clientes) clientesMap.set(c.id, c);
@@ -134,6 +140,8 @@ export function useDashboard(user: Profile | null) {
     cantCobros,
     tabInbox,
     setTabInbox,
+    itemsAtencion,
+    tasaActual,
     loading,
   };
 }
