@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { idCorto } from "@/lib/pedidos";
 import { PedidoCard } from "./pedido-card";
 import type { Pedido } from "@/types";
 
@@ -62,7 +63,7 @@ describe("PedidoCard", () => {
     expect(screen.getAllByText(/Pagado/i).length).toBeGreaterThan(0);
   });
 
-  it("renders a single non-redundant 'Pagado' badge for fully paid orders", () => {
+  it("renders a single non-redundant 'Pagado' indicator for fully paid orders", () => {
     const pedidoPagado: Pedido = {
       ...mockPedido,
       id: "ped-pagado-credito",
@@ -75,5 +76,33 @@ describe("PedidoCard", () => {
     render(<PedidoCard pedido={pedidoPagado} clienteNombre="Bodega Central" verMontos={true} />);
     expect(screen.getByText(/Crédito/i)).toBeInTheDocument();
     expect(screen.getByText(/^Pagado$/i)).toBeInTheDocument();
+  });
+
+  it("muestra IdChip y fecha formateada", () => {
+    render(<PedidoCard pedido={mockPedido} clienteNombre="Bodega Central" verMontos={true} />);
+    expect(screen.getByText(idCorto(mockPedido.id))).toBeInTheDocument();
+  });
+
+  it("muestra StatusBanner con mora cuando está vencido", () => {
+    const pedidoVencido: Pedido = {
+      ...mockPedido,
+      deuda_estado: "vencido",
+      fecha_vencimiento: "2026-10-20T10:00:00Z",
+    };
+    render(<PedidoCard pedido={pedidoVencido} clienteNombre="Bodega Central" verMontos={true} />);
+    expect(screen.getByText(/Vencido hace/i)).toBeInTheDocument();
+  });
+
+  it("renderiza botones de contacto 1-tap cuando se proporciona teléfono", () => {
+    render(
+      <PedidoCard
+        pedido={mockPedido}
+        clienteNombre="Bodega Central"
+        clienteTelefono="04122003719"
+        verMontos={true}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Llamar a Bodega Central" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "WhatsApp a Bodega Central" })).toBeInTheDocument();
   });
 });

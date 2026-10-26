@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, CreditCard, PackageCheck } from "lucide-react";
+import { CheckCircle2, CreditCard, Package, PackageCheck } from "lucide-react";
 import { CardActions, CardMenu, type CardAction } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ContactActions } from "@/components/ui/contact-actions";
+import { IdChip } from "@/components/ui/id-chip";
+import { StatusBanner } from "@/components/ui/status-banner";
 import { numero, fecha, usd } from "@/lib/format";
-import {
-  DEUDA_ESTADO_LABELS,
-  DEUDA_ESTADO_TONE,
-  TIPO_VENTA_TONE,
-} from "@/lib/labels";
-import { esCobrable, idCorto } from "@/lib/pedidos";
+import type { Tone } from "@/lib/labels";
+import { TIPO_VENTA_TONE } from "@/lib/labels";
+import { diasVencido, esCobrable, etapaEntrega, idCorto } from "@/lib/pedidos";
 import type { Pedido } from "@/types";
 import { saldoPendienteUsd } from "@/types";
 
@@ -26,6 +26,9 @@ export interface PedidoCardActions {
 export interface PedidoCardProps extends PedidoCardActions {
   pedido: Pedido;
   clienteNombre: string;
+  clienteTelefono?: string | null;
+  clienteLatitud?: number | null;
+  clienteLongitud?: number | null;
   verMontos: boolean;
   /** Acciones secundarias del menú contextual (⋯). */
   menuItems?: CardAction[];
@@ -34,6 +37,9 @@ export interface PedidoCardProps extends PedidoCardActions {
 export function PedidoCard({
   pedido,
   clienteNombre,
+  clienteTelefono,
+  clienteLatitud,
+  clienteLongitud,
   verMontos,
   onAprobar,
   onEntregar,
@@ -42,19 +48,18 @@ export function PedidoCard({
   menuItems = [],
 }: PedidoCardProps) {
   const saldo = saldoPendienteUsd(pedido);
-  const entregado =
-    Boolean(pedido.fecha_entrega) ||
-    ["entregado", "pagado_parcial", "pagado_total", "devuelto"].includes(pedido.estado);
   const puedeCobrar = Boolean(onCobrar && saldo > 0 && esCobrable(pedido.estado));
   const href = `/pedidos/${pedido.id}`;
   const hayAcciones = Boolean(onAprobar || onEntregar || puedeCobrar);
 
   const esPagadoTotal = pedido.estado === "pagado_total" || pedido.deuda_estado === "pagado";
-  const esPagadoParcial = pedido.estado === "pagado_parcial" || pedido.deuda_estado === "pagando";
+  const etapa = etapaEntrega(pedido.estado);
+  const diasMora = diasVencido(pedido.fecha_vencimiento);
 
   return (
     <Card className="group flex flex-col justify-between gap-3.5 p-4 sm:p-5 transition-[transform,box-shadow,border-color] duration-160 ease-out hover:shadow-card hover:border-border-strong active:scale-[0.985]">
       <div className="flex flex-col gap-3">
+        {/* Cabecera: Cliente, ID chip, fecha y menú */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col min-w-0 flex-1">
             <Link
@@ -63,10 +68,8 @@ export function PedidoCard({
             >
               {clienteNombre}
             </Link>
-            <div className="flex items-center gap-2 text-xs text-muted mt-1">
-              <span className="font-mono text-[11px] font-bold text-foreground/90 bg-surface-muted px-2 py-0.5 rounded border border-border/60">
-                {idCorto(pedido.id)}
-              </span>
+            <div className="flex items-center gap-2 text-xs text-muted mt-1 flex-wrap">
+              <IdChip>{idCorto(pedido.id)}</IdChip>
               <span>·</span>
               <span className="font-medium">
                 {pedido.fecha_entrega
@@ -78,41 +81,32 @@ export function PedidoCard({
           <CardMenu items={menuItems} className="-mr-1 -mt-1 shrink-0" />
         </div>
 
+        {/* Contacto 1-tap si hay datos */}
+        <ContactActions
+          nombre={clienteNombre}
+          telefono={clienteTelefono}
+          latitud={clienteLatitud}
+          longitud={clienteLongitud}
+        />
+
         <Link href={href} className="flex flex-col gap-2.5">
-          {/* Fila intermedia: Chips de Tipo de venta, Ciclo (Pedido/Entregado) y Cobro */}
+          {/* Fila de estado: Máximo 2 badges por tarjeta (Etapa entrega + Tipo de venta) */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* Ciclo físico destacado: si es Pedido captado/por entregar o ya Entregado */}
-            <Badge tone={entregado ? "success" : "info"}>
-              {entregado ? "Entregado" : "Por entregar"}
-            </Badge>
-            {/* Tipo de venta */}
+            <Badge tone={etapa.tone}>{etapa.label}</Badge>
             <Badge tone={TIPO_VENTA_TONE[pedido.tipo_venta]}>
               {pedido.tipo_venta === "credito" ? "Crédito" : "Contado"}
             </Badge>
-
-            {/* Estado financiero de deuda */}
-            {esPagadoTotal ? (
-              <Badge tone="success">Pagado</Badge>
-            ) : esPagadoParcial ? (
-              <Badge tone="warning">Pagado parcial</Badge>
-            ) : (
-              <Badge tone={DEUDA_ESTADO_TONE[pedido.deuda_estado]}>
-                {pedido.deuda_estado === "vencido"
-                  ? "Vencido en mora"
-                  : DEUDA_ESTADO_LABELS[pedido.deuda_estado]}
-              </Badge>
-            )}
           </div>
 
-          {/* Bloque cuantitativo y financiero claramente diferenciados */}
+          {/* Bloque cuantitativo y financiero */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border/60 bg-surface-muted/70 p-2.5 sm:px-3 sm:py-2.5 text-xs">
-            {/* Volumen físico separado a la izquierda */}
+            {/* Volumen físico */}
             <div className="inline-flex items-center gap-1.5 rounded-lg bg-surface border border-border/70 px-2.5 py-1 text-xs font-semibold text-foreground shadow-2xs">
-              <span className="text-muted font-normal text-[11px]">Volumen:</span>
+              <Package className="h-3.5 w-3.5 text-muted shrink-0" aria-hidden="true" />
               <span className="font-bold">{numero(pedido.cantidad)} cajas</span>
             </div>
 
-            {/* Balances financieros a la derecha */}
+            {/* Balances financieros tabulares (Solo si verMontos es true) */}
             {verMontos ? (
               <div className="flex items-baseline gap-2.5 ml-auto">
                 <span className="text-xs font-medium text-muted">
@@ -134,6 +128,19 @@ export function PedidoCard({
               </div>
             ) : null}
           </div>
+
+          {/* Banner de estado de deuda */}
+          {esPagadoTotal ? (
+            <StatusBanner tone="success">Pagado</StatusBanner>
+          ) : pedido.deuda_estado === "vencido" ? (
+            <StatusBanner tone="danger">
+              Vencido hace {diasMora} {diasMora === 1 ? "día" : "días"}
+            </StatusBanner>
+          ) : pedido.fecha_vencimiento ? (
+            <StatusBanner tone="neutral">
+              Vence {fecha(pedido.fecha_vencimiento)}
+            </StatusBanner>
+          ) : null}
         </Link>
       </div>
 
@@ -144,7 +151,7 @@ export function PedidoCard({
               variant="success"
               size="md"
               fullWidth
-              className="min-h-[48px] text-xs font-bold gap-2 sm:flex-1"
+              className="min-h-12 text-xs font-bold gap-2 sm:flex-1"
               disabled={procesando}
               onClick={() => onAprobar(pedido)}
             >
@@ -156,7 +163,7 @@ export function PedidoCard({
             <Button
               size="md"
               fullWidth
-              className="min-h-[48px] text-xs font-bold gap-2 sm:flex-1"
+              className="min-h-12 text-xs font-bold gap-2 sm:flex-1"
               disabled={procesando}
               onClick={() => onEntregar(pedido)}
             >
@@ -168,7 +175,7 @@ export function PedidoCard({
             <Button
               size="md"
               fullWidth
-              className="min-h-[48px] text-xs font-bold gap-2 sm:flex-1"
+              className="min-h-12 text-xs font-bold gap-2 sm:flex-1"
               disabled={procesando}
               onClick={() => onCobrar?.(pedido)}
             >

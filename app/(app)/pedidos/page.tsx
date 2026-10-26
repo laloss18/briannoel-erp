@@ -496,32 +496,38 @@ export default function PedidosPage() {
         />
       ) : (
         <ul className="grid grid-cols-1 md:grid-cols-2 gap-3.5 w-full">
-          {resultados.map((pedido) => (
-            <li key={pedido.id}>
-              <PedidoCard
-                pedido={pedido}
-                clienteNombre={nombreCliente(pedido.cliente_id)}
-                verMontos={verMontos}
-                procesando={procesando}
-                menuItems={menuPedido(pedido)}
-                onAprobar={
-                  puedeEvaluarPedido(user.role) && !procesando
-                    ? (p) => cambiarEstado(p, "evaluado")
-                    : undefined
-                }
-                onEntregar={
-                  puedeEntregarPedido(user.role) && !procesando
-                    ? (p) => cambiarEstado(p, "entregado")
-                    : undefined
-                }
-                onCobrar={
-                  puedeRegistrarCobroCliente(user.role)
-                    ? (p) => setPedidoCobro(p)
-                    : undefined
-                }
-              />
-            </li>
-          ))}
+          {resultados.map((pedido) => {
+            const cliente = mapaClientes.get(pedido.cliente_id);
+            return (
+              <li key={pedido.id}>
+                <PedidoCard
+                  pedido={pedido}
+                  clienteNombre={nombreCliente(pedido.cliente_id)}
+                  clienteTelefono={cliente?.telefono}
+                  clienteLatitud={cliente?.latitud}
+                  clienteLongitud={cliente?.longitud}
+                  verMontos={verMontos}
+                  procesando={procesando}
+                  menuItems={menuPedido(pedido)}
+                  onAprobar={
+                    puedeEvaluarPedido(user.role) && !procesando
+                      ? (p) => cambiarEstado(p, "evaluado")
+                      : undefined
+                  }
+                  onEntregar={
+                    puedeEntregarPedido(user.role) && !procesando
+                      ? (p) => cambiarEstado(p, "entregado")
+                      : undefined
+                  }
+                  onCobrar={
+                    puedeRegistrarCobroCliente(user.role)
+                      ? (p) => setPedidoCobro(p)
+                      : undefined
+                  }
+                />
+              </li>
+            );
+          })}
         </ul>
       )}
 
