@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Package, Plus, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { CobroForm } from "@/components/cobros/cobro-form";
 import { PedidoCard } from "@/components/pedidos/pedido-card";
+import { PedidosFiltrosModal } from "@/components/pedidos/pedidos-filtros-modal";
 import type { CardAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -12,8 +13,7 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
-import { LoadingScreen } from "@/components/ui/spinner";
-import { ZoneMultiSelect } from "@/components/ui/zone-multi-select";
+import { LoadingScreen, Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
 import { getDataProvider } from "@/lib/data";
 import { coincideTelefono, numero } from "@/lib/format";
@@ -45,39 +45,13 @@ import type {
   Zona,
 } from "@/types";
 
-interface FiltrosPedidos {
-  estado: EstadoPedido | "todos";
-  tipoVenta: TipoVenta | "";
-  deuda: DeudaEstado | "";
-  estadoCli: string;
-  zonasIds: string[];
-  entregaDesde: string;
-  entregaHasta: string;
-  vencDesde: string;
-  vencHasta: string;
-  promotoresIds: string[];
-  supervisoresIds: string[];
-  telefono: string;
-  documento: string;
-  sinCobrador: boolean;
-}
-
-const FILTROS_INICIALES: FiltrosPedidos = {
-  estado: "todos",
-  tipoVenta: "",
-  deuda: "",
-  estadoCli: "",
-  zonasIds: [],
-  entregaDesde: "",
-  entregaHasta: "",
-  vencDesde: "",
-  vencHasta: "",
-  promotoresIds: [],
-  supervisoresIds: [],
-  telefono: "",
-  documento: "",
-  sinCobrador: false,
-};
+import {
+  FILTROS_PEDIDOS_INICIALES as FILTROS_INICIALES,
+  PRESETS_PEDIDOS,
+  aplicarPresetPedidos,
+  determinarPresetActivo,
+  type FiltrosPedidos,
+} from "@/lib/pedidos-filtros";
 
 export default function PedidosPage() {
   const { user } = useSession();
@@ -109,6 +83,7 @@ export default function PedidosPage() {
       sinCobrador: params.get("sinCobrador") === "1",
     };
   });
+  const presetActivo = determinarPresetActivo(filtros);
   const [modalFiltros, setModalFiltros] = useState(false);
   const [procesando, setProcesando] = useState(false);
   const [pedidoCobro, setPedidoCobro] = useState<Pedido | null>(null);
@@ -418,6 +393,28 @@ export default function PedidosPage() {
         }
       />
 
+      {/* Presets rápidos de ruta */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none -mx-1 px-1">
+        {PRESETS_PEDIDOS.map((preset) => {
+          const activo = presetActivo === preset.id;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => setFiltros((prev) => aplicarPresetPedidos(preset.id, prev))}
+              className={cn(
+                "inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer",
+                activo
+                  ? "bg-primary text-primary-foreground shadow-xs font-bold"
+                  : "bg-surface text-muted border border-border/80 hover:border-primary/50 hover:text-foreground",
+              )}
+            >
+              {preset.label}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="flex flex-col gap-2">
         <div className="flex gap-2">
           <div className="relative flex-1">
@@ -476,7 +473,15 @@ export default function PedidosPage() {
         ) : null}
       </div>
 
-      {resultados.length === 0 ? (
+      {pedidos === null ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 w-full">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Card key={i} className="flex h-36 items-center justify-center p-4">
+              <Spinner />
+            </Card>
+          ))}
+        </div>
+      ) : resultados.length === 0 ? (
         <EmptyState
           icon={Package}
           title={busqueda || hayFiltros ? "Sin resultados" : "No hay pedidos todavía"}
@@ -531,256 +536,19 @@ export default function PedidosPage() {
         </ul>
       )}
 
-      <Modal
+      <PedidosFiltrosModal
         open={modalFiltros}
-        titulo="Filtros de pedidos"
         onClose={() => setModalFiltros(false)}
-      >
-        <div className="flex flex-col gap-4">
-          <Field label="Estado del pedido" htmlFor="f-estado">
-            <Select
-              id="f-estado"
-              value={filtros.estado}
-              onChange={(e) => setFiltro("estado", e.target.value as FiltrosPedidos["estado"])}
-            >
-              <option value="todos">Todos los estados</option>
-              {(Object.keys(ESTADO_PEDIDO_LABELS) as EstadoPedido[]).map((e) => (
-                <option key={e} value={e}>
-                  {ESTADO_PEDIDO_LABELS[e]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Tipo de venta" htmlFor="f-tipo">
-              <Select
-                id="f-tipo"
-                value={filtros.tipoVenta}
-                onChange={(e) =>
-                  setFiltro("tipoVenta", e.target.value as FiltrosPedidos["tipoVenta"])
-                }
-              >
-                <option value="">Todos</option>
-                {(["credito", "contado"] as const).map((t) => (
-                  <option key={t} value={t}>
-                    {TIPO_VENTA_LABELS[t]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Estado de deuda" htmlFor="f-deuda">
-              <Select
-                id="f-deuda"
-                value={filtros.deuda}
-                onChange={(e) => setFiltro("deuda", e.target.value as FiltrosPedidos["deuda"])}
-              >
-                <option value="">Todas</option>
-                {(Object.keys(DEUDA_ESTADO_LABELS) as DeudaEstado[]).map((d) => (
-                  <option key={d} value={d}>
-                    {DEUDA_ESTADO_LABELS[d]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-
-          {/* Filtro por Estado Geográfico */}
-          <Field label="Estado geográfico" htmlFor="f-estado-cli">
-            <Select
-              id="f-estado-cli"
-              value={filtros.estadoCli}
-              onChange={(e) => {
-                const valor = e.target.value;
-                setFiltros((prev) => ({
-                  ...prev,
-                  estadoCli: valor,
-                  zonasIds: [], // Reiniciar zonas al cambiar estado
-                }));
-              }}
-            >
-              <option value="">Todos los estados</option>
-              {estados.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.nombre}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          {/* Selección Múltiple de Zonas con Selector Escalable */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Zonas {filtros.estadoCli ? "(del estado seleccionado)" : ""}
-            </label>
-            <ZoneMultiSelect
-              zonas={zonasFiltradasPorEstado}
-              selectedIds={filtros.zonasIds}
-              onChange={(ids) => setFiltros((prev) => ({ ...prev, zonasIds: ids }))}
-              placeholder="Buscar zona por nombre..."
-            />
-          </div>
-
-          {/* Multi-selección de Promotores */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted">
-                Promotores
-              </label>
-              {filtros.promotoresIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setFiltros((prev) => ({ ...prev, promotoresIds: [] }))}
-                  className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-                >
-                  Limpiar ({filtros.promotoresIds.length})
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-2 rounded-xl border border-border bg-surface-muted/40">
-              {promotores.map((p) => {
-                const activo = filtros.promotoresIds.includes(p.id);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => toggleFiltroArray("promotoresIds", p.id)}
-                    className={cn(
-                      "min-h-10 px-3.5 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer",
-                      activo
-                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-surface text-muted border-border hover:border-primary/50 hover:text-foreground",
-                    )}
-                  >
-                    {p.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Multi-selección de Supervisores */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted">
-                Supervisores
-              </label>
-              {filtros.supervisoresIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setFiltros((prev) => ({ ...prev, supervisoresIds: [] }))}
-                  className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-                >
-                  Limpiar ({filtros.supervisoresIds.length})
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-2 rounded-xl border border-border bg-surface-muted/40">
-              {supervisores.map((s) => {
-                const activo = filtros.supervisoresIds.includes(s.id);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => toggleFiltroArray("supervisoresIds", s.id)}
-                    className={cn(
-                      "min-h-10 px-3.5 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer",
-                      activo
-                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-surface text-muted border-border hover:border-primary/50 hover:text-foreground",
-                    )}
-                  >
-                    {s.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Entrega desde" htmlFor="f-entrega-desde">
-              <Input
-                id="f-entrega-desde"
-                type="date"
-                value={filtros.entregaDesde}
-                onChange={(e) => setFiltro("entregaDesde", e.target.value)}
-              />
-            </Field>
-            <Field label="Entrega hasta" htmlFor="f-entrega-hasta">
-              <Input
-                id="f-entrega-hasta"
-                type="date"
-                value={filtros.entregaHasta}
-                onChange={(e) => setFiltro("entregaHasta", e.target.value)}
-              />
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Vence desde" htmlFor="f-venc-desde">
-              <Input
-                id="f-venc-desde"
-                type="date"
-                value={filtros.vencDesde}
-                onChange={(e) => setFiltro("vencDesde", e.target.value)}
-              />
-            </Field>
-            <Field label="Vence hasta" htmlFor="f-venc-hasta">
-              <Input
-                id="f-venc-hasta"
-                type="date"
-                value={filtros.vencHasta}
-                onChange={(e) => setFiltro("vencHasta", e.target.value)}
-              />
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Teléfono" htmlFor="f-telefono">
-              <Input
-                id="f-telefono"
-                inputMode="tel"
-                value={filtros.telefono}
-                onChange={(e) => setFiltro("telefono", e.target.value)}
-                placeholder="Ej: 412"
-              />
-            </Field>
-            <Field label="Cédula / RIF" htmlFor="f-documento">
-              <Input
-                id="f-documento"
-                inputMode="numeric"
-                value={filtros.documento}
-                onChange={(e) => setFiltro("documento", e.target.value)}
-                placeholder="Ej: 12345678"
-              />
-            </Field>
-          </div>
-
-          <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl bg-surface-muted/70 px-3 py-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={filtros.sinCobrador}
-              onChange={(e) => setFiltro("sinCobrador", e.target.checked)}
-              className="h-4 w-4 accent-primary"
-            />
-            Solo pedidos sin cobrador asignado
-          </label>
-
-          <div className="flex gap-3 pt-1">
-            <Button
-              variant="secondary"
-              className="flex-1"
-              onClick={() => setFiltros(FILTROS_INICIALES)}
-              disabled={!hayFiltros}
-            >
-              Limpiar filtros
-            </Button>
-            <Button className="flex-[2]" onClick={() => setModalFiltros(false)}>
-              Ver {numero(resultados.length)} pedidos
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        filtros={filtros}
+        onFiltrosChange={setFiltros}
+        estados={estados}
+        zonasFiltradasPorEstado={zonasFiltradasPorEstado}
+        promotores={promotores}
+        supervisores={supervisores}
+        totalResultados={resultados.length}
+        hayFiltros={hayFiltros}
+        onLimpiarFiltros={() => setFiltros(FILTROS_INICIALES)}
+      />
 
       <Modal
         open={pedidoCobro !== null}
