@@ -140,7 +140,7 @@ npm run dev          # Next.js dev server ✅
 npm run build        # Build de producción ✅
 npm run lint         # ESLint ✅
 npm run typecheck    # TypeScript --noEmit ✅ (requiere `npm run build` previo: genera .next/types)
-npm test             # Vitest (36 suites, 141 tests passing) ✅
+npm test             # Vitest (37 suites, 145 tests passing) ✅
 npx playwright test  # Playwright E2E (Desktop + Móvil) ✅
 npm run db:migrate   # ⏳ Supabase migrations — pendiente
 ```

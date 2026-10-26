@@ -110,7 +110,7 @@ export function VencimientosProximosCard({ alertas, nombreCliente }: Vencimiento
                       ? "Vence hoy"
                       : a.diasRestantes === 1
                       ? "Vence mañana"
-                      : `Vence en ${a.diasRestantes} días`}
+                      : `En ${a.diasRestantes} días`}
                   </Badge>
                 </div>
 

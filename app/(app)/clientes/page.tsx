@@ -79,9 +79,9 @@ function clasificarScore(score: number): FiltroScore {
 }
 
 const SCORE_LABELS: Record<Exclude<FiltroScore, "">, string> = {
-  alto: "Score alto (70-100)",
-  medio: "Score medio (40-69)",
-  bajo: "Score bajo (0-39)",
+  alto: "Score alto",
+  medio: "Score medio",
+  bajo: "Score bajo",
 };
 
 const NUEVOS_LABELS: Record<Exclude<FiltroNuevos, "">, string> = {

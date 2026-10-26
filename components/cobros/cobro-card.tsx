@@ -44,7 +44,6 @@ export function CobroCard({
           </span>
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted mt-1">
             <IdChip>{reciboTexto}</IdChip>
-            <IdChip tone="primary">{METODO_PAGO_LABELS[cobro.metodo_pago]}</IdChip>
             <span>·</span>
             <span className="font-medium">{fechaHora(cobro.fecha_cobro)}</span>
             <span>·</span>
@@ -76,9 +75,12 @@ export function CobroCard({
         </div>
       </div>
 
-      {/* Pie: Badges de verificación + Botón de Comprobante + Acción de Verificación */}
+      {/* Pie: Badges de método de pago y verificación + Botón de Comprobante + Acción de Verificación */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
         <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone="primary">
+            {METODO_PAGO_LABELS[cobro.metodo_pago]}
+          </Badge>
           {cobro.verificado ? (
             <Badge tone="success">
               <ShieldCheck className="h-3.5 w-3.5 mr-0.5 inline-block" aria-hidden />

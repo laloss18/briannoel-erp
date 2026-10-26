@@ -67,7 +67,7 @@ export function ClienteCard({
                   </Badge>
                 ) : sinPedidosRecientes ? (
                   <Badge tone="warning" size="sm" className="shrink-0">
-                    &gt;15d sin compra
+                    Sin compras
                   </Badge>
                 ) : null}
               </div>

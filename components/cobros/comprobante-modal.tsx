@@ -134,7 +134,7 @@ export function ComprobanteModal({
               </Badge>
             ) : (
               <Badge tone="neutral" size="sm">
-                Pendiente de verificación
+                Por verificar
               </Badge>
             )}
           </div>

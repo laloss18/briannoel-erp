@@ -11,7 +11,7 @@ El proyecto se encuentra en **fase funcional frontend completa** con proveedor d
 - **17 rutas interactivas** adaptadas para campo móvil (`375px`) y operación de escritorio (`1280px` con layouts de 2 columnas `lg:grid-cols-12`).
 - **Sistema de Diseño de 3 capas** en Tailwind CSS v4 (`Primitive → Semantic → Component`) con soporte completo para modo claro/oscuro y contraste accesible WCAG AA.
 - **5 roles operativos** (`promotor`, `supervisor`, `cobrador`, `admin`, `owner`) con permisos granulares y conmutador de sesión en vivo para pruebas.
-- **Suite de pruebas** unitarias con Vitest (36 suites, 141 tests pasando) y pruebas E2E de navegación con Playwright.
+- **Suite de pruebas** unitarias con Vitest (37 suites, 145 tests pasando) y pruebas E2E de navegación con Playwright.
 
 ---
 
