@@ -266,6 +266,14 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 - **Consecuencia:** Los KPIs pasan de ser un reporte contable retrospectivo a una herramienta preventiva y de optimización de rutas de campo.
 - **Resuelve:** Requerimiento del dueño para maximizar el valor de la analítica del ERP en ruta.
 
+### ADR-36 — Gestión de Precios de Venta por Producto y Venta Multi-producto
+- **Decisión:** Los roles `owner` y `admin` tienen facultad exclusiva para configurar y actualizar los precios unitarios base de venta a crédito y a contado desde el panel de ajustes (`/mas/ajustes`).
+  1. **Moneda referencial:** Los precios se configuran en USD por unidad (`precio_unitario_credito` y `precio_unitario_contado`).
+  2. **Catálogo de productos:** Actualmente el catálogo cuenta con el producto principal "Galletas Trigo de Oro 90g". La arquitectura de configuración (`configuracion`, `AppConfig`) y de persistencia queda desacoplada para admitir múltiples productos con precios independientes en futuras iteraciones.
+  3. **Adopción en pedidos:** Todo pedido nuevo adopta automáticamente el precio base vigente según su tipo de venta (`credito` o `contado`), manteniendo la posibilidad de ajuste manual en el pedido si el rol tiene permiso.
+- **Consecuencia:** Se elimina el hardcodeo de precios y se permite a la empresa reaccionar ágilmente a cambios de costos o políticas de pricing sin necesidad de despliegues de código.
+- **Resuelve:** Requerimiento del dueño para modificar precios de productos con miras a ventas multi-producto.
+
 ---
 
 ## Decisiones de diseño propuestas (vetables)

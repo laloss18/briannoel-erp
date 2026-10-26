@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Plus, ShieldCheck, UserRound } from "lucide-react";
+import { Check, Package, Plus, ShieldCheck, UserRound } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -13,7 +14,7 @@ import { getDataProvider } from "@/lib/data";
 import { ROLE_LABELS } from "@/lib/labels";
 import { useSession } from "@/lib/session/session-provider";
 import type { Profile, Role } from "@/types";
-import { ROLES } from "@/types";
+import { PRODUCTO, ROLES } from "@/types";
 
 interface FormUsuario {
   nombre: string;
@@ -47,6 +48,12 @@ export default function AjustesPage() {
   const [creando, setCreando] = useState(false);
   const [errorUsuario, setErrorUsuario] = useState<string | null>(null);
 
+  const [precioCredito, setPrecioCredito] = useState("");
+  const [precioContado, setPrecioContado] = useState("");
+  const [guardandoPrecios, setGuardandoPrecios] = useState(false);
+  const [mensajePrecios, setMensajePrecios] = useState<string | null>(null);
+  const [errorPrecios, setErrorPrecios] = useState<string | null>(null);
+
   const puedeGestionarUsuarios = user?.role === "admin" || user?.role === "owner";
 
   useEffect(() => {
@@ -68,11 +75,23 @@ export default function AjustesPage() {
   useEffect(() => {
     if (!puedeGestionarUsuarios) return;
     let activo = true;
-    getDataProvider()
-      .listProfiles()
-      .then((p) => {
-        if (activo) setProfiles(p);
-      });
+    const provider = getDataProvider();
+    Promise.all([provider.listProfiles(), provider.getConfig()]).then(([p, cfg]) => {
+      if (!activo) return;
+      setProfiles(p);
+      const rowCredito = cfg.find((c) => c.clave === "precio_unitario_credito");
+      const rowContado = cfg.find((c) => c.clave === "precio_unitario_contado");
+      if (rowCredito && typeof rowCredito.valor === "number") {
+        setPrecioCredito(String(rowCredito.valor));
+      } else {
+        setPrecioCredito("2");
+      }
+      if (rowContado && typeof rowContado.valor === "number") {
+        setPrecioContado(String(rowContado.valor));
+      } else {
+        setPrecioContado("2");
+      }
+    });
     return () => {
       activo = false;
     };
@@ -131,6 +150,33 @@ export default function AjustesPage() {
     }
   }
 
+  async function guardarPrecios(e: React.FormEvent) {
+    e.preventDefault();
+    setMensajePrecios(null);
+    setErrorPrecios(null);
+    const nCredito = Number(precioCredito.replace(",", "."));
+    const nContado = Number(precioContado.replace(",", "."));
+    if (!Number.isFinite(nCredito) || nCredito <= 0) {
+      setErrorPrecios("Ingresa un precio válido a crédito.");
+      return;
+    }
+    if (!Number.isFinite(nContado) || nContado <= 0) {
+      setErrorPrecios("Ingresa un precio válido a contado.");
+      return;
+    }
+    setGuardandoPrecios(true);
+    try {
+      const provider = getDataProvider();
+      await provider.updateConfigClave("precio_unitario_credito", nCredito);
+      await provider.updateConfigClave("precio_unitario_contado", nContado);
+      setMensajePrecios("Precios actualizados exitosamente.");
+    } catch {
+      setErrorPrecios("No se pudieron guardar los precios. Intenta de nuevo.");
+    } finally {
+      setGuardandoPrecios(false);
+    }
+  }
+
   const listaUsuarios = (profiles ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
 
   return (
@@ -183,7 +229,73 @@ export default function AjustesPage() {
 
         {puedeGestionarUsuarios ? (
           <section className="flex flex-col gap-3 lg:col-span-7">
-            <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-foreground">Precios de venta de productos</h2>
+              <p className="text-xs text-muted">Configuración de precios unitarios base por tipo de venta</p>
+            </div>
+
+            <Card className="flex flex-col gap-4 p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-3 border-b border-border/60 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                    <Package className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-foreground">{PRODUCTO}</p>
+                    <p className="text-xs text-muted">Producto principal del catálogo</p>
+                  </div>
+                </div>
+                <Badge tone="success" size="sm">
+                  Catálogo activo
+                </Badge>
+              </div>
+
+              <form onSubmit={guardarPrecios} className="flex flex-col gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Field label="Precio a Crédito ($ USD por caja)" htmlFor="precio-credito" required>
+                    <Input
+                      id="precio-credito"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      value={precioCredito}
+                      onChange={(e) => setPrecioCredito(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Precio a Contado ($ USD por caja)" htmlFor="precio-contado" required>
+                    <Input
+                      id="precio-contado"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      value={precioContado}
+                      onChange={(e) => setPrecioContado(e.target.value)}
+                    />
+                  </Field>
+                </div>
+
+                {errorPrecios ? <p className="text-xs font-medium text-danger">{errorPrecios}</p> : null}
+                {mensajePrecios ? (
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-success">
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    {mensajePrecios}
+                  </p>
+                ) : null}
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  className="min-h-11 text-xs font-bold gap-2 self-start"
+                  disabled={guardandoPrecios}
+                >
+                  {guardandoPrecios ? <Spinner className="h-4 w-4" /> : <Check className="h-4 w-4" />}
+                  Guardar precios
+                </Button>
+              </form>
+            </Card>
+
+            <div className="flex items-center justify-between gap-3 pt-3">
               <h2 className="text-lg font-semibold text-foreground">Usuarios ({listaUsuarios.length})</h2>
               <Button size="sm" onClick={() => setModal(true)}>
                 <Plus className="h-4 w-4" aria-hidden />
