@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -9,6 +10,7 @@ import {
   Clock,
   Package,
   PackagePlus,
+  Pencil,
   Receipt,
   Truck,
   UserPlus,
@@ -21,8 +23,10 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Segmented } from "@/components/ui/segmented";
 import { Spinner } from "@/components/ui/spinner";
+import { TasaModal } from "@/components/tasa/tasa-modal";
 import { ROLE_LABELS } from "@/lib/labels";
 import type { AppRoute } from "@/lib/navigation";
+import { puedeEditarTasa } from "@/lib/permisos";
 import { useSession } from "@/lib/session/session-provider";
 import { useDashboard } from "@/lib/hooks/use-dashboard";
 import { cn } from "@/lib/cn";
@@ -74,6 +78,7 @@ function primerNombre(nombre: string): string {
 
 export default function HomePage() {
   const { user } = useSession();
+  const [modalTasa, setModalTasa] = useState(false);
   const {
     stats,
     jornadaItems,
@@ -98,13 +103,27 @@ export default function HomePage() {
         subtitle={`${ROLE_LABELS[user.role]} — Briannoel ERP`}
         action={
           tasaActual ? (
-            <div className="flex items-center gap-1.5 rounded-full border border-border/80 bg-surface px-3 py-1.5 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => puedeEditarTasa(user.role) && setModalTasa(true)}
+              className={cn(
+                "flex items-center gap-1.5 rounded-full border border-border/80 bg-surface px-3 py-1.5 shadow-2xs text-left",
+                puedeEditarTasa(user.role) &&
+                  "cursor-pointer hover:border-primary/50 transition-colors",
+              )}
+              title={
+                puedeEditarTasa(user.role) ? "Haz clic para actualizar la tasa" : undefined
+              }
+            >
               <span className="h-2 w-2 rounded-full bg-success animate-pulse" />
               <span className="text-xs font-semibold text-muted">Tasa del día:</span>
               <strong className="text-xs font-bold text-foreground font-mono">
                 1$ = {tasaActual.tasa.toFixed(2)} Bs
               </strong>
-            </div>
+              {puedeEditarTasa(user.role) ? (
+                <Pencil className="h-3 w-3 text-muted ml-0.5" aria-hidden="true" />
+              ) : null}
+            </button>
           ) : undefined
         }
       />
@@ -354,6 +373,17 @@ export default function HomePage() {
           </div>
         </section>
       </div>
+
+      {puedeEditarTasa(user.role) ? (
+        <TasaModal
+          open={modalTasa}
+          onClose={() => setModalTasa(false)}
+          tasaActual={tasaActual?.tasa}
+          onActualizado={() => {
+            window.location.reload();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

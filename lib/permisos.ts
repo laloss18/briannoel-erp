@@ -166,3 +166,15 @@ export function puedeEliminarPedido(role: Role): boolean {
 export function puedeGestionarStock(role: Role): boolean {
   return role === "supervisor" || role === "admin" || role === "owner";
 }
+
+/* --------------------------- Tasa y Precios ---------------------------- */
+
+/** Edición o registro de la tasa de cambio del día (solo owner y admin). */
+export function puedeEditarTasa(role: Role): boolean {
+  return role === "owner" || role === "admin";
+}
+
+/** Edición de precios base de productos (solo owner y admin). */
+export function puedeEditarPrecios(role: Role): boolean {
+  return role === "owner" || role === "admin";
+}

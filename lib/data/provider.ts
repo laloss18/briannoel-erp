@@ -176,7 +176,9 @@ export interface DataProvider {
   listNominas(): Promise<Nomina[]>;
   listTasas(): Promise<TasaCambio[]>;
   getTasaActual(): Promise<TasaCambio | null>;
+  createTasa(input: { tasa: number; fuente?: "BCV" | "manual" }): Promise<TasaCambio>;
   getConfig(): Promise<Configuracion[]>;
+  updateConfigClave(clave: string, valor: number | string | boolean): Promise<Configuracion>;
 
   sincronizar(): Promise<SyncResult>;
 }

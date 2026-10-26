@@ -892,8 +892,48 @@ export class MockDataProvider implements DataProvider {
     return ordenadas[0] ?? null;
   }
 
+  async createTasa(input: { tasa: number; fuente?: "BCV" | "manual" }): Promise<TasaCambio> {
+    const ahora = new Date().toISOString();
+    const nueva: TasaCambio = {
+      id: `tasa-${Date.now()}`,
+      fecha: ahora.slice(0, 10),
+      moneda_origen: "USD",
+      moneda_destino: "VES",
+      tasa: input.tasa,
+      fuente: (input.fuente as any) || "BCV",
+      created_at: ahora,
+    };
+    db.tasas_cambio.unshift(nueva);
+    dataCache.clear();
+    return nueva;
+  }
+
   async getConfig() {
     return dataCache.fetchOr("config", async () => [...db.configuracion]);
+  }
+
+  async updateConfigClave(
+    clave: string,
+    valor: number | string | boolean,
+  ): Promise<Configuracion> {
+    let row = db.configuracion.find((c) => c.clave === clave);
+    const ahora = new Date().toISOString();
+    if (row) {
+      row.valor = valor;
+      row.updated_at = ahora;
+    } else {
+      row = {
+        id: `cfg-${Date.now()}`,
+        clave,
+        valor,
+        descripcion: null,
+        created_at: ahora,
+        updated_at: ahora,
+      };
+      db.configuracion.push(row);
+    }
+    dataCache.clear();
+    return row;
   }
 
   async sincronizar(): Promise<SyncResult> {

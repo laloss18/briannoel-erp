@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   esGestionClientes,
   puedeEditarCobro,
+  puedeEditarPrecios,
+  puedeEditarTasa,
   puedeEliminarCliente,
   puedeEliminarPedido,
   puedeVerMontos,
@@ -26,6 +28,14 @@ describe("permisos de cobro (ADR-24)", () => {
     expect(puedeVerificarCobro("supervisor")).toBe(false);
     expect(puedeVerificarCobro("cobrador")).toBe(false);
     expect(puedeVerificarCobro("promotor")).toBe(false);
+  });
+
+  it("solo owner y admin pueden editar tasa del día y precios", () => {
+    for (const role of ROLES) {
+      const esperado = role === "owner" || role === "admin";
+      expect(puedeEditarTasa(role)).toBe(esperado);
+      expect(puedeEditarPrecios(role)).toBe(esperado);
+    }
   });
 });
 
