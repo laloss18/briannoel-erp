@@ -1,0 +1,60 @@
+import type { ComponentProps } from "react";
+import { cn } from "@/lib/cn";
+
+type Variant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "success";
+type Size = "sm" | "md" | "lg" | "compact";
+
+const VARIANT_CLASSES: Record<Variant, string> = {
+  primary:
+    "bg-primary text-primary-foreground shadow-[0_8px_20px_-10px_rgba(37,99,235,0.85)] hover:bg-primary-dark active:bg-primary-dark",
+  secondary:
+    "bg-surface text-foreground border border-border/80 shadow-soft hover:bg-surface-muted active:bg-surface-muted",
+  outline:
+    "bg-primary-soft text-primary border border-primary/20 hover:bg-[#dbe8ff] active:bg-[#dbe8ff]",
+  ghost:
+    "bg-transparent text-muted hover:bg-surface-muted hover:text-foreground active:bg-surface-muted",
+  danger:
+    "bg-danger text-white shadow-[0_8px_20px_-10px_rgba(185,28,28,0.85)] hover:brightness-110 active:brightness-95",
+  success:
+    "bg-success text-white shadow-[0_8px_20px_-10px_rgba(15,122,61,0.85)] hover:brightness-110 active:brightness-95",
+};
+
+const SIZE_CLASSES: Record<Size, string> = {
+  sm: "min-h-[44px] px-3.5 text-xs font-bold gap-1.5",
+  md: "min-h-[48px] px-4 text-sm font-bold gap-2",
+  lg: "min-h-[56px] px-6 text-base font-bold gap-2.5",
+  compact: "min-h-[36px] px-2.5 text-xs font-semibold gap-1",
+};
+
+export interface ButtonProps extends ComponentProps<"button"> {
+  variant?: Variant;
+  size?: Size;
+  fullWidth?: boolean;
+}
+
+export function Button({
+  variant = "primary",
+  size = "md",
+  fullWidth = false,
+  className,
+  type = "button",
+  ...props
+}: ButtonProps) {
+  return (
+    <button
+      type={type}
+      className={cn(
+        "inline-flex cursor-pointer select-none items-center justify-center rounded-[var(--radius-button)] font-bold tracking-[-0.01em]",
+        "transition-[background-color,border-color,color,box-shadow,transform,filter] duration-160 ease-out",
+        "active:scale-[0.98] motion-reduce:transform-none",
+        "disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        VARIANT_CLASSES[variant],
+        SIZE_CLASSES[size],
+        fullWidth && "w-full",
+        className,
+      )}
+      {...props}
+    />
+  );
+}

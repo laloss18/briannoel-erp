@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+@theme {
+  /* ========================================================================
+   * CAPA 1 & 2: TOKENS SEMÁNTICOS DE SUPERFICIE, TEXTO Y MARCA
+   * ======================================================================== */
+
+  /* Superficies y fondo */
+  --color-background: #f4f6fb;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eef2f8;
+  --color-surface-raised: #ffffff;
+
+  /* Texto reforzado para alto contraste solar (WCAG AA/AAA) */
+  --color-foreground: #0f172a;
+  --color-fg: #0f172a;
+  --color-muted: #334155;
+  --color-subtle: #64748b;
+
+  /* Líneas nítidas para delimitar superficies bajo luz intensa */
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+
+  /* Marca */
+  --color-primary: #2563eb;
+  --color-primary-dark: #1d4ed8;
+  --color-primary-soft: #e8f0ff;
+  --color-primary-foreground: #ffffff;
+  --color-primary-fg: #ffffff;
+  --color-on-primary: #ffffff;
+
+  /* Estados semánticos (texto con contraste AA sobre su fondo suave) */
+  --color-success: #0f7a3d;
+  --color-success-soft: #e3f7ea;
+  --color-warning: #8a5306;
+  --color-warning-soft: #fff3d6;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fde7e7;
+  --color-info: #075985;
+  --color-info-soft: #e3f4fd;
+  --color-offline: #475569;
+  --color-offline-soft: #e9eef5;
+
+  /* Escala semántica de severidad de mora (Aging Debt 0-15d, 16-30d, 31-60d, +60d) */
+  --color-aging-warn: #ea580c;
+  --color-aging-warn-text: #c2410c;
+  --color-aging-warn-soft: #ffedd5;
+  --color-aging-critical: #7f1d1d;
+  --color-aging-critical-soft: #fee2e2;
+
+  /* Compatibilidad con utilidades existentes */
+  --color-bg: #f4f6fb;
+  --color-card: #ffffff;
+  --color-card-foreground: #0f172a;
+
+  /* ========================================================================
+   * CAPA 3: TOKENS DE COMPONENTE (TIPOGRAFÍA, RADIOS Y ELEVACIÓN)
+   * ======================================================================== */
+
+  /* Tipografía */
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  /* Radios ergonómicos para maximizar espacio útil en móviles */
+  --radius-card: 16px;
+  --radius-button: 12px;
+  --radius-input: 12px;
+
+  /* Sombras nítidas y limpias complementadas con borde perimetral */
+  --shadow-soft: 0 1px 3px rgba(15, 23, 42, 0.05), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 16px -4px rgba(15, 23, 42, 0.08);
+  --shadow-float: 0 12px 32px -8px rgba(15, 23, 42, 0.16);
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+    min-height: 100dvh;
+    overscroll-behavior-y: none;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary-dark);
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+    border-radius: 10px;
+  }
+
+  /* Scrollbars discretas en escritorio */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-strong) transparent;
+  }
+
+  /* Prevenir zoom accidental en iOS al tocar inputs asegurando min 16px */
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+
+  /* Touch ergonomics para móviles */
+  button, a, input, select {
+    touch-action: manipulation;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility tap-highlight-none {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@utility touch-callout-none {
+  -webkit-touch-callout: none;
+}
