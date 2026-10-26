@@ -3,7 +3,6 @@ import {
   PRESETS_PEDIDOS,
   aplicarPresetPedidos,
   determinarPresetActivo,
-  type PresetPedidos,
   type FiltrosPedidos,
 } from "./pedidos-filtros";
 

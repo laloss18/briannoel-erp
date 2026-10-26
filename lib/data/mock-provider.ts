@@ -9,6 +9,8 @@ import type {
   Devolucion,
   Estado,
   EstadoPedido,
+  Configuracion,
+  TasaCambio,
   CedulaTipo,
   Municipio,
   Pedido,
@@ -900,7 +902,7 @@ export class MockDataProvider implements DataProvider {
       moneda_origen: "USD",
       moneda_destino: "VES",
       tasa: input.tasa,
-      fuente: (input.fuente as any) || "BCV",
+      fuente: (input.fuente ?? "BCV") as "BCV",
       created_at: ahora,
     };
     db.tasas_cambio.unshift(nueva);
@@ -916,21 +918,24 @@ export class MockDataProvider implements DataProvider {
     clave: string,
     valor: number | string | boolean,
   ): Promise<Configuracion> {
-    let row = db.configuracion.find((c) => c.clave === clave);
     const ahora = new Date().toISOString();
+    let row = db.configuracion.find((c) => c.clave === clave);
     if (row) {
       row.valor = valor;
       row.updated_at = ahora;
+      row.updated_by = null;
     } else {
-      row = {
+      const nueva: Configuracion = {
         id: `cfg-${Date.now()}`,
         clave,
         valor,
         descripcion: null,
+        updated_by: null,
         created_at: ahora,
         updated_at: ahora,
       };
-      db.configuracion.push(row);
+      db.configuracion.push(nueva);
+      row = nueva;
     }
     dataCache.clear();
     return row;

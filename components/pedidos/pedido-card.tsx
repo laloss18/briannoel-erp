@@ -10,7 +10,6 @@ import { ContactActions } from "@/components/ui/contact-actions";
 import { IdChip } from "@/components/ui/id-chip";
 import { StatusBanner } from "@/components/ui/status-banner";
 import { numero, fecha, usd } from "@/lib/format";
-import type { Tone } from "@/lib/labels";
 import { TIPO_VENTA_TONE } from "@/lib/labels";
 import { diasVencido, esCobrable, etapaEntrega, idCorto } from "@/lib/pedidos";
 import type { Pedido } from "@/types";
@@ -54,7 +53,7 @@ export function PedidoCard({
 
   const esPagadoTotal = pedido.estado === "pagado_total" || pedido.deuda_estado === "pagado";
   const etapa = etapaEntrega(pedido.estado);
-  const diasMora = diasVencido(pedido.fecha_vencimiento);
+  const diasMora = diasVencido(pedido);
 
   return (
     <Card className="group flex flex-col justify-between gap-3.5 p-4 sm:p-5 transition-[transform,box-shadow,border-color] duration-160 ease-out hover:shadow-card hover:border-border-strong active:scale-[0.985]">

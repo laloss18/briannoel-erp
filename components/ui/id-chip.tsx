@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 
-export interface IdChipProps extends ComponentProps<"span"> {}
+export type IdChipProps = ComponentProps<"span">;
 
 export function IdChip({ className, children, ...props }: IdChipProps) {
   return (

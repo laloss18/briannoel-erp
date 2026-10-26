@@ -6,7 +6,7 @@ const mockCreateTasa = vi.fn();
 
 vi.mock("@/lib/data", () => ({
   getDataProvider: () => ({
-    createTasa: (...args: any[]) => mockCreateTasa(...args),
+    createTasa: (input: { tasa: number; fuente?: "BCV" | "manual" }) => mockCreateTasa(input),
   }),
 }));
 

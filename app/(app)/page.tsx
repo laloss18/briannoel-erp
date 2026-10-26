@@ -342,7 +342,7 @@ export default function HomePage() {
                         <span className="text-sm font-bold text-foreground truncate">
                           {item.titulo}
                         </span>
-                        <Badge tone={item.badgeTone} className="capitalize text-[10px] py-0 px-2 font-medium">
+                        <Badge tone={item.badgeTone} className="capitalize text-xs py-0 px-2 font-medium">
                           {item.badgeLabel}
                         </Badge>
                       </div>
@@ -359,7 +359,7 @@ export default function HomePage() {
                           {item.montoPrincipal}
                         </span>
                         {item.montoSecundario && (
-                          <span className="text-[11px] font-medium text-muted">
+                          <span className="text-xs font-medium text-muted">
                             {item.montoSecundario}
                           </span>
                         )}

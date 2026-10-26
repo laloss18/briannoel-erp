@@ -87,7 +87,7 @@ export function PedidoCobrosList({
 
                   <div className="flex shrink-0 items-center gap-1">
                     {c.numero_recibo ? (
-                      <span className="font-mono text-[11px] font-bold text-primary bg-primary-soft/80 px-2 py-0.5 rounded-md border border-primary/20">
+                      <span className="font-mono text-xs font-bold text-primary bg-primary-soft/80 px-2 py-0.5 rounded-md border border-primary/20">
                         {c.numero_recibo}
                       </span>
                     ) : null}
@@ -111,7 +111,7 @@ export function PedidoCobrosList({
                     </span>
                   ) : null}
                   {c.numero_transaccion ? (
-                    <span className="font-mono text-[11px] text-muted font-medium bg-surface-muted px-1.5 py-0.5 rounded border border-border/50">
+                    <span className="font-mono text-xs text-muted font-medium bg-surface-muted px-1.5 py-0.5 rounded border border-border/50">
                       Ref: {c.numero_transaccion}
                     </span>
                   ) : null}

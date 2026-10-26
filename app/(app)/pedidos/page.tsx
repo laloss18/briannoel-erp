@@ -8,9 +8,9 @@ import { PedidoCard } from "@/components/pedidos/pedido-card";
 import { PedidosFiltrosModal } from "@/components/pedidos/pedidos-filtros-modal";
 import type { CardAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Field } from "@/components/ui/field";
-import { Input, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen, Spinner } from "@/components/ui/spinner";
@@ -41,7 +41,6 @@ import type {
   Municipio,
   Pedido,
   Profile,
-  TipoVenta,
   Zona,
 } from "@/types";
 

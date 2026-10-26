@@ -77,8 +77,6 @@ describe("ClienteCard", () => {
         verMontos={true}
         resumen={{
           pedidos: 2,
-          montoTotalUsd: 100,
-          saldoPendienteUsd: 0,
           diasUltimoPedido: 20,
           deudaEstado: null,
           deudaUsd: 0,
@@ -97,8 +95,6 @@ describe("ClienteCard", () => {
         verMontos={false}
         resumen={{
           pedidos: 1,
-          montoTotalUsd: 100,
-          saldoPendienteUsd: 50,
           diasUltimoPedido: 5,
           deudaEstado: "pendiente",
           deudaUsd: 50,

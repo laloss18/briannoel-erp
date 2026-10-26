@@ -25,7 +25,8 @@ vi.mock("@/lib/data", () => ({
       { id: "c-1", clave: "precio_unitario_credito", valor: 2.5, descripcion: null },
       { id: "c-2", clave: "precio_unitario_contado", valor: 2.0, descripcion: null },
     ],
-    updateConfigClave: (...args: any[]) => mockUpdateConfigClave(...args),
+    updateConfigClave: (...args: [string, number | string | boolean]) =>
+      mockUpdateConfigClave(...args),
   }),
 }));
 

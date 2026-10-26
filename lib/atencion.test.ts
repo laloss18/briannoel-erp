@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { calcularAtencion } from "./atencion";
-import type { Profile, Pedido, Cobro, Cliente } from "@/types";
+import type { Profile, Pedido, Cobro } from "@/types";
 
 const mockPromotor: Profile = {
   id: "u-promotor",
   role: "promotor",
   name: "Pedro Promotor",
   email: "pedro@briannoel.local",
-  activo: true,
-  telefono: null,
-  zona_asignada_id: null,
-  supervisor_id: null,
+  phone: "04121234567",
   created_at: "2026-10-01T00:00:00Z",
   updated_at: "2026-10-01T00:00:00Z",
 };
@@ -20,10 +17,7 @@ const mockSupervisor: Profile = {
   role: "supervisor",
   name: "Silvia Super",
   email: "silvia@briannoel.local",
-  activo: true,
-  telefono: null,
-  zona_asignada_id: null,
-  supervisor_id: null,
+  phone: "04121234568",
   created_at: "2026-10-01T00:00:00Z",
   updated_at: "2026-10-01T00:00:00Z",
 };
@@ -33,10 +27,7 @@ const mockCobrador: Profile = {
   role: "cobrador",
   name: "Carlos Cobrador",
   email: "carlos@briannoel.local",
-  activo: true,
-  telefono: null,
-  zona_asignada_id: null,
-  supervisor_id: null,
+  phone: "04121234569",
   created_at: "2026-10-01T00:00:00Z",
   updated_at: "2026-10-01T00:00:00Z",
 };
@@ -46,10 +37,7 @@ const mockOwner: Profile = {
   role: "owner",
   name: "Luis Dueño",
   email: "luis@briannoel.local",
-  activo: true,
-  telefono: null,
-  zona_asignada_id: null,
-  supervisor_id: null,
+  phone: "04121234570",
   created_at: "2026-10-01T00:00:00Z",
   updated_at: "2026-10-01T00:00:00Z",
 };
@@ -112,6 +100,20 @@ const baseCobro: Cobro = {
 };
 
 describe("calcularAtencion", () => {
+  it("para promotor detecta pedidos con mora de su cartera", () => {
+    const pedidoVencido: Pedido = {
+      ...basePedido,
+      promotor_id: "u-promotor",
+      deuda_estado: "vencido",
+    };
+    const items = calcularAtencion(mockPromotor, {
+      pedidos: [pedidoVencido],
+      cobros: [],
+      clientes: [],
+    });
+    expect(items.some((i) => i.id === "pedidos-vencidos" && i.count === 1)).toBe(true);
+  });
+
   it("para supervisor detecta pedidos captados por evaluar", () => {
     const items = calcularAtencion(mockSupervisor, {
       pedidos: [basePedido],

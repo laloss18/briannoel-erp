@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ComprobanteModal } from "./comprobante-modal";
-import type { Cobro, Cliente, Pedido } from "@/types";
+import type { Cobro, Cliente } from "@/types";
 
 const mockCobro: Cobro = {
   id: "cobro-1",

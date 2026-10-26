@@ -27,7 +27,7 @@ export function PagoRecibidoCard({ cobro }: PagoRecibidoCardProps) {
           <span className="text-xs font-semibold text-muted tracking-tight">
             {fecha(cobro.fecha_cobro)}
           </span>
-          <span className="font-mono text-[11px] font-bold text-primary bg-primary-soft/80 px-2 py-0.5 rounded-md border border-primary/20">
+          <span className="font-mono text-xs font-bold text-primary bg-primary-soft/80 px-2 py-0.5 rounded-md border border-primary/20">
             {reciboTexto}
           </span>
         </div>
@@ -36,7 +36,7 @@ export function PagoRecibidoCard({ cobro }: PagoRecibidoCardProps) {
             {usd(cobro.monto_usd)}
           </span>
           {tieneEquivalenteBs ? (
-            <span className="text-[11px] font-medium text-muted">
+            <span className="text-xs font-medium text-muted">
               ({tieneEquivalenteBs})
             </span>
           ) : null}
@@ -51,7 +51,7 @@ export function PagoRecibidoCard({ cobro }: PagoRecibidoCardProps) {
           </Badge>
           <Link
             href={`/pedidos/${cobro.pedido_id}`}
-            className="font-mono text-[11px] font-bold text-primary bg-surface-muted px-2 py-0.5 rounded border border-border/60 hover:border-primary/40 transition-colors"
+            className="font-mono text-xs font-bold text-primary bg-surface-muted px-2 py-0.5 rounded border border-border/60 hover:border-primary/40 transition-colors"
           >
             {idCorto(cobro.pedido_id)}
           </Link>

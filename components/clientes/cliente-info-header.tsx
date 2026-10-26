@@ -105,7 +105,7 @@ export function ClienteInfoHeader({
         </div>
         <div className="flex items-baseline justify-between text-xs text-muted">
           <span className="font-medium text-foreground/80 truncate pr-2">{cliente.direccion}</span>
-          <span className="font-mono text-[11px] text-muted shrink-0">
+          <span className="font-mono text-xs text-muted shrink-0">
             {cliente.latitud.toFixed(4)}, {cliente.longitud.toFixed(4)}
           </span>
         </div>
