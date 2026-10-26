@@ -11,7 +11,7 @@ El proyecto se encuentra en **fase funcional frontend completa** con proveedor d
 - **17 rutas interactivas** adaptadas para campo móvil (`375px`) y operación de escritorio (`1280px` con layouts de 2 columnas `lg:grid-cols-12`).
 - **Sistema de Diseño de 3 capas** en Tailwind CSS v4 (`Primitive → Semantic → Component`) con soporte completo para modo claro/oscuro y contraste accesible WCAG AA.
 - **5 roles operativos** (`promotor`, `supervisor`, `cobrador`, `admin`, `owner`) con permisos granulares y conmutador de sesión en vivo para pruebas.
-- **Suite de pruebas** unitarias con Vitest y pruebas E2E de navegación con Playwright.
+- **Suite de pruebas** unitarias con Vitest (32 suites, 129 tests pasando) y pruebas E2E de navegación con Playwright.
 
 ---
 
@@ -94,7 +94,7 @@ La jerarquía de verdad del proyecto es: **`docs/Backend_Schema.md` > `docs/PRD.
 
 | Documento | Propósito |
 |-----------|-----------|
-| [`docs/DECISIONES.md`](docs/DECISIONES.md) | **Registro de decisiones (ADRs 01–32)** — decisiones transversales de negocio y arquitectura. |
+| [`docs/DECISIONES.md`](docs/DECISIONES.md) | **Registro de decisiones (ADRs 01–36)** — decisiones transversales de negocio y arquitectura. |
 | [`docs/PRD.md`](docs/PRD.md) | Historias de usuario, reglas de negocio, KPIs y criterios de aceptación. |
 | [`docs/TRD.md`](docs/TRD.md) | Arquitectura técnica, endpoints API `/v1`, sincronización offline LWW y seguridad. |
 | [`docs/Backend_Schema.md`](docs/Backend_Schema.md) | Esquema PostgreSQL (16 tablas), índices, políticas RLS y tareas programadas en `pg_cron`. |

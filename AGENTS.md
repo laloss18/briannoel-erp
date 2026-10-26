@@ -140,7 +140,7 @@ npm run dev          # Next.js dev server ✅
 npm run build        # Build de producción ✅
 npm run lint         # ESLint ✅
 npm run typecheck    # TypeScript --noEmit ✅ (requiere `npm run build` previo: genera .next/types)
-npm test             # Vitest (20 suites, 55 tests passing) ✅
+npm test             # Vitest (32 suites, 129 tests passing) ✅
 npx playwright test  # Playwright E2E (Desktop + Móvil) ✅
 npm run db:migrate   # ⏳ Supabase migrations — pendiente
 ```
@@ -152,13 +152,14 @@ npm run db:migrate   # ⏳ Supabase migrations — pendiente
 - [x] docs/Appflow.md
 - [x] docs/Backend_Schema.md
 - [x] docs/UX_Design_Brief.md
-- [x] docs/DECISIONES.md (32 ADRs)
+- [x] docs/DECISIONES.md (36 ADRs)
 - [x] Skills instaladas (27 técnicas + 19 especialistas de The Agency curados)
 - [x] Validación cruzada + corrección de documentos (contradicciones y huecos resueltos; ver `docs/DECISIONES.md`)
 - [x] Inicializar proyecto Next.js 16.3 (`npm run build` / `lint` / `typecheck` / `test` pasan)
 - [x] Interfaz de usuario completa con datos mock (clientes, pedidos, cobros, KPIs, stock)
+- [x] Renovación visual y ergonómica UX/UI estilo Modern Fintech (T0-T12 completados y testeados)
 - [ ] Configurar Supabase (proyecto + 16 tablas + RLS + pg_cron)
-- [ ] Primer commit
+- [ ] PWA offline real (Serwist + cola de mutaciones IndexedDB)
 
 <!-- BEGIN:nextjs-agent-rules -->
 
