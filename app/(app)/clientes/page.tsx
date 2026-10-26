@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, MessageCircle, Phone, Plus, Search, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
+import { MapPin, Plus, Search, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
 import { ClienteCard } from "@/components/clientes/cliente-card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -384,37 +384,6 @@ export default function ClientesPage() {
 
   function menuCliente(cliente: Cliente): CardAction[] {
     const items: CardAction[] = [];
-
-    if (cliente.telefono) {
-      const telLimpio = cliente.telefono.replace(/\D/g, "");
-      const waNumero = telLimpio.startsWith("0")
-        ? `58${telLimpio.slice(1)}`
-        : telLimpio.startsWith("58")
-          ? telLimpio
-          : `58${telLimpio}`;
-
-      items.push({
-        key: "llamar",
-        label: "Llamar al cliente",
-        description: cliente.telefono,
-        icon: Phone,
-        ariaLabel: `Llamar a ${cliente.nombre}`,
-        onSelect: () => {
-          window.open(`tel:${cliente.telefono}`, "_self");
-        },
-      });
-
-      items.push({
-        key: "whatsapp",
-        label: "Enviar WhatsApp",
-        description: "Abrir conversación en chat",
-        icon: MessageCircle,
-        ariaLabel: `Escribir por WhatsApp a ${cliente.nombre}`,
-        onSelect: () => {
-          window.open(`https://wa.me/${waNumero}`, "_blank", "noopener,noreferrer");
-        },
-      });
-    }
 
     if (puedeEliminar) {
       items.push({
