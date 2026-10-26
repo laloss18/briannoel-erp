@@ -5,6 +5,7 @@ import {
   ArrowDownToLine,
   ArrowLeftRight,
   ArrowUpFromLine,
+  Package,
   PackageOpen,
   Pencil,
   SlidersHorizontal,
@@ -14,6 +15,7 @@ import { CardMenu } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { IdChip } from "@/components/ui/id-chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
@@ -216,78 +218,94 @@ export default function StockPage() {
             </Field>
           )}
 
-          {/* Tarjeta de inventario disponible */}
-          <Card className="flex flex-col items-center justify-center gap-1.5 p-6 bg-surface shadow-card">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted">{PRODUCTO}</span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-5xl sm:text-6xl font-extrabold tabular-nums tracking-tight text-foreground">
+          {/* Tarjeta Hero de inventario disponible */}
+          <Card className="flex flex-col gap-3 p-5 sm:p-6 bg-surface border border-border/80 shadow-card rounded-2xl">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                <Package className="h-4 w-4 text-primary" aria-hidden />
+                {PRODUCTO}
+              </span>
+              {actual >= 50 ? (
+                <Badge tone="success" size="sm">
+                  Stock disponible
+                </Badge>
+              ) : actual > 0 ? (
+                <Badge tone="warning" size="sm">
+                  Stock bajo (&lt;50)
+                </Badge>
+              ) : (
+                <Badge tone="danger" size="sm">
+                  Sin stock
+                </Badge>
+              )}
+            </div>
+
+            <div className="flex items-baseline gap-2.5 my-1">
+              <span className="text-5xl sm:text-6xl font-black font-mono tabular-nums tracking-tight text-foreground">
                 {actual}
               </span>
-              <span className="text-sm font-semibold text-muted">cajas</span>
+              <span className="text-base sm:text-lg font-bold text-muted">cajas</span>
             </div>
-            <p className="text-xs text-muted">Stock actual en el vehículo de ruta</p>
+
+            <p className="text-xs text-muted border-t border-border/50 pt-2.5">
+              Stock actual disponible en el vehículo para entrega inmediata en ruta
+            </p>
           </Card>
 
-          {/* Operaciones de stock: Cargar y Descargar como acciones prioritarias */}
-          <div className="flex flex-col gap-2.5">
-            <div className="grid grid-cols-2 gap-2.5">
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => {
-                  setTipo("carga");
-                  setError(null);
-                  setModal(true);
-                }}
-                className="min-h-[46px]"
-              >
-                <ArrowDownToLine className="h-4 w-4" aria-hidden />
-                Cargar stock
-              </Button>
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={() => {
-                  setTipo("descarga");
-                  setError(null);
-                  setModal(true);
-                }}
-                className="min-h-[46px]"
-              >
-                <ArrowUpFromLine className="h-4 w-4" aria-hidden />
-                Descargar
-              </Button>
-            </div>
-
-            {/* Acciones secundarias con área táctil accesible >= 44px */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setTipo("transferencia");
-                  setError(null);
-                  setModal(true);
-                }}
-                className="min-h-[44px] border border-border/80 bg-surface text-xs font-semibold"
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
-                Transferir
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setTipo("ajuste");
-                  setError(null);
-                  setModal(true);
-                }}
-                className="min-h-[44px] border border-border/80 bg-surface text-xs font-semibold"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
-                Ajuste manual
-              </Button>
-            </div>
+          {/* Operaciones de stock: Cuadrícula 2x2 táctil con min-h-12 (48px) */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => {
+                setTipo("carga");
+                setError(null);
+                setModal(true);
+              }}
+              className="min-h-12 text-xs font-bold gap-2"
+            >
+              <ArrowDownToLine className="h-4 w-4" aria-hidden />
+              Cargar stock
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setTipo("descarga");
+                setError(null);
+                setModal(true);
+              }}
+              className="min-h-12 text-xs font-bold gap-2"
+            >
+              <ArrowUpFromLine className="h-4 w-4" aria-hidden />
+              Descargar
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setTipo("transferencia");
+                setError(null);
+                setModal(true);
+              }}
+              className="min-h-12 text-xs font-bold gap-2"
+            >
+              <ArrowLeftRight className="h-4 w-4" aria-hidden />
+              Transferir
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setTipo("ajuste");
+                setError(null);
+                setModal(true);
+              }}
+              className="min-h-12 text-xs font-bold gap-2"
+            >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden />
+              Ajuste manual
+            </Button>
           </div>
         </div>
 
@@ -303,47 +321,57 @@ export default function StockPage() {
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {lista.map((m) => (
                 <li key={m.id}>
-                  <Card className="flex flex-col gap-1.5 p-3.5">
+                  <Card className="flex flex-col gap-2 p-3.5">
                     <div className="flex items-start justify-between gap-2">
-                      <span
-                        className={`text-lg font-bold tabular-nums ${
-                          m.cantidad >= 0 ? "text-success" : "text-danger"
-                        }`}
-                      >
-                        {m.cantidad >= 0 ? "+" : ""}
-                        {m.cantidad}
-                      </span>
-                      <CardMenu
-                        items={[
-                          {
-                            key: "editar",
-                            label: "Editar",
-                            icon: Pencil,
-                            ariaLabel: `Editar movimiento del ${fecha(m.created_at)}`,
-                            onSelect: () => {
-                              setEditando(m);
-                              setEditCantidad(String(m.cantidad));
-                              setEditNotas(m.notas ?? "");
-                              setError(null);
+                      <div className="flex items-baseline gap-1.5">
+                        <span
+                          className={`text-xl font-extrabold font-mono tabular-nums ${
+                            m.cantidad >= 0 ? "text-success" : "text-danger"
+                          }`}
+                        >
+                          {m.cantidad >= 0 ? "+" : ""}
+                          {m.cantidad}
+                        </span>
+                        <span className="text-xs font-semibold text-muted">cajas</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Badge tone={TIPO_MOVIMIENTO_STOCK_TONE[m.tipo_movimiento]}>
+                          {TIPO_MOVIMIENTO_STOCK_LABELS[m.tipo_movimiento]}
+                        </Badge>
+                        <CardMenu
+                          items={[
+                            {
+                              key: "editar",
+                              label: "Editar",
+                              icon: Pencil,
+                              ariaLabel: `Editar movimiento del ${fecha(m.created_at)}`,
+                              onSelect: () => {
+                                setEditando(m);
+                                setEditCantidad(String(m.cantidad));
+                                setEditNotas(m.notas ?? "");
+                                setError(null);
+                              },
                             },
-                          },
-                          {
-                            key: "eliminar",
-                            label: "Eliminar",
-                            icon: Trash2,
-                            tone: "danger",
-                            ariaLabel: `Eliminar movimiento del ${fecha(m.created_at)}`,
-                            onSelect: () => setEliminando(m),
-                          },
-                        ]}
-                      />
+                            {
+                              key: "eliminar",
+                              label: "Eliminar",
+                              icon: Trash2,
+                              tone: "danger",
+                              ariaLabel: `Eliminar movimiento del ${fecha(m.created_at)}`,
+                              onSelect: () => setEliminando(m),
+                            },
+                          ]}
+                        />
+                      </div>
                     </div>
-                    <span className="text-xs text-muted">{fecha(m.created_at)}</span>
-                    {m.notas ? <span className="text-xs text-muted">{m.notas}</span> : null}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <Badge tone={TIPO_MOVIMIENTO_STOCK_TONE[m.tipo_movimiento]}>
-                        {TIPO_MOVIMIENTO_STOCK_LABELS[m.tipo_movimiento]}
-                      </Badge>
+                    <div className="flex items-center gap-2 text-xs text-muted">
+                      <span>{fecha(m.created_at)}</span>
+                      {m.notas ? (
+                        <>
+                          <span>·</span>
+                          <span className="truncate">{m.notas}</span>
+                        </>
+                      ) : null}
                     </div>
                   </Card>
                 </li>
