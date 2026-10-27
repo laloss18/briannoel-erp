@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import {
+  CheckSquare,
   CreditCard,
   Pencil,
   Search,
   SlidersHorizontal,
+  Square,
   Trash2,
   Wallet,
   X,
@@ -13,6 +15,9 @@ import {
 import { CobroCard } from "@/components/cobros/cobro-card";
 import { CobroForm } from "@/components/cobros/cobro-form";
 import { ComprobanteModal } from "@/components/cobros/comprobante-modal";
+import { CierreCajaResumen } from "@/components/cobros/cierre-caja-resumen";
+import { BarraConciliacionLote } from "@/components/cobros/barra-conciliacion-lote";
+import { ModalVerificacionLote } from "@/components/cobros/modal-verificacion-lote";
 import type { CardAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -24,6 +29,7 @@ import { LoadingScreen, Spinner } from "@/components/ui/spinner";
 import { getDataProvider } from "@/lib/data";
 import { coincideTelefono, numero, usd } from "@/lib/format";
 import { METODO_PAGO_LABELS } from "@/lib/labels";
+import { resumirConciliacion } from "@/lib/conciliacion";
 import {
   filtrarPedidos,
   puedeEditarCobro,
@@ -76,6 +82,10 @@ export default function CobrosPage() {
   const [modalFiltros, setModalFiltros] = useState(false);
   const [cobroEliminar, setCobroEliminar] = useState<Cobro | null>(null);
   const [eliminando, setEliminando] = useState(false);
+  const [modoSeleccion, setModoSeleccion] = useState(false);
+  const [seleccionados, setSeleccionados] = useState<Set<string>>(new Set());
+  const [modalConfirmarLote, setModalConfirmarLote] = useState(false);
+  const [procesandoLote, setProcesandoLote] = useState(false);
 
   useEffect(() => {
     const provider = getDataProvider();
@@ -170,6 +180,22 @@ export default function CobrosPage() {
     return lista;
   }, [filtros]);
 
+  const resumenConciliacion = useMemo(() => {
+    const ids = new Set(pedidosVisibles.map((p) => p.id));
+    return resumirConciliacion(cobros.filter((c) => ids.has(c.pedido_id)));
+  }, [cobros, pedidosVisibles]);
+
+  const totalSeleccionadoUsd = useMemo(() => {
+    if (seleccionados.size === 0) return 0;
+    const mapaCobros = new Map(cobros.map((c) => [c.id, c]));
+    let suma = 0;
+    for (const id of seleccionados) {
+      const c = mapaCobros.get(id);
+      if (c) suma += c.monto_usd;
+    }
+    return Math.round(suma * 100) / 100;
+  }, [seleccionados, cobros]);
+
   const hayFiltros = chips.length > 0;
 
   function setFiltro<K extends keyof FiltrosCobros>(clave: K, valor: FiltrosCobros[K]) {
@@ -254,6 +280,54 @@ export default function CobrosPage() {
     }
   }
 
+  function toggleModoSeleccion() {
+    setModoSeleccion((prev) => {
+      if (prev) {
+        setSeleccionados(new Set());
+      }
+      return !prev;
+    });
+  }
+
+  function toggleSeleccionCobro(c: Cobro) {
+    setSeleccionados((prev) => {
+      const next = new Set(prev);
+      if (next.has(c.id)) {
+        next.delete(c.id);
+      } else {
+        next.add(c.id);
+      }
+      return next;
+    });
+  }
+
+  function marcarPendientesVisibles() {
+    const pendientes = cobrosVisibles.filter((c) => !c.verificado);
+    setSeleccionados(new Set(pendientes.map((c) => c.id)));
+  }
+
+  function deseleccionarTodos() {
+    setSeleccionados(new Set());
+  }
+
+  async function ejecutarVerificacionLote() {
+    if (!user || seleccionados.size === 0) return;
+    setProcesandoLote(true);
+    try {
+      await getDataProvider().verificarCobrosLote(
+        Array.from(seleccionados),
+        true,
+        user.id,
+      );
+      setModalConfirmarLote(false);
+      setSeleccionados(new Set());
+      setModoSeleccion(false);
+      await refrescar();
+    } finally {
+      setProcesandoLote(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -266,6 +340,13 @@ export default function CobrosPage() {
           </Button>
         }
       />
+
+      {verificaCobros && resumenConciliacion.totalCobros > 0 ? (
+        <CierreCajaResumen
+          resumen={resumenConciliacion}
+          onFiltrarPendientes={() => setFiltro("verificado", "no")}
+        />
+      ) : null}
 
       <section className="flex flex-col gap-3">
         <div className="flex flex-col gap-2">
@@ -325,11 +406,49 @@ export default function CobrosPage() {
           ) : null}
         </div>
 
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold text-muted">Cobros recientes</h2>
-          <span className="text-xs text-muted">
-            {numero(cobrosVisibles.length)} {cobrosVisibles.length === 1 ? "cobro" : "cobros"}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-muted">Cobros recientes</h2>
+            <span className="text-xs text-muted">
+              {numero(cobrosVisibles.length)} {cobrosVisibles.length === 1 ? "cobro" : "cobros"}
+            </span>
+          </div>
+
+          {verificaCobros && cobrosVisibles.length > 0 ? (
+            <div className="flex items-center gap-1.5 ml-auto">
+              {modoSeleccion ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={marcarPendientesVisibles}
+                  className="min-h-[44px] text-xs font-semibold text-primary hover:bg-primary-soft active:scale-[0.98]"
+                >
+                  Marcar pendientes
+                </Button>
+              ) : null}
+
+              <Button
+                type="button"
+                variant={modoSeleccion ? "primary" : "secondary"}
+                size="sm"
+                onClick={toggleModoSeleccion}
+                className="min-h-[44px] text-xs font-semibold gap-1.5 active:scale-[0.98]"
+              >
+                {modoSeleccion ? (
+                  <>
+                    <CheckSquare className="h-4 w-4" aria-hidden />
+                    <span>Listo</span>
+                  </>
+                ) : (
+                  <>
+                    <Square className="h-4 w-4" aria-hidden />
+                    <span>Seleccionar</span>
+                  </>
+                )}
+              </Button>
+            </div>
+          ) : null}
         </div>
         {cobrosVisibles.length === 0 ? (
           <EmptyState
@@ -351,6 +470,9 @@ export default function CobrosPage() {
                   nombrePerfil={nombrePerfil}
                   menuItems={accionesCobro(c)}
                   puedeVerificar={verificaCobros}
+                  modoSeleccion={modoSeleccion}
+                  seleccionado={seleccionados.has(c.id)}
+                  onToggleSeleccion={toggleSeleccionCobro}
                   onAlternarVerificado={(cobro) => void alternarVerificado(cobro)}
                   onVerComprobante={(cobro) => setCobroComprobante(cobro)}
                 />
@@ -516,6 +638,27 @@ export default function CobrosPage() {
           cobroComprobante ? nombrePerfil(cobradoPorId(cobroComprobante)) : undefined
         }
       />
+
+      {verificaCobros ? (
+        <>
+          <BarraConciliacionLote
+            cantidadSeleccionada={seleccionados.size}
+            totalSeleccionadoUsd={totalSeleccionadoUsd}
+            procesando={procesandoLote}
+            onVerificar={() => setModalConfirmarLote(true)}
+            onDeseleccionar={deseleccionarTodos}
+          />
+
+          <ModalVerificacionLote
+            open={modalConfirmarLote}
+            cantidad={seleccionados.size}
+            totalUsd={totalSeleccionadoUsd}
+            procesando={procesandoLote}
+            onConfirmar={() => void ejecutarVerificacionLote()}
+            onClose={() => setModalConfirmarLote(false)}
+          />
+        </>
+      ) : null}
     </div>
   );
 }
