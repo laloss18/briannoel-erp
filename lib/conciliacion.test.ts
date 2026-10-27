@@ -11,7 +11,7 @@ function crearCobroMock(overrides: Partial<Cobro> = {}): Cobro {
     supervisor_id: null,
     cobrador_id: null,
     monto: 50,
-    moneda: "usd",
+    moneda: "USD",
     tasa_aplicada: 40,
     monto_usd: 50,
     metodo_pago: "efectivo_usd",
@@ -47,7 +47,7 @@ describe("resumirConciliacion", () => {
   it("calcula totales correctamente con cobros verificados y pendientes", () => {
     const cobros: Cobro[] = [
       crearCobroMock({ monto_usd: 100, verificado: true, metodo_pago: "efectivo_usd" }),
-      crearCobroMock({ monto_usd: 50, verificado: false, metodo_pago: "pago_movil", moneda: "ves", monto: 2000, tasa_aplicada: 40 }),
+      crearCobroMock({ monto_usd: 50, verificado: false, metodo_pago: "pago_movil", moneda: "VES", monto: 2000, tasa_aplicada: 40 }),
       crearCobroMock({ monto_usd: 50, verificado: false, metodo_pago: "zelle" }),
     ];
 
@@ -76,8 +76,8 @@ describe("resumirConciliacion", () => {
   it("desglosa por método de pago y calcula equivalentes en Bs", () => {
     const cobros: Cobro[] = [
       crearCobroMock({ monto_usd: 50, metodo_pago: "efectivo_usd", verificado: true }),
-      crearCobroMock({ monto_usd: 25, metodo_pago: "pago_movil", moneda: "ves", monto: 1000, tasa_aplicada: 40, verificado: false }),
-      crearCobroMock({ monto_usd: 25, metodo_pago: "pago_movil", moneda: "usd", tasa_aplicada: 40, verificado: false }),
+      crearCobroMock({ monto_usd: 25, metodo_pago: "pago_movil", moneda: "VES", monto: 1000, tasa_aplicada: 40, verificado: false }),
+      crearCobroMock({ monto_usd: 25, metodo_pago: "pago_movil", moneda: "USD", tasa_aplicada: 40, verificado: false }),
     ];
 
     const resumen = resumirConciliacion(cobros);
@@ -100,7 +100,7 @@ describe("resumirConciliacion", () => {
   it("protege contra valores NaN o null en tasas o montos", () => {
     const cobros: Cobro[] = [
       crearCobroMock({ monto_usd: Number.NaN, monto: Number.NaN, tasa_aplicada: 0 }),
-      crearCobroMock({ monto_usd: 30, moneda: "ves", monto: 1200, tasa_aplicada: Number.NaN }),
+      crearCobroMock({ monto_usd: 30, moneda: "VES", monto: 1200, tasa_aplicada: Number.NaN }),
     ];
 
     const resumen = resumirConciliacion(cobros);

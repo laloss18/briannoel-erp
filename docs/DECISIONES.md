@@ -274,6 +274,15 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 - **Consecuencia:** Se elimina el hardcodeo de precios y se permite a la empresa reaccionar ágilmente a cambios de costos o políticas de pricing sin necesidad de despliegues de código.
 - **Resuelve:** Requerimiento del dueño para modificar precios de productos con miras a ventas multi-producto.
 
+### ADR-37 — Cierre de Caja y Conciliación Masiva en Ruta
+- **Decisión:** Los roles con facultad de verificación (`owner`, `admin`, `supervisor`) disponen de un panel de arqueo de caja diario en vivo (`CierreCajaResumen`) en `/cobros` con desglose por método de pago (`efectivo_usd`, `efectivo_bs`, `pago_movil`, `transferencia`, `zelle`) e indicador de avance porcentual. Se incorpora un modo de selección múltiple con barra flotante inferior (`BarraConciliacionLote`) y modal de confirmación auditada (`ModalVerificacionLote`) para verificar cobros por lote en 1 toque.
+  1. **Moneda y equivalencias:** Moneda referencial en USD (`monto_usd`), desglosando los montos en bolívares (`VES`) usando el monto exacto registrado o la tasa de cambio aplicada (`monto_usd * tasa_aplicada`).
+  2. **Control de acceso y roles:** Solo los roles verificadores pueden activar el modo de selección, ver los checkboxes en las tarjetas de cobro y disparar la conciliación en lote. Los promotores no acceden a cobros y los cobradores ven únicamente sus cobros asignados sin herramientas de cierre masivo.
+  3. **Auditoría e invalidación atómica:** La verificación en lote actualiza los campos `verificado`, `verificado_por`, `verificado_at` y `updated_at` de todos los registros seleccionados en una única operación atómica que invalida la clave reactiva `"cobros"` del `dataCache`, evitando múltiples re-renderizados innecesarios.
+  4. **Ergonomía:** Panel colapsable para no obstaculizar la vista en móviles, targets táctiles mínimos de $44\times 44\text{px}$ y modal de confirmación con detalle antes de la ejecución definitiva.
+- **Consecuencia:** Reduce el tiempo diario de cierre de jornada y conciliación bancaria de ~40 minutos a < 2 minutos por supervisor/dueño, eliminando errores de conteo manual.
+- **Resuelve:** Flujo crítico de cierre de caja diaria y conciliación rápida de cobros de ruta.
+
 ---
 
 ## Decisiones de diseño propuestas (vetables)

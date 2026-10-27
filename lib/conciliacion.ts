@@ -89,7 +89,7 @@ export function resumirConciliacion(cobros: Cobro[]): ResumenConciliacion {
 
     // Equivalente en VES
     let montoVes = 0;
-    if (cobro.moneda === "ves" && Number.isFinite(cobro.monto) && cobro.monto > 0) {
+    if ((cobro.moneda === "VES" || (cobro.moneda as string).toLowerCase() === "ves") && Number.isFinite(cobro.monto) && cobro.monto > 0) {
       montoVes = cobro.monto;
     } else if (Number.isFinite(cobro.tasa_aplicada) && cobro.tasa_aplicada > 0) {
       montoVes = montoUsd * cobro.tasa_aplicada;
