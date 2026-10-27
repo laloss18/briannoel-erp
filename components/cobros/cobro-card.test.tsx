@@ -63,4 +63,25 @@ describe("CobroCard", () => {
     btn.click();
     expect(onVerificar).toHaveBeenCalledWith(mockCobro);
   });
+
+  it("permite seleccionar cobro cuando modoSeleccion está activo", () => {
+    const onToggleSeleccion = vi.fn();
+    render(
+      <CobroCard
+        cobro={mockCobro}
+        clienteNombre="Abasto San José"
+        nombrePerfil={() => "Pedro Pérez"}
+        modoSeleccion={true}
+        seleccionado={false}
+        onToggleSeleccion={onToggleSeleccion}
+      />
+    );
+
+    const checkbox = screen.getByRole("checkbox", { name: /seleccionar cobro de abasto san josé/i });
+    expect(checkbox).toBeInTheDocument();
+    expect(checkbox).toHaveAttribute("aria-checked", "false");
+
+    checkbox.click();
+    expect(onToggleSeleccion).toHaveBeenCalledWith(mockCobro);
+  });
 });
