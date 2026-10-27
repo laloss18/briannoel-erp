@@ -739,6 +739,32 @@ export class MockDataProvider implements DataProvider {
     return this.cobros[idx];
   }
 
+  async verificarCobrosLote(ids: string[], verificado: boolean, userId: string): Promise<number> {
+    if (!ids || ids.length === 0) return 0;
+    const idsSet = new Set(ids);
+    const ts = nowIso();
+    let actualizados = 0;
+
+    for (let i = 0; i < this.cobros.length; i++) {
+      const c = this.cobros[i];
+      if (idsSet.has(c.id) && c.deleted_at === null) {
+        this.cobros[i] = {
+          ...c,
+          verificado,
+          verificado_por: verificado ? userId : null,
+          verificado_at: verificado ? ts : null,
+          updated_at: ts,
+        };
+        actualizados++;
+      }
+    }
+
+    if (actualizados > 0) {
+      dataCache.invalidate("cobros");
+    }
+    return actualizados;
+  }
+
   async deleteCobro(id: string): Promise<void> {
     const idx = this.cobros.findIndex((c) => c.id === id);
     if (idx === -1) throw new Error(`Cobro no encontrado: ${id}`);

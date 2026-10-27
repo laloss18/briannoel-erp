@@ -154,6 +154,7 @@ export interface DataProvider {
   createCobro(input: CobroInput): Promise<Cobro>;
   updateCobro(id: string, input: CobroEditInput): Promise<Cobro>;
   verificarCobro(id: string, verificado: boolean, userId: string): Promise<Cobro>;
+  verificarCobrosLote(ids: string[], verificado: boolean, userId: string): Promise<number>;
   deleteCobro(id: string): Promise<void>;
 
   listDevoluciones(pedidoId?: string): Promise<Devolucion[]>;
