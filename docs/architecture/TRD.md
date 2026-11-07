@@ -8,7 +8,7 @@ frontend: Next.js + PWA
 
 # TRD — Technical Requirements Document
 
-> El **esquema de base de datos, índices y políticas de seguridad** NO se duplican aquí: la fuente de verdad es `Backend_Schema.md`. Las decisiones transversales están en `DECISIONES.md`.
+> El **esquema de base de datos, índices y políticas de seguridad** NO se duplican aquí: la fuente de verdad es [`Backend_Schema.md`](Backend_Schema.md). Las decisiones transversales están en [`docs/decisions/DECISIONES.md`](../decisions/DECISIONES.md).
 
 ## 1. Arquitectura General
 
@@ -19,20 +19,20 @@ La arquitectura sigue un patrón **client-server** con enfoque **offline-first**
 
 | Componente | Tecnología | Descripción |
 |------------|------------|-------------|
-| **Frontend** | **Next.js 16.3** + PWA | Web progresiva responsive mobile-first |
-| **Backend** | Node.js + Express | API REST para lógica de negocio y autorización |
-| **Base de Datos** | PostgreSQL (via Supabase) | Relacional + Realtime. Esquema en `Backend_Schema.md` |
-| **Storage** | Supabase Storage | Fotos (clientes) cifradas en reposo |
+| **Frontend** | **Next.js 16.4.3** + React 19.3.1 + PWA | Web progresiva responsive mobile-first con Serwist |
+| **Backend** | Node.js 20.x + Express 4.18 | API REST para lógica de negocio y autorización |
+| **Base de Datos** | PostgreSQL (via Supabase) | Relacional (21 tablas) + Realtime. Esquema en `Backend_Schema.md` |
+| **Storage** | Supabase Storage | Fotos (clientes y comprobantes) cifradas en reposo |
 | **Auth** | Supabase Auth | JWT con refresh tokens |
-| **Sincronización** | IndexedDB + Service Workers | Almacenamiento local offline con auto-sync |
+| **Sincronización** | IndexedDB (`idb`) + Serwist Service Worker | Almacenamiento local offline-first con auto-sync LWW |
 
 ### 1.3 Flujo de Datos
 ```
 Dispositivo Móvil (PWA)
          │
-         ├───► IndexedDB (caché local: registros + blobs de fotos)
+         ├───► IndexedDB ('briannoel-erp-v1': synced, pending, blobs)
          │       │
-         │       └───► Sincronización al detectar conectividad
+         │       └───► Sincronización LWW al recuperar conectividad
          │
          ├───► API REST (Node.js/Express, /v1)  ──► PostgreSQL (Supabase)
          │                                              │
@@ -45,14 +45,15 @@ Dispositivo Móvil (PWA)
 
 ## 2. Stack Tecnológico
 
-### 2.1 Frontend (Next.js 16.3)
-- **Framework:** Next.js 16.3 + TypeScript (App Router)
-- **PWA Support:** **Serwist** (`@serwist/next`) — `next-pwa` está sin mantenimiento y no soporta Next 16 (ADR D-6)
-- **Offline Storage:** `idb` (IndexedDB wrapper) para caché local y cola de sync
-- **State Management:** React Query (sync de servidor) + Context API para estado local
-- **UI Library:** Tailwind CSS + shadcn/ui (Radix UI)
+### 2.1 Frontend (Next.js 16.4.3 + React 19.3.1)
+- **Framework:** Next.js 16.4.3 + React 19.3.1 + TypeScript (App Router)
+- **PWA Support:** **Serwist** (`@serwist/next`) con Webpack worker en `app/sw.ts` y manifest PWA (ADR-40)
+- **Offline Storage:** `idb` (IndexedDB wrapper) con `IndexedDbDataProvider` para latencia 0ms y persistencia local completa
+- **State Management:** SWR / React Context API (`SessionProvider`, `ConnectivityProvider`, `DomainStores`)
+- **PDF Generation:** Motor client-side con optimización para impresión (`@media print` + renderizado PDF offline)
+- **UI Library:** Tailwind CSS v4 + Radix UI / shadcn patterns accesibles
 - **Geolocation:** Browser Geolocation API (`navigator.geolocation`) con fallback de ingreso manual
-- **Formularios:** React Hook Form + Zod
+- **Formularios:** React Hook Form + Zod (validación estricta de tipos)
 
 ### 2.2 Backend (Escogido)
 - **Runtime:** Node.js 20.x (LTS)
@@ -75,13 +76,16 @@ Dispositivo Móvil (PWA)
 
 ## 3. Modelo de Datos
 
-El esquema completo (16 tablas), relaciones, índices y políticas RLS vive en **`Backend_Schema.md`**. Resumen:
+El esquema completo (21 tablas), relaciones, índices y políticas RLS vive en **`Backend_Schema.md`**. Resumen:
 
-`profiles`, `estados`, `municipios`, `zonas`, `clientes`, `pedidos`, `pedidos_historial`, `cobros`, `visitas_programadas`, `recompensas`, `kpis_diarios`, `stock_vehiculo`, `devoluciones`, `tasas_cambio`, `configuracion`, `nominas`.
+`profiles`, `estados`, `municipios`, `zonas`, `clientes`, `productos`, `pedidos`, `pedido_detalles`, `pedidos_historial`, `cobros`, `visitas_programadas`, `recompensas`, `kpis_diarios`, `stock_vehiculo`, `devoluciones`, `tasas_cambio`, `configuracion`, `cajas_cuentas`, `flujo_caja_movimientos`, `nominas_periodos`, `nominas_detalles`, `nominas_adelantos`.
 
 Puntos clave de diseño:
 - **USD referencial**: `pedidos.monto_total_usd`, `cobros.monto_usd` (ADR-03).
 - **Desglose del pedido**: `tipo_venta`, `tipo_venta_original`, `convertido_a_credito_at`, `precio_unitario_usd`, `subtotal_usd`, `descuento_usd`, `iva_pct`, `iva_usd`, `recargo_mora_usd` (ADR-03/17/18/19/30).
+- **5 Estados Operativos de Pedidos (ADR-38):** `pendiente`, `en_ruta`, `entregado`, `cancelado`, `devuelto`.
+- **Cierre Manual con Umbral Residual (ADR-38):** tolerancia configurable de hasta $0.50 USD para condonar centavos y saldar deudas irrelevantes.
+- **Billetera de Cliente / Saldo a Favor (ADR-39):** `clientes.saldo_favor_usd` acumula excedentes de pago para amortizar pedidos futuros.
 - **Recargo único**: 16% al cumplir 15 días vencido, sobre el total sin recargo; no sobre el saldo (ADR-18).
 - **Contado → crédito**: ventana de 3 días; impago total convierte a crédito con vencimiento entrega + 15 (ADR-30).
 - **Dinero server-authority**: `subtotal_usd`, `iva_usd`, `monto_total_usd`, `monto_pagado_usd`, `deuda_estado` se calculan en servidor.
@@ -95,7 +99,7 @@ Puntos clave de diseño:
 
 ## 4. Flujos y Endpoints API
 
-> Prefijo de versión `/v1`. Respuestas paginadas (`?page`, `?limit`) y contrato de errores uniforme (ver §4.15).
+> Prefijo de versión `/v1`. Respuestas paginadas (`?page`, `?limit`) y contrato de errores uniforme (ver §4.17).
 
 ### 4.1 Auth Endpoints
 - `POST /v1/auth/signin` - Iniciar sesión (JWT)
@@ -113,6 +117,7 @@ Puntos clave de diseño:
 - `PUT /v1/pedidos/:id/evaluar` - Supervisor aprueba/rechaza
 - `PUT /v1/pedidos/:id/entregar` - Registra entrega; owner/admin envían `supervisor_id` (quien entregó), el supervisor se atribuye a sí mismo (ADR-32)
 - `PUT /v1/pedidos/:id/cancelar` - Cancela (supervisor/admin)
+- `PUT /v1/pedidos/:id/cerrar-manual` - Cierre manual con saldo residual (solo `owner`/`admin`, ADR-38)
 - `DELETE /v1/pedidos/:id` - Soft-delete (admin/owner)
 
 ### 4.3 Clientes Endpoints
@@ -121,16 +126,19 @@ Puntos clave de diseño:
 - `PUT /v1/clientes/:id` - Actualizar cliente (admin/supervisor/owner)
 - `DELETE /v1/clientes/:id` - Soft-delete (admin/owner)
 
-### 4.4 Zonas y Asignación
+### 4.4 Zonas y Catálogo de Productos
 - `GET /v1/zonas` - Listar zonas
 - `POST /v1/zonas` - Crear zona (supervisor/admin/owner)
-- `PUT /v1/clientes/:id/asignar` - Asignar zona y/o cobrador (supervisor/admin)
+- `GET /v1/productos` - Listar catálogo de productos (SKU, precios de venta base crédito/contado)
+- `POST /v1/productos` - Crear producto (admin/owner)
+- `PUT /v1/productos/:id` - Actualizar precios y detalles (admin/owner)
 
 ### 4.5 Cobros Endpoints (append-only salvo edición/borrado owner/admin)
-- `POST /v1/cobros` - Registrar cobro (múltiples métodos; anti-duplicados); owner/admin envían `cobrador_id`/`supervisor_id` (quién cobró), `registrado_por` se deriva del JWT (ADR-32)
+- `POST /v1/cobros` - Registrar cobro (múltiples métodos; anti-duplicados; cálculo de vuelto y saldo a favor); owner/admin envían `cobrador_id`/`supervisor_id` (quién cobró), `registrado_por` se deriva del JWT (ADR-32)
 - `GET /v1/cobros` - Listar cobros de la cartera del usuario (paginado)
 - `GET /v1/cobros/historial/:cliente_id` - Historial de pagos del cliente
 - `GET /v1/cobros/resumen/:periodo` - Resumen de cobros por período
+- `POST /v1/cobros/conciliacion-lote` - Conciliación y verificación masiva por lote (ADR-37)
 - `PATCH /v1/cobros/:id` - Editar cobro (solo `owner`/`admin`; requiere `editado_por`, invalida verificación; el editor puede re-marcarla, ADR-27). No cambia la atribución de quién cobró (ADR-32).
 - `POST /v1/cobros/:id/verificar` - Marcar/desmarcar verificación (solo `owner`/`admin`)
 - `DELETE /v1/cobros/:id` - Borrar cobro (solo `owner`/`admin`; **soft-delete** `deleted_at` + recálculo de deuda, ADR-27)
@@ -174,12 +182,31 @@ Puntos clave de diseño:
 - `PUT /v1/configuracion/:clave` - Actualiza parámetro (owner/admin)
 - `POST /v1/usuarios` - Creación de usuarios por admin (no self-signup)
 
-### 4.14 Nóminas
-- `GET /v1/nominas` - Listar (admin/owner)
-- `POST /v1/nominas` - Generar nómina de un período
-- `PUT /v1/nominas/:id/pagar` - Marcar como pagada
+### 4.14 Nóminas y Compensaciones (ADR-43)
+- `GET /v1/nominas/periodos` - Listar ciclos de nómina (`semanal`, `quincenal`)
+- `POST /v1/nominas/periodos` - Apertura de nuevo ciclo
+- `POST /v1/nominas/periodos/:id/calcular` - Computa comisiones automáticas de ventas y cobranzas
+- `PUT /v1/nominas/periodos/:id/aprobar` - Aprobación por dirección
+- `PUT /v1/nominas/periodos/:id/pagar` - Dispersión: genera movimientos de egreso en el Flujo de Caja
+- `GET /v1/nominas/adelantos` - Listar adelantos de sueldo
+- `POST /v1/nominas/adelantos` - Solicitar adelanto
+- `PUT /v1/nominas/adelantos/:id/aprobar` - Aprobar y descontar en próxima nómina
+- `GET /v1/nominas/recibo/:colaborador_id` - Consulta y descarga de recibo digital personal
 
-### 4.15 Contrato de respuestas
+### 4.15 Flujo de Efectivo y Tesorería (ADR-42)
+- `GET /v1/cajas` - Consulta de saldos por caja (`Caja USD`, `Caja Bs`, `Bancos Bs`, `Cuentas USD`)
+- `POST /v1/cajas` - Creación de nueva cuenta/caja (admin/owner)
+- `GET /v1/flujo-caja/movimientos` - Listado filtrable de movimientos de tesorería
+- `POST /v1/flujo-caja/movimientos` - Registro de egreso o traspaso (supervisores registran con foto)
+- `PUT /v1/flujo-caja/movimientos/:id/aprobar` - Aprobación de gasto de ruta por administración
+- `GET /v1/flujo-caja/arqueo-diario` - Balance y consolidación de jornada
+
+### 4.16 Hoja de Ruta / PDF de Cartera de Cobro (ADR-41)
+- **Generación:** 100% Client-side en el dispositivo a partir del store IndexedDB.
+- **Acceso:** Botón de 1-tap en `/cobros` con selector de Cobrador, Zona y Rango de Fechas.
+- **Salida:** Vista previa en pantalla, descarga directa en PDF y optimización para impresión (`@media print`) en papel A4/Carta.
+
+### 4.17 Contrato de respuestas
 - **Éxito:** `{ "data": ..., "meta": { "page", "limit", "total" } }`
 - **Error:** `{ "error": { "code", "message", "details?" } }`
 - **Conflictos de sync:** `409` con `{ "error": { "code": "VERSION_CONFLICT" }, "data": <registro ganador> }`

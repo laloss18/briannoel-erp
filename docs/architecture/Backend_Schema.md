@@ -1,7 +1,7 @@
 # Backend Schema
 
 > **Fuente de verdad** sobre esquema y seguridad. Si otro documento difiere, manda este.
-> Decisiones transversales en `DECISIONES.md`.
+> Decisiones transversales en [`docs/decisions/DECISIONES.md`](../decisions/DECISIONES.md).
 
 ## Tablas Principales
 
@@ -59,6 +59,7 @@
 | `zona_id` | UUID | ❌ | FK → zonas.id |
 | `limite_credito` | NUMERIC | ✅ | Configurable por admin (por defecto 40 × precio de venta a crédito) |
 | `score_crediticio` | NUMERIC | ❌ | **Automático** derivado del comportamiento (caché para reporting); nullable |
+| `saldo_favor_usd` | NUMERIC(14,2) | ✅ | **Billetera de cliente:** saldo acumulado por sobrepagos para descontar en pedidos futuros (ADR-39) |
 | `consentimiento` | BOOLEAN | ✅ | Consentimiento de tratamiento de datos (PII) |
 | `activo` | BOOLEAN | ✅ | `false` tras 7 días sin pedidos (pg_cron) |
 | `foto_fachada` | UUID | ❌ | Ruta del archivo en Storage (opcional) |
@@ -81,8 +82,12 @@
 | `convertido_a_credito_at` | TIMESTAMP | ❌ | Momento de la conversión contado→crédito (ADR-30) |
 | `precio_unitario_usd` | NUMERIC(14,2) | ✅ | Del config global según `tipo_venta`; **editable por pedido** |
 | `subtotal_usd` | NUMERIC(14,2) | ✅ | `precio_unitario_usd × cantidad` (server-authority) |
-| `estado` | ENUM | ✅ | `captado`, `evaluado`, `rechazado`, `entregado`, `cancelado`, `pagado_parcial`, `pagado_total`, `devuelto` |
-| `motivo_rechazo` | TEXT | ❌ | Motivo del rechazo por parte del cliente (sin foto) |
+| `estado` | ENUM | ✅ | **5 estados operativos** (ADR-38): `pendiente`, `en_ruta`, `entregado`, `cancelado`, `devuelto`. La condición financiera se desacopla a `deuda_estado`. |
+| `motivo_rechazo` | TEXT | ❌ | Motivo del rechazo o cancelación del pedido |
+| `cerrado_manualmente` | BOOLEAN | ✅ | `true` si el pedido fue cerrado formalmente bajo umbral residual (ADR-38) |
+| `motivo_cierre_manual` | TEXT | ❌ | Justificación obligatoria para condonación residual (máx $0.50 USD por defecto) |
+| `cerrado_por` | UUID | ❌ | FK → profiles.id (solo `owner`/`admin`) |
+| `cerrado_en` | TIMESTAMP | ❌ | Fecha y hora del cierre manual |
 | `supervisor_id` | UUID | ❌ | Sugerido al captar; **confirmado/reasignado** al evaluar. Al entregar identifica a **quien entregó** (ADR-32) |
 | `promotor_id` | UUID | ✅ | Quien captó. Owner/admin deben elegirlo; los demás roles se atribuyen a sí mismos (ADR-32) |
 | `cobrador_asignado_id` | UUID | ❌ | FK → profiles.id (cobrador). **Solo se asigna manualmente cuando `deuda_estado = 'vencido'`** (ADR-25); define la cartera del cobrador |
@@ -129,6 +134,9 @@
 | `moneda` | ENUM | ✅ | `VES`, `USD` |
 | `tasa_aplicada` | NUMERIC(18,6) | ✅ | Tasa VES/USD al registrar el pago |
 | `monto_usd` | NUMERIC(14,2) | ✅ | Equivalente normalizado en USD (= `monto` si `moneda='USD'`) |
+| `cambio_usd` | NUMERIC(14,2) | ❌ | Vuelto entregado en efectivo USD al cliente en transacciones de sobrepago |
+| `cambio_ves` | NUMERIC(18,2) | ❌ | Vuelto entregado en efectivo Bs al cliente a la tasa aplicada |
+| `lote_conciliacion_id` | UUID | ❌ | Identificador del lote de conciliación masiva o arqueo de caja (ADR-37) |
 | `metodo_pago` | VARCHAR | ✅ | `efectivo_bs`, `efectivo_usd`, `zelle`, `binance`, `pago_movil`, `transferencia` |
 | `numero_transaccion` | VARCHAR | ❌ | **Solo dígitos, mínimo 6**; obligatorio en zelle/pago_movil/transferencia/binance; `NULL` en efectivo (ADR-24) |
 | `banco_emisor` | VARCHAR | ❌ | Solo VES con método con banco (pago_movil/transferencia, obligatorio); `NULL` en efectivo/USD (ADR-23/ADR-24) |
@@ -240,24 +248,133 @@
 | Campo | Tipo | PK | Valores permitidos |
 |-------|------|-----|-------------------|
 | `id` | UUID | ✅ | PK |
-| `clave` | VARCHAR | ✅ | Única (ej: `precio_unitario_credito`, `precio_unitario_contado`, `iva_pct`, `recargo_mora_pct`, `dias_mora`, `ventana_contado_dias`, `limite_credito_unidades`, `descuento_usd_pct`, `plazo_credito_default`) |
+| `clave` | VARCHAR | ✅ | Única (ej: `precio_unitario_credito`, `precio_unitario_contado`, `iva_pct`, `recargo_mora_pct`, `dias_mora`, `ventana_contado_dias`, `limite_credito_unidades`, `descuento_usd_pct`, `plazo_credito_default`, `umbral_cierre_manual_usd`) |
 | `valor` | JSONB | ✅ | Valor del parámetro |
 | `descripcion` | TEXT | ❌ | Detalle |
 | `updated_by` | UUID | ❌ | FK → profiles.id |
 | `created_at` | TIMESTAMP | ✅ | |
 | `updated_at` | TIMESTAMP | ✅ | |
 
-### nominas
-| Campo | Tipo | PK | Valores permitidos |
-|-------|------|-----|-------------------|
+### productos (ADR-36)
+| Campo | Tipo | PK | Descripción |
+|-------|------|-----|-------------|
+| `id` | UUID | ✅ | PK (generado en cliente o backend) |
+| `codigo` | VARCHAR(50) | ✅ | Código único / identificador comercial (ej. `GD-90G`) |
+| `nombre` | VARCHAR(255) | ✅ | Nombre del producto (ej. "Galletas Trigo de Oro 90g") |
+| `descripcion` | TEXT | ❌ | Detalle o formato de empaque |
+| `precio_base_credito_usd` | NUMERIC(14,2) | ✅ | Precio base referencial para ventas a crédito |
+| `precio_base_contado_usd` | NUMERIC(14,2) | ✅ | Precio base referencial para ventas de contado |
+| `sku` | VARCHAR(100) | ✅ | Código de barras o SKU logístico |
+| `activo` | BOOLEAN | ✅ | Estado de disponibilidad en catálogo |
+| `created_at` | TIMESTAMP | ✅ | |
+| `updated_at` | TIMESTAMP | ✅ | |
+
+### pedido_detalles (ADR-36)
+| Campo | Tipo | PK | Descripción |
+|-------|------|-----|-------------|
 | `id` | UUID | ✅ | PK |
-| `usuario_id` | UUID | ✅ | FK → profiles.id |
-| `periodo` | DATE | ✅ | Período liquidado |
-| `monto` | NUMERIC | ✅ | Monto pagado |
-| `moneda` | ENUM | ✅ | `VES`, `USD` |
-| `estado` | ENUM | ✅ | `pendiente`, `pagada` |
-| `pagado_por` | UUID | ❌ | FK → profiles.id |
-| `fecha_pago` | TIMESTAMP | ❌ | |
+| `pedido_id` | UUID | ✅ | FK → pedidos.id |
+| `producto_id` | UUID | ✅ | FK → productos.id |
+| `cantidad` | INTEGER | ✅ | Cantidad de unidades/paquetes (> 0) |
+| `precio_unitario_usd` | NUMERIC(14,2) | ✅ | Precio unitario acordado en la línea |
+| `subtotal_usd` | NUMERIC(14,2) | ✅ | `cantidad × precio_unitario_usd` |
+| `created_at` | TIMESTAMP | ✅ | |
+| `updated_at` | TIMESTAMP | ✅ | |
+
+### cajas_cuentas (ADR-42)
+| Campo | Tipo | PK | Descripción |
+|-------|------|-----|-------------|
+| `id` | UUID | ✅ | PK |
+| `nombre` | VARCHAR(150) | ✅ | Nombre de la caja o cuenta (ej. "Caja Fuerte USD", "Pago Móvil Banesco") |
+| `tipo` | ENUM | ✅ | `efectivo_usd`, `efectivo_ves`, `banco_ves`, `cuenta_usd` |
+| `moneda` | ENUM | ✅ | `USD`, `VES` |
+| `saldo_actual_usd` | NUMERIC(14,2) | ✅ | Saldo consolidado expresado en USD referencial |
+| `saldo_actual_ves` | NUMERIC(18,2) | ✅ | Saldo nativo en bolívares si aplica |
+| `activo` | BOOLEAN | ✅ | Indica si la cuenta está habilitada para operaciones |
+| `created_at` | TIMESTAMP | ✅ | |
+| `updated_at` | TIMESTAMP | ✅ | |
+
+### flujo_caja_movimientos (ADR-42)
+| Campo | Tipo | PK | Descripción |
+|-------|------|-----|-------------|
+| `id` | UUID | ✅ | PK |
+| `caja_cuenta_id` | UUID | ✅ | FK → cajas_cuentas.id (caja origen o afectada) |
+| `caja_destino_id` | UUID | ❌ | FK → cajas_cuentas.id (en transferencias entre cuentas) |
+| `tipo` | ENUM | ✅ | `ingreso`, `egreso`, `transferencia` |
+| `categoria` | ENUM | ✅ | `cobro_pedido`, `venta_contado`, `combustible`, `viaticos`, `mantenimiento`, `nomina`, `flete`, `ajuste`, `otro` |
+| `monto` | NUMERIC(14,2) | ✅ | Monto original en la moneda del movimiento |
+| `moneda` | ENUM | ✅ | `USD`, `VES` |
+| `monto_usd` | NUMERIC(14,2) | ✅ | Contravalor en USD a la tasa del día |
+| `tasa_aplicada` | NUMERIC(18,6) | ✅ | Tasa de cambio VES/USD aplicada |
+| `referencia` | VARCHAR(100) | ❌ | Nro de comprobante, factura o referencia bancaria |
+| `comprobante_url` | VARCHAR(255) | ❌ | Ruta de foto/comprobante en Supabase Storage |
+| `estado` | ENUM | ✅ | `pendiente_aprobacion`, `aprobado`, `rechazado` |
+| `registrado_por` | UUID | ✅ | FK → profiles.id (operador o supervisor) |
+| `aprobado_por` | UUID | ❌ | FK → profiles.id (solo `owner`/`admin`) |
+| `pedido_id` | UUID | ❌ | FK → pedidos.id (si proviene de venta) |
+| `cobro_id` | UUID | ❌ | FK → cobros.id (si proviene de cobro verificado) |
+| `nomina_detalle_id` | UUID | ❌ | FK → nominas_detalles.id (si proviene de pago de nómina) |
+| `fecha` | TIMESTAMP | ✅ | Fecha operativa del movimiento |
+| `notas` | TEXT | ❌ | Justificación o detalle del movimiento |
+| `created_at` | TIMESTAMP | ✅ | |
+| `updated_at` | TIMESTAMP | ✅ | |
+
+### nominas_periodos (ADR-43)
+| Campo | Tipo | PK | Descripción |
+|-------|------|-----|-------------|
+| `id` | UUID | ✅ | PK |
+| `codigo` | VARCHAR(50) | ✅ | Código único de período (ej. `NOM-2026-W45`) |
+| `fecha_inicio` | DATE | ✅ | Inicio del ciclo de nómina |
+| `fecha_fin` | DATE | ✅ | Cierre del ciclo de nómina |
+| `tipo_periodo` | ENUM | ✅ | `semanal`, `quincenal`, `mensual` |
+| `estado` | ENUM | ✅ | `borrador`, `aprobada`, `pagada`, `anulada` |
+| `total_base_usd` | NUMERIC(14,2) | ✅ | Suma de salarios base del ciclo |
+| `total_comisiones_usd` | NUMERIC(14,2) | ✅ | Suma de comisiones de ventas y cobranza |
+| `total_adelantos_usd` | NUMERIC(14,2) | ✅ | Suma de adelantos y préstamos descontados |
+| `total_pagar_usd` | NUMERIC(14,2) | ✅ | Monto neto total a liquidar |
+| `creada_por` | UUID | ✅ | FK → profiles.id (`admin`/`owner`) |
+| `aprobada_por` | UUID | ❌ | FK → profiles.id (`owner`) |
+| `pagada_en` | TIMESTAMP | ❌ | Momento de dispersión y generación de egresos de caja |
+| `created_at` | TIMESTAMP | ✅ | |
+| `updated_at` | TIMESTAMP | ✅ | |
+
+### nominas_detalles (ADR-43)
+| Campo | Tipo | PK | Descripción |
+|-------|------|-----|-------------|
+| `id` | UUID | ✅ | PK |
+| `nomina_periodo_id` | UUID | ✅ | FK → nominas_periodos.id |
+| `colaborador_id` | UUID | ✅ | FK → profiles.id |
+| `rol` | ENUM | ✅ | Rol desempeñado en el período (`promotor`, `cobrador`, `supervisor`, `admin`) |
+| `salario_base_usd` | NUMERIC(14,2) | ✅ | Sueldo base asignado para el ciclo |
+| `comisiones_ventas_usd` | NUMERIC(14,2) | ✅ | Comisiones automáticas por pedidos entregados |
+| `comisiones_cobranza_usd` | NUMERIC(14,2) | ✅ | Comisiones automáticas por cobranzas verificadas |
+| `bonos_usd` | NUMERIC(14,2) | ✅ | Bonificaciones por metas o desempeño |
+| `adelantos_usd` | NUMERIC(14,2) | ✅ | Total de préstamos/adelantos a deducir en este ciclo |
+| `deducciones_usd` | NUMERIC(14,2) | ✅ | Otras deducciones (mermas, faltantes) |
+| `neto_pagar_usd` | NUMERIC(14,2) | ✅ | `base + comisiones + bonos - adelantos - deducciones` |
+| `moneda_pago` | ENUM | ✅ | `USD`, `VES` |
+| `tasa_pago` | NUMERIC(18,6) | ✅ | Tasa de cambio al momento del pago |
+| `neto_pagar_ves` | NUMERIC(18,2) | ❌ | Monto en Bs si se liquida en bolívares |
+| `estado` | ENUM | ✅ | `pendiente`, `pagado` |
+| `caja_origen_id` | UUID | ❌ | FK → cajas_cuentas.id (caja debitada) |
+| `flujo_caja_movimiento_id` | UUID | ❌ | FK → flujo_caja_movimientos.id |
+| `recibo_firmado_url` | VARCHAR(255) | ❌ | Comprobante digital en Storage |
+| `created_at` | TIMESTAMP | ✅ | |
+| `updated_at` | TIMESTAMP | ✅ | |
+
+### nominas_adelantos (ADR-43)
+| Campo | Tipo | PK | Descripción |
+|-------|------|-----|-------------|
+| `id` | UUID | ✅ | PK |
+| `colaborador_id` | UUID | ✅ | FK → profiles.id |
+| `monto_usd` | NUMERIC(14,2) | ✅ | Monto prestado/adelantado en USD |
+| `fecha_solicitud` | DATE | ✅ | Fecha de solicitud o entrega del adelanto |
+| `motivo` | TEXT | ✅ | Justificación del adelanto |
+| `estado` | ENUM | ✅ | `pendiente`, `aprobado`, `descontado`, `rechazado` |
+| `aprobado_por` | UUID | ❌ | FK → profiles.id (`admin`/`owner`) |
+| `nomina_detalle_id` | UUID | ❌ | FK → nominas_detalles.id (período en que se descontó) |
+| `caja_origen_id` | UUID | ❌ | FK → cajas_cuentas.id (caja de donde salió el dinero) |
+| `flujo_caja_movimiento_id` | UUID | ❌ | FK → flujo_caja_movimientos.id |
 | `created_at` | TIMESTAMP | ✅ | |
 | `updated_at` | TIMESTAMP | ✅ | |
 
@@ -268,6 +385,8 @@
 - profiles 1:N pedidos (`promotor_id`, `supervisor_id`, `cobrador_asignado_id`)
 - clientes 1:N pedidos
 - pedidos 1:N cobros
+- pedidos 1:N pedido_detalles
+- productos 1:N pedido_detalles
 - pedidos 1:N pedidos_historial
 - pedidos 1:N devoluciones
 - pedidos 1:N visitas_programadas
@@ -275,7 +394,12 @@
 - profiles 1:N stock_vehiculo
 - profiles 1:N recompensas
 - profiles 1:N kpis_diarios
-- profiles 1:N nominas
+- cajas_cuentas 1:N flujo_caja_movimientos
+- nominas_periodos 1:N nominas_detalles
+- profiles 1:N nominas_detalles
+- profiles 1:N nominas_adelantos
+- nominas_detalles 1:1 flujo_caja_movimientos
+- nominas_adelantos 1:1 flujo_caja_movimientos
 - profiles 1:N configuracion (`updated_by`)
 
 ## Índices Críticos para Performance Offline
@@ -325,9 +449,11 @@ CREATE INDEX idx_tasas_fecha ON tasas_cambio(fecha DESC);
 > En Supabase el rol Postgres para usuarios autenticados es `authenticated`. El rol de negocio se resuelve con `app_current_role()` (evita colisión con la palabra reservada SQL `CURRENT_ROLE`).
 
 ```sql
--- Habilitar RLS en todas las tablas
-ALTER TABLE profiles, zonas, clientes, pedidos, pedidos_historial, cobros, visitas_programadas,
-  recompensas, kpis_diarios, stock_vehiculo, devoluciones, tasas_cambio, configuracion, nominas
+-- Habilitar RLS en todas las tablas (21 tablas)
+ALTER TABLE profiles, estados, municipios, zonas, clientes, productos, pedidos, pedido_detalles,
+  pedidos_historial, cobros, visitas_programadas, recompensas, kpis_diarios, stock_vehiculo,
+  devoluciones, tasas_cambio, configuracion, cajas_cuentas, flujo_caja_movimientos,
+  nominas_periodos, nominas_detalles, nominas_adelantos
   ENABLE ROW LEVEL SECURITY;
 
 -- Helper: rol de negocio del usuario autenticado
@@ -581,15 +707,93 @@ USING (app_current_role() IN ('admin', 'owner'))
 WITH CHECK (app_current_role() IN ('admin', 'owner'));
 ```
 
-### nominas
+### productos y pedido_detalles
 ```sql
-CREATE POLICY "nominas_by_role" ON nominas
-FOR SELECT TO authenticated
-USING (app_current_role() IN ('admin', 'owner') OR usuario_id = auth.uid());
-CREATE POLICY "admin_manage_nominas" ON nominas
+CREATE POLICY "read_productos" ON productos
+FOR SELECT TO authenticated USING (true);
+
+CREATE POLICY "admin_manage_productos" ON productos
 FOR ALL TO authenticated
 USING (app_current_role() IN ('admin', 'owner'))
 WITH CHECK (app_current_role() IN ('admin', 'owner'));
+
+CREATE POLICY "read_pedido_detalles" ON pedido_detalles
+FOR SELECT TO authenticated USING (true);
+
+CREATE POLICY "write_pedido_detalles" ON pedido_detalles
+FOR ALL TO authenticated
+USING (app_current_role() IN ('promotor', 'supervisor', 'admin', 'owner'))
+WITH CHECK (app_current_role() IN ('promotor', 'supervisor', 'admin', 'owner'));
+```
+
+### cajas_cuentas y flujo_caja_movimientos (ADR-42)
+```sql
+-- Cajas: Solo owner y admin tienen visibilidad y gestión total; supervisores solo lectura para imputación
+CREATE POLICY "cajas_cuentas_admin" ON cajas_cuentas
+FOR ALL TO authenticated
+USING (app_current_role() IN ('admin', 'owner'))
+WITH CHECK (app_current_role() IN ('admin', 'owner'));
+
+CREATE POLICY "cajas_cuentas_supervisor_read" ON cajas_cuentas
+FOR SELECT TO authenticated
+USING (app_current_role() = 'supervisor' AND activo = true);
+
+-- Flujo de caja:
+-- Owner y admin: gestión completa
+CREATE POLICY "flujo_caja_admin" ON flujo_caja_movimientos
+FOR ALL TO authenticated
+USING (app_current_role() IN ('admin', 'owner'))
+WITH CHECK (app_current_role() IN ('admin', 'owner'));
+
+-- Supervisores: pueden registrar gastos operativos en ruta (estado 'pendiente_aprobacion') y ver sus propios registros
+CREATE POLICY "flujo_caja_supervisor_insert" ON flujo_caja_movimientos
+FOR INSERT TO authenticated
+WITH CHECK (
+  app_current_role() = 'supervisor'
+  AND registrado_por = auth.uid()
+  AND tipo = 'egreso'
+  AND estado = 'pendiente_aprobacion'
+);
+
+CREATE POLICY "flujo_caja_supervisor_select" ON flujo_caja_movimientos
+FOR SELECT TO authenticated
+USING (
+  app_current_role() = 'supervisor'
+  AND registrado_por = auth.uid()
+);
+```
+
+### nominas_periodos, nominas_detalles y nominas_adelantos (ADR-43)
+```sql
+-- Períodos de nómina: solo admin y owner
+CREATE POLICY "nominas_periodos_admin" ON nominas_periodos
+FOR ALL TO authenticated
+USING (app_current_role() IN ('admin', 'owner'))
+WITH CHECK (app_current_role() IN ('admin', 'owner'));
+
+-- Detalles de nómina: admin/owner ven y gestionan todos; cada colaborador consulta su propio recibo
+CREATE POLICY "nominas_detalles_admin" ON nominas_detalles
+FOR ALL TO authenticated
+USING (app_current_role() IN ('admin', 'owner'))
+WITH CHECK (app_current_role() IN ('admin', 'owner'));
+
+CREATE POLICY "nominas_detalles_read_self" ON nominas_detalles
+FOR SELECT TO authenticated
+USING (colaborador_id = auth.uid());
+
+-- Adelantos: admin/owner gestionan; colaboradores ven sus propias solicitudes
+CREATE POLICY "nominas_adelantos_admin" ON nominas_adelantos
+FOR ALL TO authenticated
+USING (app_current_role() IN ('admin', 'owner'))
+WITH CHECK (app_current_role() IN ('admin', 'owner'));
+
+CREATE POLICY "nominas_adelantos_read_self" ON nominas_adelantos
+FOR SELECT TO authenticated
+USING (colaborador_id = auth.uid());
+
+CREATE POLICY "nominas_adelantos_insert_self" ON nominas_adelantos
+FOR INSERT TO authenticated
+WITH CHECK (colaborador_id = auth.uid() AND estado = 'pendiente');
 ```
 
 ## Multi-moneda, IVA y Descuentos USD
@@ -649,11 +853,16 @@ WITH CHECK (app_current_role() IN ('admin', 'owner'));
 | US-6.1 | `POST /v1/recompensas` | INSERT recompensas |
 | US-6.2 | `GET /v1/recompensas/historial/{usuario_id}` | SELECT recompensas |
 | — (zonas) | `GET/POST /v1/zonas` | zonas |
+| — (productos) | `GET/POST /v1/productos`, `PUT /v1/productos/{id}` | productos |
 | — (stock) | `POST /v1/stock/movimientos`, `GET /v1/stock/{supervisor_id}` | stock_vehiculo |
 | — (devoluciones) | `POST /v1/devoluciones` | INSERT devoluciones + ajuste stock/deuda |
 | — (tasas) | `GET /v1/tasas/actual`, `POST /v1/tasas` | tasas_cambio |
 | — (config) | `GET /v1/configuracion`, `PUT /v1/configuracion/{clave}` | configuracion |
-| — (nóminas) | `POST /v1/nominas`, `PUT /v1/nominas/{id}/pagar` | nominas |
+| — (cajas) | `GET/POST /v1/cajas`, `PUT /v1/cajas/{id}` | cajas_cuentas |
+| — (flujo caja) | `GET/POST /v1/flujo-caja/movimientos`, `PUT /v1/flujo-caja/movimientos/{id}/aprobar` | flujo_caja_movimientos |
+| — (nóminas) | `GET/POST /v1/nominas/periodos`, `POST /v1/nominas/periodos/{id}/calcular`, `PUT /v1/nominas/periodos/{id}/pagar` | nominas_periodos, nominas_detalles |
+| — (adelantos) | `GET/POST /v1/nominas/adelantos`, `PUT /v1/nominas/adelantos/{id}/aprobar` | nominas_adelantos |
+| — (cartera PDF) | Generación 100% Client-side en `/cobros` (offline-ready) | SELECT pedidos, clientes, cobros |
 | — (usuarios) | `POST /v1/usuarios` | Creación de usuarios por admin (no self-signup) |
 
 ## Metadata de la Base de Datos

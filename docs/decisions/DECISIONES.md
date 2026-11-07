@@ -6,9 +6,9 @@ owner: Project Owner
 
 # DECISIONES.md — Registro de Decisiones Arquitectónicas y de Negocio
 
-Este documento es el **registro único de decisiones** que resuelven contradicciones y huecos detectados en la validación cruzada de los documentos pilares. Cada decisión es vinculante para el PRD, TRD, Appflow, Backend_Schema y UX/UI.
+Este documento es el **registro único de decisiones** que resuelven contradicciones y huecos detectados en la validación cruzada de los documentos pilares. Cada decisión es vinculante para el PRD, TRD, User_Journeys, Backend_Schema y UX/UI.
 
-> Jerarquía de fuentes: `Backend_Schema.md` manda en **esquema y seguridad**; `PRD.md` manda en **reglas de negocio**; este documento manda sobre **el "por qué" y las decisiones transversales**.
+> Jerarquía de fuentes: `docs/architecture/Backend_Schema.md` manda en **esquema y seguridad**; `docs/product/PRD.md` manda en **reglas de negocio**; este documento manda sobre **el "por qué" y las decisiones transversales**.
 
 ---
 
@@ -282,6 +282,105 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
   4. **Ergonomía:** Panel colapsable para no obstaculizar la vista en móviles, targets táctiles mínimos de $44\times 44\text{px}$ y modal de confirmación con detalle antes de la ejecución definitiva.
 - **Consecuencia:** Reduce el tiempo diario de cierre de jornada y conciliación bancaria de ~40 minutos a < 2 minutos por supervisor/dueño, eliminando errores de conteo manual.
 - **Resuelve:** Flujo crítico de cierre de caja diaria y conciliación rápida de cobros de ruta.
+
+### ADR-38 — Racionalización de Estados de Pedido a 5 Estados Operativos y Cierre Manual con Umbral Residual
+- **Decisión:** Se reestructura la máquina de estados de pedidos (`EstadoPedido`), eliminando redundancias con el eje financiero (`deuda_estado`) y consolidando el ciclo en exactamente 5 estados operativos:
+  1. **`captado`:** Preventa / digitación inicial por promotor o administración.
+  2. **`evaluado`:** Aprobado por el supervisor de ruta, listo para carga y despacho.
+  3. **`entregado`:** Mercadería entregada físicamente al cliente. La cobranza corre exclusivamente en su propio eje (`deuda_estado`: `pendiente`, `pagando`, `vencido`, `pagado`). Se eliminan `pagado_parcial` y `pagado_total` de `EstadoPedido`.
+  4. **`cerrado`:** Pedido concluido operativamente y liquidado en su totalidad. Se alcanza automáticamente cuando el saldo deudor llega a $0.00 (`monto_pagado_usd >= monto_total_usd`).
+  5. **`cancelado`:** Estado terminal unificado que consolida cancelaciones administrativas, rechazos en puerta por el cliente y devoluciones totales (con motivo registrado en `motivo` / `motivo_rechazo` dentro del historial y sin afectar stocks erróneamente). Se eliminan `rechazado` y `devuelto` como estados de primer orden.
+- **Cierre Manual de Cuentas por Saldo Residual:**
+  1. **Atribución:** Exclusiva para `owner` y `admin`.
+  2. **Umbral Configurable:** Parámetro `configuracion.umbral_cierre_manual_usd` (por defecto hasta **$1.00 USD**, configurable en `/mas/ajustes`).
+  3. **Condición de Disparo:** Saldo pendiente $> 0$ y $\le \text{umbral}$.
+  4. **Registro Contable y Auditoría:** Se conservan intactos `monto_total_usd` y `monto_pagado_usd` para auditoría contable. Se asientan `saldo_condonado_usd`, `cerrado_por`, `cerrado_at` y `motivo_cierre`. El saldo computable pasa a ser:
+     $$\text{saldo\_pendiente\_usd} = \max(0, \text{monto\_total\_usd} - \text{monto\_pagado\_usd} - \text{saldo\_condonado\_usd})$$
+  5. **Transición:** El pedido pasa a estado `cerrado` y `deuda_estado` a `pagado`.
+- **Consecuencia:** Elimina la doble contabilidad de estados entre entrega y cobro, simplifica los filtros en un 38%, y otorga a la gerencia una herramienta ágil para cerrar cuentas con pequeñas diferencias de redondeo o centavos sin descuadrar la auditoría contable.
+- **Resuelve:** Redundancia en estados de pedidos y necesidad operativa de cierre manual de saldos residuales insignificantes.
+
+### ADR-39 — Billetera de Cliente / Gestión de Saldo a Favor por Sobrepago
+- **Decisión:** Cuando un cobro asentado sobre un pedido supera el saldo pendiente de dicho pedido ($\text{cobro.monto\_usd} > \text{saldo\_pendiente\_usd}$), el excedente no se pierde ni se rechaza arbitrariamente, sino que se acredita de forma automática a la **billetera / saldo a favor del cliente** (`clientes.saldo_a_favor_usd`).
+  1. **Satisfacción del Pedido:** El pedido imputa el monto exacto necesario para extinguir su deuda, alcanzando saldo $0.00 y transicionando inmediatamente a `estado = 'cerrado'` y `deuda_estado = 'pagado'`.
+  2. **Acreditación del Excedente:**
+     $$\text{monto\_excedente\_usd} = \text{cobro.monto\_usd} - \text{saldo\_pendiente\_usd}$$
+     $$\text{clientes.saldo\_a_favor\_usd} = \text{clientes.saldo\_a_favor\_usd} + \text{monto\_excedente\_usd}$$
+  3. **Aplicación del Saldo a Favor:**
+     - En pedidos futuros o deudas vigentes del mismo cliente, el usuario puede seleccionar **"Aplicar saldo a favor de billetera"** como forma de pago (parcial o total), generando un movimiento contable de compensación sin exigir nuevo flujo de caja al cliente.
+     - En el detalle del cliente y tarjetas de cobro se muestra la pastilla destacada *"Saldo a favor: $X.XX USD"*.
+  4. **Auditoría y Reintegro en Efectivo:**
+     - El origen del saldo a favor queda trazado al ID del cobro y pedido original.
+     - Si el cliente solicita la devolución física en efectivo de su saldo a favor, esta acción es de facultad exclusiva de `owner` o `admin` mediante un comprobante de reintegro auditado.
+- **Consecuencia:** Resuelve la fricción operativa de pagos electrónicos redondeados (Pago Móvil, transferencias o Zelle en montos cerrados), evita descuadres en el arqueo de caja de los cobradores, fideliza al comerciante y provee un mecanismo contable formal y transparente para abonos anticipados.
+- **Resuelve:** Manejo formal de pagos que superan el saldo del pedido (Enfoque 2 — Billetera de Cliente).
+
+### ADR-40 — Motor Offline-First con IndexedDB y Service Worker Serwist
+- **Decisión:** La aplicación implementa arquitectura offline-first completa para operar sin internet en rutas con mala cobertura o cortes eléctricos:
+  1. **Almacenamiento Local (IndexedDB con `idb`):**
+     - Base de datos `briannoel-erp-v1` con 3 almacenes canónicos (TRD §5.1):
+       - `synced`: Guarda el estado consolidado de todas las entidades (`clientes`, `pedidos`, `cobros`, `zonas`, `productos`, `stock`, `perfiles`, `tasas`, `configuracion`). Dispone de auto-seed al primer arranque.
+       - `pending`: Cola FIFO de mutaciones offline (`PendingMutation`).
+       - `blobs`: Adjuntos binarios y fotos para subida desacoplada.
+     - `IndexedDbDataProvider` garantiza lectura a 0ms de latencia y persistencia total entre recargas de navegador (`F5`).
+  2. **Resolución de Conflictos LWW (ADR-02):**
+     - Sincronización automática silenciosa al recuperar señal (`window.ononline`).
+     - `version` entero es el criterio primario de resolución. Si la versión local $\ge$ versión remota, la mutación se aplica y avanza.
+     - Si la versión remota es mayor, se emite conflicto `409 Conflict`, adoptando la versión canónica del servidor y notificando al usuario mediante `SyncConflictToast`.
+  3. **Control y Feedback en Interfaz:**
+     - `OfflineBadge` dinámico en cabecera: muestra *"En línea"* al día, *"X pendientes · Sincronizar"* con botón de 1-tap, o *"Sin conexión (X pendientes localmente)"*.
+  4. **PWA y Service Worker con Serwist:**
+     - Precache de activos estáticos y App Router con fallback offline mediante `@serwist/next` compilado con webpack.
+     - `manifest.webmanifest` con iconos 192px/512px y modo `standalone`.
+- **Consecuencia:** Los usuarios de ruta (promotores, supervisores, cobradores) pueden tomar pedidos, registrar cobros y consultar catálogos sin señal durante horas; al restablecerse la red, los cambios se propagan de forma transparente y consistente.
+- **Resuelve:** Requerimiento fundamental de venta de campo offline-first (PRD §3.1, TRD §5, ADR-02, ADR-05).
+
+### ADR-41 — Generación Offline de Hoja de Ruta y Cartera de Cobro en PDF
+- **Decisión:** Implementar un generador de documentos PDF que opera íntegramente en el cliente (Browser-side / Offline) para emitir la **Hoja de Ruta Operativa de Cartera de Cobro**.
+  1. **Contenido Operativo de Campo:**
+     - Encabezado: Fecha de emisión, cobrador asignado, zonas incluidas, total de clientes asignados, tasa oficial BCV del día y tasa personalizada si aplica.
+     - Bloque Resumen: Cartera total exigible ($ y Bs), monto vencido ($ y Bs), monto por vencer ($ y Bs).
+     - Tabla / Tarjetas de Ruta: Agrupadas por zona o secuencia de cobro con Nombre del Comercio/Titular, Cédula/RIF, Teléfono de contacto, Dirección completa con punto de referencia, Nro de Pedido, Fecha de Entrega, Días de crédito transcurridos y Días de mora.
+     - Casillas de Anotación Física en Calle: Casilla de verificación `[ ]`, espacio en blanco para registrar: Monto Recibido ($ / Bs), Método de Pago, Nro de Comprobante / Referencia, y Línea de Firma del Cliente / Cobrador.
+  2. **Tecnología y Resiliencia:** Generado localmente mediante librerías client-side y estilos `@media print`, sin depender de conectividad ni de invocaciones a endpoints de servidor para su compilación.
+  3. **Accesibilidad:** Accesible directamente desde `/cobros` mediante botón destacado con filtros por cobrador, zona y rango de fechas.
+- **Consecuencia:** Los cobradores y supervisores disponen de un instrumento físico o digital visual de alta densidad informativa para operar en zonas sin señal celular, con capacidad de conciliación manual al regresar a base.
+- **Resuelve:** Necesidad operativa de consulta rápida en calle y respaldo físico ante contingencias de batería o señal.
+
+### ADR-42 — Gestión de Flujo de Efectivo Multi-Caja y Control de Egresos en Ruta
+- **Decisión:** Establecer un módulo de Tesorería y Flujo de Efectivo con arquitectura **Multi-Caja Operativa**:
+  1. **Catálogo de Cajas y Cuentas (`cajas_cuentas`):**
+     - Subdivisión formal de saldos por ubicación y divisa:
+       - `Caja Efectivo USD` (bóveda / custodia en dólares billete).
+       - `Caja Efectivo Bs` (efectivo en bolívares recaudado en ruta).
+       - `Bancos Nacionales Bs` (cuentas corrientes para Pago Móvil / Transferencias nacionales).
+       - `Cuentas Digitales USD` (Zelle, cuentas internacionales, USDT).
+  2. **Clasificación de Movimientos (`flujo_caja_movimientos`):**
+     - **Ingresos:** Cobros verificados de pedidos a crédito, ventas de contado recaudadas, aportes de capital y transferencias entre cajas.
+     - **Egresos Operativos:** Combustible/gasolina, viáticos/alimentación en ruta, mantenimiento de vehículos, peajes/estacionamiento, fletes, pago de nóminas, compras a proveedores y gastos generales.
+  3. **Gobernanza y Aprobación de Egresos en Ruta:**
+     - Los supervisores de ruta pueden registrar egresos operativos generados durante la jornada (con foto de factura/ticket adjunta) en estado `pendiente_aprobacion`.
+     - Solo los roles `owner` y `admin` pueden aprobar o rechazar egresos, consolidar el arqueo diario y realizar traspasos entre cuentas/cajas.
+     - Promotores no tienen visibilidad ni acceso a saldos de tesorería ni egresos de la empresa.
+- **Consecuencia:** Cuadre exacto entre cobranza recaudada y gastos operativos de ruta, trazabilidad de desvíos de caja en tiempo real y soporte multi-moneda referencial.
+- **Resuelve:** Control de fugas de capital en ruta y unificación de tesorería física y bancaria en Venezuela.
+
+### ADR-43 — Nóminas Híbridas: Salario Base + Comisiones por Venta/Cobranza + Adelantos
+- **Decisión:** Implementar un sistema de nómina periódica (semanal o quincenal) adaptado al modelo de compensación comercial del ERP:
+  1. **Estructura de Compensación:**
+     - **Salario Base:** Asignación fija por colaborador según su rol (`promotor`, `cobrador`, `supervisor`, `admin`).
+     - **Comisiones de Venta:** Calculadas automáticamente a partir de los pedidos efectivamente entregados por el colaborador en el período (tasa fija en USD por unidad/bulto entregado o % de venta).
+     - **Comisiones de Cobranza:** Calculadas automáticamente a partir de los cobros verificados imputados al cobrador en el período (bono de recaudación puntual BPP o % sobre monto recuperado).
+     - **Bonos Adicionales:** Bonos manuales por cumplimiento de metas o asistencia.
+  2. **Deducciones y Adelantos (`nominas_adelantos`):**
+     - Registro de anticipos de sueldo o préstamos autorizados durante el ciclo, que se descuentan automáticamente del neto a pagar en la liquidación del período.
+     - Deducciones por mermas no justificadas o descuadres de stock/caja.
+  3. **Ciclo de Estados y Vínculo con Tesorería:**
+     - Ciclo: `borrador` $\rightarrow$ `aprobada` $\rightarrow$ `pagada`.
+     - Al marcar un período como `pagada`, el sistema genera automáticamente los movimientos de egreso en el módulo de Flujo de Efectivo (`flujo_caja_movimientos`), debitando de la caja/cuenta seleccionada (USD efectivo o Bs transferido a la tasa del día).
+     - Generación de Recibo de Pago Digital consultable por el colaborador en su perfil de usuario (`/mas/perfil`).
+- **Consecuencia:** Liquidación transparente y automatizada del personal de campo, alineando incentivos comerciales con la cobranza real sin recálculos manuales en hojas de cálculo externas.
+- **Resuelve:** Brecha en el cálculo de incentivos y dispersión de pagos de personal.
 
 ---
 

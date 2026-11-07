@@ -2,14 +2,17 @@
 title: PRD — Documento de Requisitos de Producto y Lógica de Negocio Canónica
 product: Briannoel ERP — Venta de Campo en Ruta
 status: Approved / Canonical Business Truth
-version: 2.0
-last_updated: 2026-10-26
+version: 2.1
+last_updated: 2026-11-06
 owner: Project Owner & Product Management
 domain: Pure Business Logic & Domain Specifications
 references:
-  - docs/DECISIONES.md (ADR-01 a ADR-36)
-  - docs/Backend_Schema.md (Esquema y Seguridad)
-  - docs/TRD.md (Arquitectura Técnica)
+  - docs/decisions/DECISIONES.md (ADR-01 a ADR-43)
+  - DESIGN.md (Sistema de Diseño Apple-Fintech y Componentes Atómicos)
+  - docs/architecture/Backend_Schema.md (Esquema y Seguridad)
+  - docs/architecture/TRD.md (Arquitectura Técnica)
+  - docs/product/User_Journeys.md (User Journeys y Roadmap)
+  - docs/product/UX_Design_Brief.md (Guía de Diseño UX/UI)
 ---
 
 # PRD — ERP de Venta de Campo en Ruta (Briannoel)
@@ -31,7 +34,7 @@ Debido a las particularidades socioeconómicas del entorno operativo (alta volat
 1. **USD como Moneda Referencial Única:** Todos los precios, saldos de deuda, agregados de KPIs y límites de crédito se almacenan y gobiernan en Dólares Estadounidenses (USD). El Bolívar (VES) opera como medio de pago liquidable a la tasa pactada en la transacción.
 2. **Autoridad Absoluta del Servidor en Dinero:** Ningún cliente o dispositivo móvil puede dictar saldos pendientes, montos de IVA ni recargos por mora. El cliente emite intenciones de negocio (cantidad, descuento solicitado, abono); el motor de negocio computa y ratifica los valores finales.
 3. **Segregación Estricta de Funciones y Protección de Datos:** El personal de captación de ventas (Promotores) tiene **prohibición total** de visualizar montos monetarios, deudas en dólares o historiales de cobro. El personal de cobranza externa (Cobradores) solo puede interactuar con las deudas vencidas que le han sido asignadas expresamente pedido a pedido.
-4. **Cobranza Supeditada a la Entrega Física:** Está terminantemente prohibido registrar cobros o abonos sobre pedidos que no hayan alcanzado el estado de entrega formal (`entregado` o `pagado_parcial`). No existen anticipos ni cobros en tránsito.
+4. **Cobranza Supeditada a la Entrega Física:** Está terminantemente prohibido registrar cobros o abonos sobre pedidos que no hayan alcanzado el estado de entrega formal (`entregado`). No existen anticipos ni cobros en tránsito.
 5. **No Borrado Físico (Auditoría Integral):** Ningún registro de cliente, pedido, cobro o devolución se destruye de la base de datos. Se utiliza soft-delete (`deleted_at`) auditable. La edición o anulación de cobros es potestad exclusiva de la Dirección (`owner`) y Administración (`admin`), y cualquier modificación invalida la verificación contable previa.
 
 ---
@@ -128,7 +131,7 @@ $$\text{Score Final} = \text{clamp}_{0}^{100}\left( 50 + \left[ \frac{\text{Cré
   * Si $\text{Total Pedidos Históricos} \ge 3 \longrightarrow +10 \text{ puntos}$.
   * Si $\text{Total Pedidos Históricos} = 2 \longrightarrow +5 \text{ puntos}$.
 * **Penalización por Rechazos en Puerta:**
-  * Por cada pedido en estado `rechazado` imputado al cliente $\longrightarrow -5 \text{ puntos}$.
+  * Por cada pedido en estado `cancelado` con motivo de rechazo en puerta por el cliente $\longrightarrow -5 \text{ puntos}$.
 * **Clasificación del Cliente:**
   * **Excelente (80 - 100):** Cliente prémium, elegible para aumentos de límite de crédito y atención prioritaria.
   * **Bueno (65 - 79):** Cumplimiento satisfactorio.
@@ -163,58 +166,66 @@ El sistema contempla dos listas de precio unitario en USD:
 
 ---
 
-## 6. Ciclo de Vida del Pedido y Máquina de Estados
+## 6. Ciclo de Vida del Pedido y Máquina de Estados (ADR-38)
 
-El pedido representa el compromiso de venta mercantil.
+El pedido representa el compromiso comercial y operativo de venta física. Se gobierna bajo un esquema racionalizado de **exactamente 5 estados operativos**, desacoplando el estado de entrega física del seguimiento de deuda y cobranza (`deuda_estado`):
 
 ```
                 ┌──────────────┐
-                │   CAPTADO    │
+                │   CAPTADO    │ (Preventa / Digitación)
                 └──────┬───────┘
                        │
          ┌─────────────┴─────────────┐
          ▼                           ▼
   ┌──────────────┐            ┌──────────────┐
-  │   EVALUADO   │            │  RECHAZADO   │ (Terminal - Cliente)
+  │   EVALUADO   │            │  CANCELADO   │ (Terminal - Rechazo en puerta / Anulado)
   └──────┬───────┘            └──────────────┘
+         │                           ▲
+         ├───────────────────────────┤ (Cancelación administrativa o devolución total)
+         ▼                           │
+  ┌──────────────┐                   │
+  │  ENTREGADO   │───────────────────┘
+  └──────┬───────┘
          │
-         ├───────────────────────────┐
-         ▼                           ▼
-  ┌──────────────┐            ┌──────────────┐
-  │  ENTREGADO   │            │  CANCELADO   │ (Terminal - Empresa)
-  └──────┬───────┘            └──────────────┘
-         │
-         ├─── Pago parcial ──────► ┌────────────────────┐
-         │                         │   PAGADO_PARCIAL   │
-         │                         └─────────┬──────────┘
-         │                                   │ Pago complementario
-         ├─── Pago 100% ─────────────────────┼─────────┐
-         │                                   │         │
-         │ Devolución total                  ▼         ▼
-         ▼                          ┌────────────────────┐
-  ┌──────────────┐                  │    PAGADO_TOTAL    │ (Terminal - Concluido)
-  │   DEVUELTO   │                  └────────────────────┘
-  └──────────────┘ (Terminal)
+         ├─── Saldo llega a $0.00 (Pago 100% automático) ────────┐
+         │                                                       ▼
+         │                                            ┌────────────────────┐
+         └─── Saldo <= Umbral ($1 USD) (Cierre manual admin) ─►│      CERRADO       │ (Terminal - Concluido)
+                                                      └────────────────────┘
 ```
 
-### 6.1 Catálogo Exhaustivo de Estados de Pedido
+### 6.1 Catálogo Racionalizado de Estados de Pedido (5 Estados)
 
-| Estado | Significado de Negocio | Responsable Típico | Impacto Financiero / Stock |
+| Estado | Significado Operativo | Responsable | Impacto en Stock / Deuda |
 | :--- | :--- | :--- | :--- |
-| **`captado`** | Pedido tomado en campo por el promotor o digitado en oficina; pendiente de validación física o crediticia. | Promotor / Admin | Sin reserva contable definitiva; sin impacto en stock físico. |
-| **`evaluado`** | Aprobado por el supervisor tras verificar viabilidad de cobro y disponibilidad de stock en el vehículo. | Supervisor | Reserva lógica de despacho; listo para entrega en ruta. |
-| **`rechazado`** | Desestimado en el punto de venta por **voluntad o impedimento del cliente** (local cerrado, desistimiento, falta de liquidez). | Supervisor | **Terminal**. No afecta stock. No exige foto obligatoria. Penaliza score (-5 pts). |
-| **`cancelado`** | Anulado por **decisión administrativa o empresarial** (quiebra comercial, zona peligrosa sobrevenida, error de captura). | Admin / Owner | **Terminal**. No penaliza el score crediticio del cliente. |
-| **`entregado`** | Mercadería traspasada físicamente al cliente. Nace la deuda comercial y el compromiso de pago. | Supervisor | **Descuenta stock del vehículo**. Fija fecha de vencimiento. Abre ventana de cobro. |
-| **`pagado_parcial`**| Se han recibido y aplicado abonos válidos, pero persiste un saldo pendiente de cobro. | Supervisor / Cobrador | Deuda en estado `pagando`. Admite nuevos abonos. |
-| **`pagado_total`** | La sumatoria de cobros aplicados cubre el 100% del monto total a cancelar. | Cobrador / Supervisor | **Terminal**. Deuda extinguida (`pagado`). Incrementa score crediticio. |
-| **`devuelto`** | Mercadería reintegrada físicamente en su totalidad al vehículo del supervisor por rechazo posterior o avería. | Supervisor / Cobrador | **Terminal**. Reintegra stock al vehículo. Extingue la deuda del pedido. |
+| **`captado`** | Pedido tomado en campo por promotor o digitado en oficina; pendiente de validación física o crediticia. | Promotor / Admin | Sin reserva contable definitiva; sin impacto en stock físico de vehículo. |
+| **`evaluado`** | Aprobado por el supervisor tras verificar solvencia del cliente y stock en su unidad móvil. | Supervisor | Reserva lógica de despacho; listo para ruta de entrega. |
+| **`entregado`** | Mercadería traspasada físicamente al cliente. Nace la deuda comercial (`deuda_estado`). | Supervisor | **Descuenta stock del vehículo**. Fija fecha de vencimiento. Abre cobranza en calle. |
+| **`cerrado`** | Pedido concluido y liquidado. Se alcanza de forma **automática** al recibir el 100% del pago o **manualmente** por `owner`/`admin` si el saldo residual es $\le$ umbral. | Sistema / Admin / Owner | **Terminal**. Deuda extinguida (`deuda_estado = pagado`). Mejora score crediticio. |
+| **`cancelado`** | Anulación terminal unificada: desestimación en puerta por el cliente (`motivo_rechazo`), anulación de oficina o devolución total de mercadería. | Supervisor / Admin / Owner | **Terminal**. Si ya había sido entregado, reingresa stock al vehículo. No admite cobros. |
+
+> **Desacople de la Cobranza:** Se eliminan los antiguos estados redundantes `pagado_parcial` y `pagado_total`. Una vez que el pedido está `entregado`, el progreso del cobro se monitorea exclusivamente a través del eje financiero: `deuda_estado` ∈ {`pendiente`, `pagando`, `vencido`, `pagado`}.
 
 ### 6.2 Reglas de Transición y Devoluciones
-* **Diferenciación Crítica entre Rechazo y Cancelación:** El estado `rechazado` responde exclusivamente a causas atribuibles al cliente y afecta sus métricas crediticias; `cancelado` es una decisión corporativa interna de la empresa.
+* **Unificación de Rechazo y Cancelación:** El estado `cancelado` centraliza cualquier no-concreción de la venta. Para mantener la analítica y el cálculo del score crediticio, el campo `motivo` / `motivo_rechazo` preserva la causa: si fue rechazo en puerta por culpa del cliente, se penaliza el score (-5 pts); si fue anulación empresarial, el score queda intacto.
 * **Devolución Parcial vs Total:** 
-  * Si la devolución abarca solo una porción del pedido, el estado del pedido **no cambia a `devuelto`**; se emite un comprobante de `devoluciones`, se ajusta a la baja el `monto_total_usd` y se reingresan las unidades al stock del vehículo.
-  * Solo si se devuelve el 100% de las unidades entregadas, el pedido transiciona a `devuelto`.
+  * **Devolución parcial:** El pedido permanece en `entregado`, se genera un comprobante en `devoluciones`, se reduce proporcionalmente el total a cancelar y se reingresan las unidades al stock del vehículo.
+  * **Devolución total (100% del pedido):** El pedido transiciona a `cancelado` con motivo "Devolución total", se restituye la totalidad de las unidades al vehículo y se extingue la deuda.
+
+### 6.3 Cierre Manual de Cuentas por Saldo Residual Menor (ADR-38)
+* **Facultad Exclusiva:** Solo roles con autoridad de gobierno (`owner` y `admin`) pueden ejecutar el cierre manual.
+* **Umbral de Tolerancia Configurable:** Parámetro `configuracion.umbral_cierre_manual_usd` (valor por defecto: **$1.00 USD**, modificable en `/mas/ajustes`).
+* **Regla de Negocio:**
+  * Si $\text{saldo\_pendiente\_usd} \le \text{umbral}$, se habilita la acción "Cerrar cuenta / condonar saldo".
+  * El sistema no altera los campos históricos `monto_total_usd` ni `monto_pagado_usd` para preservar la integridad de la auditoría.
+  * Se asientan formalmente los campos de condonación:
+    * `saldo_condonado_usd = saldo_pendiente_usd`
+    * `cerrado_por = auth.uid()`
+    * `cerrado_at = now()`
+    * `motivo_cierre = texto explicativo`
+  * El pedido pasa de inmediato a estado `cerrado` y `deuda_estado` a `pagado`.
+* **Fórmula de Saldo Pendiente Auditado:**
+  $$\text{saldo\_pendiente\_usd} = \max\left(0, \text{monto\_total\_usd} - \sum \text{cobros.monto\_usd} - (\text{saldo\_condonado\_usd} \parallel 0)\right)$$
 
 ---
 
@@ -303,6 +314,15 @@ $$\{\text{Número de Transacción}\} + \{\text{Banco Emisor}\} + \{\text{Fecha d
 * **Arqueo por Método de Pago:** Totalización al cierre de ruta segregando cobros por método, montos equivalentes en USD y VES a la tasa pactada, y porcentaje de cobros ya verificados vs. pendientes de conciliar.
 * **Comprobante Digital Compartible (WhatsApp / Portapapeles):** Emisión de texto formateado oficial con código correlativo de recibo (`REC-XXXXX`), monto abonado en divisa y bolívares, identificación del cobrador y saldo actualizado del pedido.
 
+### 8.5 Billetera de Cliente y Saldo a Favor por Sobrepago (ADR-39)
+Cuando el importe de un cobro supera el saldo deudor del pedido al que se aplica ($\text{cobro.monto\_usd} > \text{saldo\_pendiente\_usd}$), el excedente se gestiona mediante la **Billetera de Cliente**:
+1. **Cancelación del Pedido:** El pedido imputa únicamente la porción requerida para alcanzar saldo \$0.00, transicionando automáticamente a `estado = 'cerrado'` y `deuda_estado = 'pagado'`.
+2. **Acreditación Automática en Billetera:** El saldo excedente se suma al haber del cliente en `clientes.saldo_a_favor_usd`:
+   $$\text{excedente\_usd} = \text{cobro.monto\_usd} - \text{saldo\_pendiente\_usd}$$
+   $$\text{clientes.saldo\_a\_favor\_usd} = \text{clientes.saldo\_a\_favor\_usd} + \text{excedente\_usd}$$
+3. **Aplicación a Futuros Pedidos:** En ventas posteriores o pedidos vigentes del mismo cliente, se habilita la opción de amortizar deuda utilizando el saldo a favor disponible, registrando un movimiento de compensación contable sin requerir desembolso adicional del cliente.
+4. **Devolución de Saldo a Favor:** Si el comerciante exige la devolución física de su excedente en dinero en efectivo, el desembolso requiere autorización y registro expreso de un `admin` u `owner`.
+
 ---
 
 ## 9. Logística y Control de Inventario en Vehículo (Van Stock)
@@ -366,23 +386,36 @@ $$\text{BPP \% (Índice de Recaudación)} = \frac{\sum \text{Cobros aplicados a 
   * `completada`: Ejecutada en campo (vinculada al cobro o devolución resultante).
   * `cancelada`: No ejecutada por causa justificada del cliente o supervisor.
 
-### 11.2 Módulo de Tabuladores de Incentivos y Recompensas
-* **Objetivo:** Motor de cálculo automático de comisiones, puntos y estímulos económicos por productividad en ruta.
-* **Tipos de Recompensa (`tipo_recompensa`):**
-  1. `unidades_vendidas`: Puntos acumulados por volumen de cajas/bultos entregados con éxito.
-  2. `asistencia`: Bonificación por regularidad semanal/mensual sin ausencias comerciales.
-  3. `pedidos_viejos`: Estímulo por cobro y liquidación de deudas con más de 30 días de antigüedad.
-  4. `volumen_cobrado`: Porcentaje directo o escala sobre el total de USD efectivamente verificado en cuenta.
-* **Reglas de Conversión:** Los puntos acumulados se valorizan según el tabulador fijado por la Dirección para su liquidación en la nómina operativa.
+### 11.2 Módulo de Generación Offline de Hoja de Ruta / PDF de Cartera de Cobro (ADR-41)
+* **Objetivo:** Proveer al personal de campo (cobradores y supervisores) un instrumento táctico visual de alta densidad informativa, exportable a PDF o imprimible en físico sin requerir conexión a internet.
+* **Componentes del Documento:**
+  1. **Encabezado y Metadatos:** Cobrador asignado, zonas cubiertas, fecha de emisión, total de clientes e indicador de tasa referencial (BCV / Personalizada en VES/USD).
+  2. **Bloque Resumen Financiero:** Saldo total exigible de la cartera ($ y Bs), monto vencido ($ y Bs) y monto por vencer.
+  3. **Tarjetas de Ruta por Comercio:** Nombre comercial, razón social, Cédula/RIF, números de teléfono para contacto directo, dirección exacta con punto de referencia y geocódigo.
+  4. **Detalle Financiero del Pedido:** Nro de pedido, fecha de entrega, días de crédito transcurridos, días de mora, total de la factura, abonos recibidos y saldo pendiente en USD y Bs.
+  5. **Casillas Operativas de Campo:** Casilla de verificación `[ ]`, espacio en blanco para registrar a mano: Monto cobrado ($ / Bs), Método de pago, Nro de comprobante/referencia y Línea para firma o sello del comerciante.
+* **Resiliencia Operativa:** Compilado 100% en el navegador del dispositivo a partir del caché local en IndexedDB.
 
-### 11.3 Módulo de Nóminas Operativas
-* **Objetivo:** Emisión, liquidación y pago de compensaciones salariales y comisiones para el personal de campo.
-* **Ciclo de Nómina:**
-  * **Período:** Quincenal o mensual por usuario (`usuario_id`).
-  * **Composición:** Sueldo base + Comisiones liquidadas por BPP/Volumen + Recompensas aprobadas $-$ Anticipos o deducciones.
-  * **Estados de Nómina (`estado_nomina`):**
-    * `pendiente`: Borrador preliminar en revisión de administración.
-    * `pagada`: Fondos transferidos con fecha de pago, comprobante y sello de `pagado_por`.
+### 11.3 Módulo de Gestión de Flujo de Efectivo Multi-Caja (ADR-42)
+* **Objetivo:** Centralizar el control de tesorería de la distribuidora, integrando cobranzas de pedidos, ventas de contado y egresos de operación en ruta.
+* **Estructura Multi-Caja:**
+  * `Caja Efectivo USD`: Custodia física de dólares billete en caja fuerte o cobradores.
+  * `Caja Efectivo Bs`: Efectivo en moneda local recaudado en ruta.
+  * `Bancos Nacionales Bs`: Cuentas bancarias en bolívares para Pago Móvil y transferencias.
+  * `Cuentas Digitales USD`: Cuentas internacionales, Zelle y monederos electrónicos.
+* **Clasificación de Movimientos:**
+  * **Ingresos:** Cobranza verificada, contado inmediato, inyecciones de capital y transferencias entre cuentas.
+  * **Egresos:** Combustible/gasolina, viáticos y comida de cuadrillas en ruta, mantenimiento de vehículos, fletes, peajes, nóminas operativas y compras a proveedores.
+* **Gobernanza:** Supervisores pueden reportar gastos menores en ruta con comprobante digital fotográfico (`pendiente_aprobacion`). Owner y Admin auditan, aprueban o rechazan el movimiento para cuadre del arqueo diario.
+
+### 11.4 Módulo de Nóminas Híbridas (Salario Base + Comisiones + Adelantos) (ADR-43)
+* **Objetivo:** Liquidación quincenal o semanal de compensaciones para el equipo comercial y operativo en base a resultados auditables.
+* **Reglas de Cálculo:**
+  1. `Salario Base`: Retribución fija estipulada por rol en USD referencial.
+  2. `Comisiones de Ventas`: Monto fijo o porcentaje asignado al promotor por cada unidad física entregada de pedidos originados por él.
+  3. `Comisiones de Cobranza`: Bonificación porcentual o por cumplimiento de meta BPP asignada al cobrador sobre montos efectivamente verificados.
+  4. `Adelantos y Préstamos`: Registro y descuento de anticipos entregados durante el ciclo de trabajo.
+* **Integración con Flujo de Caja:** Al consolidar y marcar una nómina como `pagada`, el ERP genera de forma automática los egresos contables correspondientes en las cajas seleccionadas. Cada empleado puede consultar su recibo digital en su perfil personal.
 
 ---
 
@@ -452,11 +485,149 @@ $$\text{BPP \% (Índice de Recaudación)} = \frac{\sum \text{Cobros aplicados a 
   * *Cuando* el administrador modifica su monto o fecha,
   * *Entonces* el cobro pierde la marca de verificación (`verificado = false`) y queda pendiente de nueva revisión.
 
+### US-05: Cierre Manual con Umbral Residual (ADR-38)
+**Como** Administrador o Dueño,  
+**Quiero** cerrar formalmente pedidos con saldos mínimos insignificantes (centavos de dólar),  
+**Para** sanear la cartera de cobranza y evitar visitas estériles por montos irrecuperables.
+
+* **Criterio 5.1 (Validación de Umbral Residual):**
+  * *Dado* un pedido con saldo pendiente menor o igual al umbral configurado (ej. \$0.50 USD),
+  * *Cuando* el administrador abre la opción de Cierre Residual,
+  * *Entonces* el sistema exige ingresar un motivo justificado y habilita el botón de confirmación.
+* **Criterio 5.2 (Efecto Contable del Cierre):**
+  * *Dado* que el cierre es confirmado,
+  * *Cuando* el servidor procesa la solicitud,
+  * *Entonces* marca `cerrado_manualmente = true`, cambia `deuda_estado` a `pagado` y registra la auditoría con `cerrado_por` y `cerrado_en`.
+
+### US-06: Gestión de Billetera de Cliente por Sobrepago (ADR-39)
+**Como** Cobrador o Cajero,  
+**Quiero** registrar un pago que excede el saldo de un pedido (por redondeo de billetes o pago móvil),  
+**Para** abonar el excedente automáticamente a la billetera de saldo a favor del cliente.
+
+* **Criterio 6.1 (Detección de Sobrepago y Generación de Saldo a Favor):**
+  * *Dado* un pedido con saldo de \$20.00 USD y un cobro registrado por \$25.00 USD,
+  * *Cuando* el usuario confirma el cobro sin marcar entrega de vuelto en efectivo,
+  * *Entonces* el pedido queda saldado en \$20.00 y la diferencia de \$5.00 USD se acredita automáticamente en `clientes.saldo_favor_usd`.
+* **Criterio 6.2 (Consumo de Saldo a Favor en Nuevos Cobros):**
+  * *Dado* un cliente con \$5.00 USD en su billetera y un nuevo pedido con saldo adeudado,
+  * *Cuando* se registra un cobro,
+  * *Entonces* la interfaz permite aplicar parcial o totalmente el saldo a favor para amortizar la deuda sin requerir desembolso adicional.
+
+### US-07: Generación Offline de Hoja de Ruta en PDF (ADR-41)
+**Como** Cobrador o Supervisor de Ruta,  
+**Quiero** generar y descargar una hoja de ruta en PDF con los clientes y pedidos a cobrar del día,  
+**Para** contar con una guía de campo física o visual aunque me encuentre en zonas sin cobertura telefónica.
+
+* **Criterio 7.1 (Generación 100% Offline):**
+  * *Dado* que el dispositivo se encuentra sin conexión a internet pero tiene datos cargados en IndexedDB,
+  * *Cuando* el cobrador pulsa "Exportar Hoja de Ruta PDF" en `/cobros`,
+  * *Entonces* el sistema renderiza el documento PDF en menos de 1 segundo directamente en el cliente.
+* **Criterio 7.2 (Composición Operativa de Ruta):**
+  * *Dado* el PDF generado,
+  * *Cuando* se visualiza o imprime,
+  * *Entonces* muestra para cada cliente su dirección, teléfono, saldo en USD, equivalente en Bs a la tasa del día, y casillas en blanco para anotar monto cobrado, banco, referencia y firma.
+
+### US-08: Gestión de Flujo de Efectivo y Registro de Egresos de Ruta (ADR-42)
+**Como** Supervisor de Campo,  
+**Quiero** registrar en la app el gasto de combustible pagado durante la ruta,  
+**Para** justificar la salida de efectivo de mi liquidación de cobranza.
+
+* **Criterio 8.1 (Registro de Egreso en Ruta):**
+  * *Dado* un gasto operativo efectuado durante la jornada,
+  * *Cuando* el supervisor accede al formulario de egreso,
+  * *Entonces* selecciona la categoría (`combustible`), la caja origen (`Caja Efectivo USD` o `Bs`), digita el monto y adjunta la foto del comprobante, creándose en estado `pendiente_aprobacion`.
+* **Criterio 8.2 (Aprobación y Cuadre de Arqueo):**
+  * *Dado* un egreso pendiente de ruta,
+  * *Cuando* el Owner revisa la rendición de cuentas,
+  * *Entonces* puede aprobar el egreso, debitando formalmente el saldo de la caja y cuadrando el balance diario de tesorería.
+
+### US-09: Liquidación Periódica de Nóminas y Dispersión de Pagos (ADR-43)
+**Como** Administrador del ERP,  
+**Quiero** liquidar la nómina quincenal consolidando salarios base, comisiones por ventas y cobros, y descontando anticipos,  
+**Para** emitir los recibos del personal y registrar el egreso correspondiente en el flujo de caja.
+
+* **Criterio 9.1 (Cálculo Automático de Comisiones):**
+  * *Dado* un período de nómina abierto,
+  * *Cuando* el administrador ejecuta el cálculo de comisiones,
+  * *Entonces* el motor cruza los pedidos entregados del promotor y las cobranzas verificadas del cobrador en las fechas del ciclo, calculando con exactitud los devengos variables.
+* **Criterio 9.2 (Descuento de Anticipos y Dispersión):**
+  * *Dado* que un colaborador tenía un adelanto aprobado de \$30.00 USD,
+  * *Cuando* se genera su liquidación,
+  * *Entonces* el neto a pagar descuenta automáticamente los \$30.00 USD, y al marcar la nómina como `pagada` se genera el asiento de egreso en el Flujo de Efectivo.
+
 ---
 
-## 13. Glosario de Términos de Negocio
+## 13. Estándares Visuales y Criterios Ergonómicos de Interfaz (Apple-Fintech PWA)
+
+Para garantizar la máxima velocidad, adopción y precisión del personal de ruta bajo condiciones adversas de campo (luz solar intensa, vehículos en movimiento, dispositivos móviles de gama media y fatiga visual), la experiencia de usuario (UX) y el diseño de interfaz (UI) de Briannoel ERP se rigen bajo los estándares soberanos definidos en [`DESIGN.md`](../../DESIGN.md).
+
+### 13.1 Principios Ergonómicos Fundamentales
+
+1. **Doctrina Anti-Monolítica (Cero Formularios Verticales Tradicionales):**
+   * Queda terminantemente prohibido el diseño de pantallas o modales con más de tres (3) campos de texto apilados verticalmente de forma tradicional.
+   * La captura de datos se estructura mediante la jerarquía Fintech: **Monto/Dato Hero Principal (`HeroAmountDisplay`) → Conmutador de Moneda en Cápsula (`CapsuleToggle`) → Selector de Entidad en Pastilla (`Pill`) → Carrusel Horizontal de Chips de Atributos (`AttributeChipRow`) → Filas Compactas Clave-Valor (`CompactFieldRow`)**.
+
+2. **Ergonomía de la Zona del Pulgar (Thumb Zone):**
+   * El tercio inferior de la pantalla se reserva exclusivamente para los elementos de interacción más frecuentes y críticos: teclado numérico integrado (`NumericKeypad`), botones de confirmación de acción directa (`[ ✓ ]`) y navegación principal.
+   * Todas las operaciones numéricas de alta frecuencia (cobros, pagos, egresos de caja, arqueos, cantidades de pedidos) disponen de teclado numérico táctil embebido en la zona natural del pulgar, eliminando la dependencia del teclado virtual flotante del sistema operativo que oscurece el contenido.
+
+3. **Piso de Accesibilidad Táctil ($\ge 44 \times 44\text{px}$):**
+   * Todo elemento interactivo (botones, pastillas, chips, teclas del teclado táctil y filas de entrada) posee una superficie de toque mínima garantizada de $44 \times 44$ píxeles, con un objetivo preferencial de 48px para teclas numéricas, evitando pulsaciones accidentales en movimiento.
+
+4. **Doctrina No-Hover y Micro-Interacciones Táctiles:**
+   * La interfaz está diseñada exclusivamente para pantallas táctiles. No se admiten estados ni datos ocultos dependientes de eventos `:hover`.
+   * Todo control interactivo ofrece respuesta inmediata de micro-escalado visual (`active:scale-[0.98]`) y retroalimentación háptica visual de alto contraste.
+
+5. **Legibilidad Solar y Contraste Extremo:**
+   * Se exige cumplimiento estricto del estándar de contraste WCAG AA+ sobre paleta clara (`#F8FAFC` base y `#FFFFFF` en superficies elevadas), con tipografía en tonalidades Slate profundo (`#0F172A`) y cifras tabulares con espaciado monoespaciado (`Geist Mono`) para asegurar lectura nítida bajo sol directo.
+
+---
+
+### 13.2 Especificación Ergonómica y Criterios UX por Flujo Operativo
+
+#### 1. Panel de Control y Resumen Ejecutivo (`/`)
+* **Hero de Indicadores Clave:** Métricas de facturación, recaudación y pedidos en curso presentadas en tarjetas compactas con jerarquía contundente, separadas por pastillas de período (`Hoy`, `Semana`, `Mes`).
+* **Acceso Operativo Directo:** Rejilla ergonómica de botones de acción rápida para iniciar pedido, registrar cobro o consultar clientes en un solo toque.
+
+#### 2. Gestión y Emisión de Pedidos (`/pedidos`, `/pedidos/nuevo`)
+* **Selector Rápido de Condición y Cliente:** Conmutador en cápsula para tipo de venta (`Contado` / `Crédito`) y selector de cliente en pastilla modal con búsqueda instantánea.
+* **Control de Cantidades con Stepper Táctil:** Operación de bultos y unidades mediante `<Stepper />` ergonómico con botones táctiles de 44px o teclado directo, erradicando inputs de texto manuales propensos a error.
+* **Resumen Financiero Vivo:** Desglose transparente e inmutable de subtotal, descuento manual, IVA contenido e importe total en USD referencial y bolívares a la tasa vigente.
+
+#### 3. Cobranzas, Conciliación y Cierre de Caja (`/cobros`)
+* **Navegación Segmentada en Pestañas:** Transición instantánea entre *Por Cobrar*, *Historial*, *Conciliación Masiva* y *Cierre de Caja* mediante pestañas fluidas.
+* **Modal de Registro de Cobro Estilo Fintech:**
+  * Importe dominante en display Hero con conmutador USD / VES en cápsula superior.
+  * Selector de cuenta receptora o caja física en pastilla interactiva.
+  * Fila de chips táctiles para selección de método de pago (`Efectivo`, `Transferencia`, `Pago Móvil`, `Billetera`) y fecha de abono.
+  * Teclado numérico táctil de 4 columnas en el tercio inferior con tecla de confirmación directa `[ ✓ ]`.
+* **Conciliación en Lote y Arqueo:** Selección rápida de cobros mediante casillas de verificación táctiles y panel de cuadre con botón de verificación en un toque.
+
+#### 4. Directorio y Alta de Clientes (`/clientes`, `/clientes/nuevo`)
+* **Tarjetas de Cliente Compactas:** Estado financiero visible en pastillas de color semántico (`Al día`, `Por Vencer`, `Vencido`, `Billetera a Favor`), teléfono táctil con acceso directo a llamada o WhatsApp.
+* **Alta Ergonómica Anti-Monolítica:** Captura de datos en filas compactas clave-valor (`CompactFieldRow`), chips horizontales para asignación de zona comercial y pastillas para límites de crédito predefinidos.
+
+#### 5. Flujo de Efectivo Multi-Caja (`/mas/flujo-efectivo`)
+* **Selector Horizontal de Cuentas:** Carrusel de pastillas para conmutar entre cajas físicas (USD/VES) y cuentas bancarias, con visualización de saldo en tiempo real.
+* **Modal de Movimiento de Tesorería:** Estructura Fintech de un toque con teclado numérico para registrar ingresos y egresos, asignando categorías operativas mediante carrusel de chips (`AttributeChipRow`).
+
+#### 6. Nóminas Híbridas y Comisiones (`/mas/nominas`)
+* **Selector de Ciclo Quincenal:** Pastillas de selección rápida de período activo e histórico.
+* **Desglose Transparente de Liquidación:** Tarjetas resumen organizadas en filas clave-valor horizontales con desglose de salario base, comisiones por cobranza y ventas, y retención automática de anticipos.
+* **Dispersión y Asiento Automático:** Confirmación de pago con retroalimentación inmediata y generación sincronizada del comprobante de egreso en el Flujo de Efectivo.
+
+---
+
+### 13.3 Gobernanza y Adherencia Técnica al Sistema de Diseño
+
+Toda implementación visual en el frontend debe ceñirse estrictamente a las especificaciones y APIs de componentes detalladas en [`DESIGN.md`](../../DESIGN.md). Ningún componente visual nuevo puede crearse sin cumplir los estándares de atomización, tokens semánticos y reglas de composición aquí descritos.
+
+---
+
+## 14. Glosario de Términos de Negocio
 
 * **Base Gravada:** Importe del pedido tras deducir los descuentos manuales otorgados, sobre el cual se desglosa el IVA contenido.
+* **Billetera de Cliente (Saldo a Favor):** Cuenta de haberes en USD a favor del comerciante generada por cobros que exceden el saldo del pedido, utilizable como medio de pago en futuras compras o deudas vigentes.
 * **BPP (Índice de Recaudación por Cohorte):** Indicador porcentual de eficiencia de cobro que divide los dólares recuperados a la fecha de corte entre el total facturado de la cohorte entregada.
 * **Ceguera Monetaria del Promotor:** Principio de diseño donde el usuario con rol promotor carece de acceso a visualización de dólares, bolívares, estados de cuenta detallados o cobros de sus clientes.
 * **Contado Comercial:** Modalidad de venta con precio preferencial sujeta a liquidación total en un plazo perentorio de 3 días desde la entrega física.

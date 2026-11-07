@@ -1,6 +1,6 @@
-# AGENTS.md — Instrucciones para agentes (OpenCode + Claude)
+# AGENTS.md — Instrucciones Maestras para Agentes IA (OpenCode, Claude, Cursor, Antigravity)
 
-> **Fuente única de instrucciones.** `CLAUDE.md` importa este archivo (`@AGENTS.md`), por lo que ambos agentes leen exactamente el mismo contenido.
+> **Fuente única y soberana de verdad.** Este archivo contiene todas las reglas de negocio, arquitectura, estándares y convenciones del proyecto para cualquier agente de IA.
 
 ## Qué es este proyecto
 
@@ -12,27 +12,30 @@ La app Next.js ya existe y funciona con **datos mock** (provider local, sin Supa
 
 | Documento | Contenido |
 |-----------|-----------|
-| [`docs/DECISIONES.md`](docs/DECISIONES.md) | **Registro de decisiones (ADR)** — decisiones transversales y mapeo de hallazgos. Consultar primero. |
-| [`docs/PRD.md`](docs/PRD.md) | Alcance, roles, historias de usuario, KPIs, criterios de aceptación (manda en **reglas de negocio**) |
-| [`docs/TRD.md`](docs/TRD.md) | Arquitectura, stack, endpoints API, sync offline, seguridad, despliegue |
-| [`docs/Appflow.md`](docs/Appflow.md) | Fases del proyecto, user journeys, métricas por fase |
-| [`docs/Backend_Schema.md`](docs/Backend_Schema.md) | Tablas (16), índices, RLS policies, jobs, mapeo US→endpoints (**manda en esquema y seguridad**) |
-| [`docs/UX_Design_Brief.md`](docs/UX_Design_Brief.md) | Paleta, componentes, flujos de interacción, breakpoints, guía de diseño |
+| [`docs/decisions/DECISIONES.md`](docs/decisions/DECISIONES.md) | **Registro de decisiones (ADR)** — decisiones transversales (ADR-01 a ADR-43) y mapeo de hallazgos. Consultar primero. |
+| [`docs/product/PRD.md`](docs/product/PRD.md) | Alcance, roles, historias de usuario, KPIs, criterios de aceptación (manda en **reglas de negocio**) |
+| [`docs/architecture/TRD.md`](docs/architecture/TRD.md) | Arquitectura, stack, endpoints API, sync offline, seguridad, despliegue |
+| [`docs/architecture/Backend_Schema.md`](docs/architecture/Backend_Schema.md) | Tablas (21), índices, RLS policies, jobs, mapeo US→endpoints (**manda en esquema y seguridad**) |
+| [`docs/product/UX_Design_Brief.md`](docs/product/UX_Design_Brief.md) | Paleta, componentes, flujos de interacción, breakpoints, guía de diseño |
+| [`docs/product/User_Journeys.md`](docs/product/User_Journeys.md) | **Catálogo maestro de User Journeys, Casos Borde y Roadmap de Implementación** — 8 User Journeys, 24 Casos Borde y matriz de UI/permisos para pruebas |
 
-**Jerarquía de verdad:** `docs/Backend_Schema.md` > `docs/PRD.md` (negocio) > `docs/DECISIONES.md` (el "por qué" transversal).
+**Jerarquía de verdad:** `docs/architecture/Backend_Schema.md` > `docs/product/PRD.md` (negocio) > `docs/decisions/DECISIONES.md` (el "por qué" transversal).
 
 ## Convenciones unificadas
 
-- **Framework:** Next.js 16.3 (App Router) + TypeScript
-- **Backend:** Node.js 20.x LTS + Express 4.18
+- **Framework:** Next.js 16.4.3 (App Router) + React 19.3.1 + TypeScript 5.9.3
+- **Backend:** Node.js 20.x LTS + Express 4.18 (arquitectura preparada para Supabase PostgreSQL)
 - **DB:** PostgreSQL vía Supabase (Auth, Storage, Realtime)
 - **PWA:** **Serwist** (`@serwist/next`), no `next-pwa`
-- **Roles (ENUM):** `promotor`, `supervisor`, `cobrador`, `admin`, `owner` — **siempre en español, snake_case**
-- **Campos DB:** snake_case (`metodo_pago`, no `metodoPago`)
-- **Estados de pedido:** `captado`, `evaluado`, `rechazado`, `entregado`, `cancelado`, `pagado_parcial`, `pagado_total`, `devuelto`
+- **Código Interno en Inglés:** Nombres de funciones, variables, hooks, componentes, interfaces y comentarios están estandarizados en **inglés** (`components/orders`, `components/customers`, `components/payments`, `components/kpis`, `lib/domain`, `lib/data`, `lib/utils`, `lib/hooks`).
+- **UI y Rutas en Español:** Las rutas de la aplicación (`/pedidos`, `/cobros`, `/clientes`, `/kpis`, `/stock`, `/mas`) y todos los textos visibles al usuario final en la interfaz se mantienen siempre en **español** para el personal de campo en Venezuela.
+- **Roles (ENUM):** `promotor`, `supervisor`, `cobrador`, `admin`, `owner` — **siempre en español, snake_case** per `docs/Backend_Schema.md`
+- **Campos DB:** snake_case (`metodo_pago`, no `metodoPago`) per `docs/Backend_Schema.md`
+- **Estados de pedido:** 5 estados racionales (ADR-38): `pendiente`, `en_ruta`, `entregado`, `cancelado`, `devuelto` (la condición financiera se desacopla a `deuda_estado`)
 - **Estados de deuda:** `pendiente`, `pagando`, `vencido`, `pagado`
-- **Moneda:** **USD referencial** (`monto_total_usd`, `cobros.monto_usd`); VES se muestra con tasa de cambio (label sin sigla "BCV", aunque puede ser manual — ADR-27); descuento USD **manual**, aplica al pedido, no al cobro. **IVA** configurable y por pedido, **incluido en el precio unitario** (ADR-26); **recargo por mora 16% único a los 15 días vencido** sobre el total sin recargo (ADR-18); **precio unitario** por tipo de venta (`credito`/`contado`) editable por pedido. **Contado:** 3 días para pagar; impago convierte a crédito a 15 días desde la entrega (ADR-30). **BPP:** índice de recaudación por cohorte (cobrado al corte ÷ facturado × 100), no promedio por pedido; ticket promedio y tasa de cobro a tiempo separados; modos sin recargos (default) / con recargos; atribución cobrador/supervisor, no promotor (ADR-31, ADR-32).
-- **Sync:** offline-first con IndexedDB; **LWW con `version` primario** (no confiar en `updated_at`); conflicto → `409` con registro ganador
+- **Moneda:** **USD referencial** (`monto_total_usd`, `cobros.monto_usd`); VES se muestra con tasa de cambio (label sin sigla "BCV", aunque puede ser manual — ADR-27); descuento USD **manual**, aplica al pedido, no al cobro. **IVA** configurable y por pedido, **incluido en el precio unitario** (ADR-26); **recargo por mora 16% único a los 15 días vencido** sobre el total sin recargo (ADR-18); **precio unitario** por producto y tipo de venta (`credito`/`contado`) editable por pedido (ADR-36). **Cierre manual con umbral residual:** hasta $0.50 USD para condonar centavos irrelevantes (ADR-38). **Billetera de cliente:** saldo a favor por sobrepago reutilizable (ADR-39). **Contado:** 3 días para pagar; impago convierte a crédito a 15 días desde la entrega (ADR-30). **BPP:** índice de recaudación por cohorte (cobrado al corte ÷ facturado × 100), no promedio por pedido; ticket promedio y tasa de cobro a tiempo separados; modos sin recargos (default) / con recargos; atribución cobrador/supervisor, no promotor (ADR-31, ADR-32).
+- **Nuevos Módulos Integrados:** Hoja de Ruta / PDF Cartera Offline en `/cobros` (ADR-41), Flujo de Efectivo Multi-Caja (ADR-42), y Nóminas Híbridas con comisiones y adelantos (ADR-43).
+- **Sync:** offline-first con IndexedDB (`briannoel-erp-v1`: `synced`, `pending`, `blobs`); **LWW con `version` primario** (no confiar en `updated_at`); conflicto → `409` con registro ganador (ADR-40)
 - **Cobros:** edición solo por `owner`/`admin` (auditada + invalida verificación); los demás roles nunca editan ni borran
 - **API:** prefijo `/v1`, respuestas paginadas, contrato de errores uniforme
 
@@ -61,7 +64,15 @@ Estilo **minimalista, orientado al cliente y sumamente intuitivo** para **usuari
 - Validaciones y errores en español sencillo; estados vacíos siempre ofrecen la acción siguiente.
 - Targets táctiles ≥ 44×44px, contraste WCAG AA.
 
-Ver `docs/UX_Design_Brief.md` para el detalle.
+### Doctrina de Diseño "Fintech PWA Compacto" (Pantallas de Entrada y Formularios):
+- **Prohibición de Formularios Verticales Monolíticos:** Nunca apilar más de 3 campos verticales tradicionales en pantallas de captura o edición.
+- **Hero Display Primero:** El importe o métrica principal domina la vista con conmutador en cápsula (USD / VES) y selector de entidad en pastilla flotante.
+- **Fila de Chips de Atributos (`AttributeChipRow`):** Fechas, categorías, zonas, bancos y estados se configuran mediante un carrusel horizontal de chips táctiles con icono (`[ 📅 Hoy ] [ 🏷 Categoría ]`) que abren selectores en Bottom Sheet / Drawer táctil.
+- **Filas Horizontales Clave-Valor (`CompactFieldRow`):** Los campos de texto o metadatos se organizan en tarjetas horizontales con la etiqueta a la izquierda y el input a la derecha.
+- **Teclado Táctil Integrado en la Zona del Pulgar:** Para pantallas y modales numéricos (cobros, gastos, cantidades de pedido, arqueos), utilizar el teclado numérico de 4 columnas en el tercio inferior con confirmación directa `[ ✓ ]`.
+- **Targets Táctiles:** Mínimo 44×44px en pastillas, chips y teclas; respuesta háptica/visual `active:scale-95`.
+
+Ver `docs/product/UX_Design_Brief.md` para el detalle.
 
 ## Skills instaladas
 
@@ -71,57 +82,44 @@ En `.agents/skills/`:
 |-------|---------------|
 | `writing-plans` | **Planificación previa obligatoria**: Estructurar plan paso a paso antes de tocar código |
 | `executing-plans` | Ejecutar planes de implementación tarea por tarea con verificación |
-| `design-everyday-things` | Affordances, signifiers, modelos mentales intuitivos y prevención de errores |
-| `ux-heuristics` | Auditar usabilidad con heurísticas de Nielsen y leyes de Krug |
+| `shadcn` | Framework de componentes shadcn/ui: patrones de botones, formularios, diálogos y composición limpia |
+| `form-design` | **Diseño ergonómico de formularios**: Orden de campos, layouts de columna única, etiquetas persistentes y feedback de error inmediato |
+| `mobile-principles` | **Principios UX móvil en ruta**: Targets táctiles ≥44×44px, zonas de pulgar, doctina no-hover, áreas seguras y layouts simplificados |
+| `ui-styling` | Componentes accesibles (patrones shadcn/ui + Tailwind v4) |
+| `ui-ux-pro-max` | Guías de estilos, paletas, gráficos y reglas avanzadas UX |
+| `impeccable` | Auditoría y pulido integral de UI/UX, jerarquía visual y accesibilidad |
 | `emil-design-eng` | Microinteracciones fluidas, animaciones y sensación táctil pulida |
 | `microinteractions` | Feedback inmediato, estados de carga, transiciones y microdetalles |
-| `refactoring-ui` | Mejorar jerarquía visual, espaciado, paleta y profundidad limpia |
-| `impeccable` | Auditoría y pulido integral de UI/UX y accesibilidad |
-| `frontend-design` | Dirección visual, tipografía y decisiones estéticas intencionales |
-| `ui-styling` | Componentes accesibles (patrones shadcn/ui + Tailwind) |
-| `ui-ux-pro-max` | Guías de estilos, paletas, gráficos y reglas avanzadas UX |
-| `web-typography` | Escala tipográfica, legibilidad y carga de fuentes móviles |
-| `web-design-guidelines` | Cumplimiento de accesibilidad y Web Interface Guidelines |
+| `ux-heuristics` | Auditar usabilidad con heurísticas de Nielsen y leyes de Krug |
+| `tailwind-4-docs` | Sintaxis, temas y mejores prácticas de Tailwind CSS v4 |
 | `vercel-react-best-practices` | Optimización de rendimiento React / Next.js (waterfalls, bundle, renders) |
 | `vercel-composition-patterns` | Patrones de composición escalables en React 19 y diseño de componentes |
-| `tailwind-4-docs` | Sintaxis, temas y mejores prácticas de Tailwind CSS v4 |
 | `next-best-practices` | Convenciones App Router, Server Components y arquitectura Next.js |
 | `next-dev-loop` | Durante desarrollo Next.js (hot reload, runtime debugging) |
 | `pwa-development` | Service Workers (Serwist), manifest, cache y capacidades offline |
 | `supabase` | Queries, RLS, Auth, Storage, Realtime |
 | `supabase-postgres-best-practices` | Optimización de índices, RLS y consultas PostgreSQL en Supabase |
 | `nodejs-backend-patterns` | Arquitectura de API Express y patrones de backend |
-| `nodejs-best-practices` | Principios y seguridad en Node.js |
+| `github-actions` | **CI/CD Automatizado**: Creación y optimización de pipelines de GitHub Actions |
 | `playwright-testing` | Tests E2E de flujos críticos de usuario |
-| `webapp-testing` | Toolkit de testing local e interacción Playwright |
-| `design-system` | Tokens de diseño, escalas y especificación de componentes |
+| `playwright-cli` | Automatización de navegador e interacción CLI de Playwright (Microsoft) |
 | `find-skills` | Descubrir e instalar nuevas skills del ecosistema abierto |
 
 ### Especialistas de The Agency (`msitarzewski/agency-agents`)
 
-Instalados en `.agents/skills/` y `~/.gemini/config/skills/`:
+Instalados localmente en `.agents/skills/` (curados para este proyecto):
 
 | Agente (`/<slug>`) | División | Cuándo usarlo en Briannoel ERP |
 |--------------------|----------|--------------------------------|
-| `agency-product-manager` | Product | Estrategia de producto, PRDs, priorización RICE y Roadmap Now/Next/Later |
-| `agency-sprint-prioritizer` | Product | Planificación de sprints, alcance y asignación de capacidad |
-| `agency-behavioral-nudge-engine` | Product | Psicología conductual, nudges de cobranza puntual y tabuladores de incentivos |
-| `agency-workflow-architect` | Specialized | Mapeo exhaustivo de User Journeys, estados, ramas de fallo y handoffs entre roles |
-| `agency-ux-researcher` | Design | Investigación de usabilidad en campo y recorridos cognitivos por rol |
-| `agency-ux-architect` | Design | Arquitectura UX técnica, sistemas CSS, layouts adaptativos e implementación |
-| `agency-ui-designer` | Design | Diseño visual de componentes, jerarquía y consistencia del sistema de diseño |
-| `agency-ui-finish-gate-reviewer` | Design | Auditoría de acabado visual antes de entregar (evita interfaces genéricas) |
 | `agency-data-visualization-engineer` | Engineering | Diseño de gráficas de KPIs perceptualmente honestas, legibles y accesibles |
 | `agency-software-architect` | Engineering | Diseño de dominio (DDD), modularidad y decisiones de arquitectura |
 | `agency-backend-architect` | Engineering | Arquitectura de API REST `/v1` (Node.js/Express + Supabase) |
-| `agency-database-optimizer` | Engineering | Esquema PostgreSQL (16 tablas), índices, migraciones y tuning en Supabase |
+| `agency-database-optimizer` | Engineering | Esquema PostgreSQL (21 tablas), índices, migraciones y tuning en Supabase |
 | `agency-realtime-collaboration-engineer` | Engineering | Motor de sincronización offline-first (`IndexedDB`), resolución de conflictos `LWW`/`409` y Realtime |
 | `agency-code-reviewer` | Engineering | Revisión constructiva de código (correctitud, seguridad, mantenibilidad y rendimiento) |
 | `agency-codebase-archaeologist` | Specialized | Detección de deriva entre documentación (`PRD`/`Schema`/`ADRs`) y código real |
 | `agency-ai-generated-code-security-auditor` | Security | Auditoría de seguridad, políticas RLS en Supabase, secretos y control de acceso por rol |
-| `agency-test-automation-engineer` | Testing | Automatización E2E resiliente con Playwright y eliminación de pruebas inestables |
 | `agency-performance-benchmarker` | Testing | Benchmarking de tiempos de respuesta móvil/desktop y Core Web Vitals |
-| `agency-reality-checker` | Testing | Certificación de calidad basada en evidencia antes de pasar a producción |
 
 ## Orden de verificación antes de considerar algo "listo"
 
@@ -136,35 +134,48 @@ Instalados en `.agents/skills/` y `~/.gemini/config/skills/`:
 ## Comandos (package.json)
 
 ```bash
-npm run dev          # Next.js dev server ✅
+npm run dev          # Next.js dev server en red local (0.0.0.0:3000) ✅
 npm run build        # Build de producción ✅
+npm run start:lan    # Servidor de producción rápido en red Wi-Fi (0.0.0.0:3000) ✅
+npm run lan          # Build + servidor de producción en red Wi-Fi ✅
 npm run lint         # ESLint ✅
 npm run typecheck    # TypeScript --noEmit ✅ (requiere `npm run build` previo: genera .next/types)
-npm test             # Vitest (42 suites, 161 tests passing) ✅
-npx playwright test  # Playwright E2E (Desktop + Móvil + Conciliación) ✅
+npm test             # Vitest (89 suites, 368 tests passing) ✅
+npm run test:e2e     # Playwright E2E completo (59 tests: Vistas, Componentes, Journeys y Offline) ✅
+npm run test:e2e:journeys # Playwright User Journeys (UJ-01 al UJ-06 + 18 Casos Borde) ✅
+npm run test:e2e:views    # Playwright Vistas y Componentes (34 tests en 8 suites) ✅
 npm run db:migrate   # ⏳ Supabase migrations — pendiente
 ```
 
 ## Estado actual
 
-- [x] docs/PRD.md
-- [x] docs/TRD.md
-- [x] docs/Appflow.md
-- [x] docs/Backend_Schema.md
-- [x] docs/UX_Design_Brief.md
-- [x] docs/DECISIONES.md (37 ADRs)
+- [x] docs/product/PRD.md (actualizado a versión 2.1 con 5 estados, cierre residual, billetera, Flujo de Efectivo, Nóminas, PDF Cartera y Sección 13 de Estándares Visuales Apple-Fintech PWA)
+- [x] docs/architecture/TRD.md (actualizado a Next.js 16.4.3, React 19.3.1, Serwist, IndexedDB y endpoints v1)
+- [x] docs/architecture/Backend_Schema.md (21 tablas, RLS completo, índices y mapeo de historias)
+- [x] docs/product/UX_Design_Brief.md
+- [x] docs/decisions/DECISIONES.md (43 ADRs — incorporados ADR-41, ADR-42 y ADR-43)
+- [x] docs/product/User_Journeys.md (Catálogo maestro de 8 User Journeys + 24 Casos Borde + Roadmap)
 - [x] Skills instaladas (27 técnicas + 19 especialistas de The Agency curados)
 - [x] Validación cruzada + corrección de documentos (contradicciones y huecos resueltos; ver `docs/DECISIONES.md`)
-- [x] Inicializar proyecto Next.js 16.3 (`npm run build` / `lint` / `typecheck` / `test` pasan)
+- [x] Inicializar proyecto Next.js 16.4 (`npm run build` / `lint` / `typecheck` / `test` pasan)
 - [x] Interfaz de usuario completa con datos mock (clientes, pedidos, cobros, KPIs, stock)
 - [x] Renovación visual y ergonómica UX/UI estilo Modern Fintech (T0-T12 completados y testeados)
 - [x] Cierre de Caja y Conciliación Masiva en `/cobros` (ADR-37, panel de arqueo y lote)
-- [ ] Configurar Supabase (proyecto + 16 tablas + RLS + pg_cron)
-- [ ] PWA offline real (Serwist + cola de mutaciones IndexedDB)
+- [x] 5 Estados de Pedidos, Cierre Manual con Umbral Residual (ADR-38) y Billetera de Cliente (ADR-39)
+- [x] Filtrado flexible por períodos en Conciliación de Cobros (`/cobros`)
+- [x] Optimización de rendimiento, acceso Wi-Fi/LAN (`0.0.0.0`), actualización de stack (`Next.js 16.4.3`, `React 19.3.1`), 0 vulnerabilidades `npm audit` y cabeceras de seguridad HTTP/CSP
+- [x] PWA offline real (Serwist + cola de mutaciones IndexedDB)
+- [x] Refactorización integral de arquitectura a inglés (código interno en inglés, 64 suites / 257 unit tests en `tests/unit/`, 21 Playwright E2E pasando, 0 advertencias ESLint, README corporativo)
+- [x] Fase 2: Implementación de Hoja de Ruta / PDF Cartera de Cobro Offline (ADR-41, UJ-03)
+- [x] Fase 2: Implementación de Módulo de Flujo de Efectivo Multi-Caja (ADR-42, UJ-07) y optimización ergonómica responsive móvil (Drawer hamburguesa + FAB contextual + edición auditada de cuentas)
+- [x] Fase 2: Implementación de Módulo de Nóminas Híbridas (ADR-43, UJ-08)
+- [x] DESIGN.md (Documento Soberano: Sistema de diseño Apple-Fintech, tokens, componentes atómicos y doctrina no-monolítica)
+- [x] Refactorización integral UI/UX Apple-Fintech y Atomización: suite de primitivas atómicas en `components/ui/` (`<Pill>`, `<HeroAmountDisplay>`, `<Stepper>`, `<CapsuleToggle>`, `<CompactFieldRow>`, `<AttributeChipRow>`), cero botones/inputs sueltos en tarjetas y modales, cero formularios monolíticos en Cobros, Pedidos y Clientes. 89 suites / 368 tests unitarios pasando al 100%.
+- [ ] Configurar Supabase (proyecto + 21 tablas + RLS + pg_cron)
 
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 

@@ -154,6 +154,15 @@ framework: Next.js 16.3
 - **Promotor:** sin índice, sin montos y sin evolución monetaria; solo métricas de actividad (clientes, pedidos, unidades, asistencia).
 - En móvil, ocultar columnas secundarias antes que encoger la tabla; mantener legibles monto y %.
 
+### 4.7 Patrón Fintech PWA Compacto (Formularios y Pantallas de Entrada)
+
+Reemplaza los formularios verticales monolíticos por la interacción táctil moderna de aplicaciones móviles Fintech (Rial, Revolut):
+1. **Hero Amount Central:** El importe o métrica rectora domina la parte superior con conmutador en cápsula (`[ Bs Bolívares | $ Dólares ]`).
+2. **Pastillas Flotantes (Context Pills):** Cuentas, clientes o tipos de movimiento (`[ ⬇ Egreso ⌵ ]`) en cápsulas flotantes que abren Bottom Sheets táctiles.
+3. **Fila Horizontal de Atributos (`AttributeChipRow`):** Metadatos (`[ 📅 Hoy ] [ 🏷 Categoría ] [ 📍 Zona ] [ 🏦 Banco ]`) en carrusel horizontal con icono. Al tocarlos, abren un **Bottom Sheet / Drawer táctil** con opciones $\ge 48$px.
+4. **Tarjetas Clave-Valor Horizontales (`CompactFieldRow`):** Para textos descriptivos o pares de datos (ej. Tipo de Documento + Cédula) en una sola fila compacta.
+5. **Teclado Táctil Integrado en Zona de Pulgar:** Para pantallas numéricas (cobros, gastos, cantidades de pedido, arqueos), teclado de 4 columnas en el tercio inferior con confirmación directa `[ ✓ ]` verde, evitando el levantamiento del teclado del navegador.
+
 ## 5. Flujos de Interacción Críticos
 
 ### 5.1 Captación de Cliente (Promotor)
