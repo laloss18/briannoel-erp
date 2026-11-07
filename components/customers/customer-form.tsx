@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Check } from "lucide-react";
+import { Camera, Check, DollarSign, MapPin } from "lucide-react";
+import { AttributeChipRow } from "@/components/ui/attribute-chip-row";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
+import { CompactFieldRow } from "@/components/ui/compact-field-row";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -143,6 +145,8 @@ export function CustomerForm({
   const [values, setValues] = useState<CustomerFormValues>(activeInitial);
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [submittedOnce, setSubmittedOnce] = useState(false);
+  const [showGeoSection, setShowGeoSection] = useState(true);
+  const [showPhotosSection, setShowPhotosSection] = useState(true);
 
   const initialZone = activeInitial.zona_id
     ? (activeZones.find((z) => z.id === activeInitial.zona_id) ?? null)
@@ -263,80 +267,120 @@ export function CustomerForm({
           />
         </Field>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Estado" htmlFor="estado">
-            <Select
-              id="estado"
-              value={stateId}
-              onChange={(e) => {
-                setStateId(e.target.value);
-                setMunicipalityId("");
-                setField("municipio_id", "");
-                setField("zona_id", "");
-                setField("zona_nueva", "");
-                setZoneText("");
-              }}
-            >
-              <option value="">Sin estado</option>
-              {activeStates.map((state) => (
-                <option key={state.id} value={state.id}>
-                  {state.nombre}
-                </option>
-              ))}
-            </Select>
-          </Field>
+        <AttributeChipRow
+          chips={[
+            {
+              id: "geo",
+              label: stateId
+                ? `Estado: ${activeStates.find((s) => s.id === stateId)?.nombre ?? ""}`
+                : "Zona geográfica",
+              icon: <MapPin className="h-3.5 w-3.5" />,
+              active: showGeoSection,
+              onClick: () => setShowGeoSection((prev) => !prev),
+            },
+            ...(activeCanManageCredit
+              ? [
+                  {
+                    id: "credito",
+                    label: `Crédito: $${values.limite_credito || "0"} USD`,
+                    icon: <DollarSign className="h-3.5 w-3.5" />,
+                    active: true,
+                    onClick: () => {},
+                  },
+                ]
+              : []),
+            {
+              id: "fotos",
+              label: "Fotos opcionales",
+              icon: <Camera className="h-3.5 w-3.5" />,
+              active: showPhotosSection,
+              onClick: () => setShowPhotosSection((prev) => !prev),
+            },
+          ]}
+        />
 
-          <Field label="Municipio" htmlFor="municipio" hint="Elige primero el estado.">
-            <Select
-              id="municipio"
-              value={municipalityId}
-              disabled={!stateId}
-              onChange={(e) => {
-                setMunicipalityId(e.target.value);
-                setField("municipio_id", e.target.value);
-                setField("zona_id", "");
-                setField("zona_nueva", "");
-                setZoneText("");
-              }}
-            >
-              <option value="">Sin municipio</option>
-              {filteredMunicipalities.map((municipality) => (
-                <option key={municipality.id} value={municipality.id}>
-                  {municipality.nombre}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
+        {showGeoSection ? (
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <CompactFieldRow label="Estado">
+                <Select
+                  id="estado"
+                  aria-label="Estado"
+                  value={stateId}
+                  onChange={(e) => {
+                    setStateId(e.target.value);
+                    setMunicipalityId("");
+                    setField("municipio_id", "");
+                    setField("zona_id", "");
+                    setField("zona_nueva", "");
+                    setZoneText("");
+                  }}
+                  className="h-9 min-h-[36px] text-xs font-semibold"
+                >
+                  <option value="">Sin estado</option>
+                  {activeStates.map((state) => (
+                    <option key={state.id} value={state.id}>
+                      {state.nombre}
+                    </option>
+                  ))}
+                </Select>
+              </CompactFieldRow>
 
-        <Field
-          label="Zona"
-          htmlFor="zona"
-          hint="Escribe para buscar. Si no está en la lista, pulsa «Agregar zona nueva». Déjalo vacío si no aplica."
-        >
-          <Combobox
-            id="zona"
-            texto={zoneText}
-            onTextoChange={handleZoneTextChange}
-            valorSeleccion={values.zona_id}
-            opciones={filteredZones.map((z) => ({ value: z.id, label: z.nombre }))}
-            onSelect={(option) => {
-              setZoneText(option.label);
-              setField("zona_id", option.value);
-              if (values.zona_id === NEW_ZONE_SENTINEL) setField("zona_nueva", "");
-            }}
-            onCrear={(text) => {
-              setZoneText(text);
-              setField("zona_id", NEW_ZONE_SENTINEL);
-              setField("zona_nueva", text);
-            }}
-            etiquetaCrear={(text) => `Agregar zona nueva «${text}»`}
-            placeholder={
-              municipalityId ? "Ej: Barrio San José" : "Elige el estado y el municipio"
-            }
-            disabled={!municipalityId}
-          />
-        </Field>
+              <CompactFieldRow label="Municipio">
+                <Select
+                  id="municipio"
+                  aria-label="Municipio"
+                  value={municipalityId}
+                  disabled={!stateId}
+                  onChange={(e) => {
+                    setMunicipalityId(e.target.value);
+                    setField("municipio_id", e.target.value);
+                    setField("zona_id", "");
+                    setField("zona_nueva", "");
+                    setZoneText("");
+                  }}
+                  className="h-9 min-h-[36px] text-xs font-semibold"
+                >
+                  <option value="">Sin municipio</option>
+                  {filteredMunicipalities.map((municipality) => (
+                    <option key={municipality.id} value={municipality.id}>
+                      {municipality.nombre}
+                    </option>
+                  ))}
+                </Select>
+              </CompactFieldRow>
+            </div>
+
+            <Field
+              label="Zona"
+              htmlFor="zona"
+              hint="Escribe para buscar. Si no está en la lista, pulsa «Agregar zona nueva». Déjalo vacío si no aplica."
+            >
+              <Combobox
+                id="zona"
+                texto={zoneText}
+                onTextoChange={handleZoneTextChange}
+                valorSeleccion={values.zona_id}
+                opciones={filteredZones.map((z) => ({ value: z.id, label: z.nombre }))}
+                onSelect={(option) => {
+                  setZoneText(option.label);
+                  setField("zona_id", option.value);
+                  if (values.zona_id === NEW_ZONE_SENTINEL) setField("zona_nueva", "");
+                }}
+                onCrear={(text) => {
+                  setZoneText(text);
+                  setField("zona_id", NEW_ZONE_SENTINEL);
+                  setField("zona_nueva", text);
+                }}
+                etiquetaCrear={(text) => `Agregar zona nueva «${text}»`}
+                placeholder={
+                  municipalityId ? "Ej: Barrio San José" : "Elige el estado y el municipio"
+                }
+                disabled={!municipalityId}
+              />
+            </Field>
+          </div>
+        ) : null}
 
         {values.zona_id === NEW_ZONE_SENTINEL ? (
           <Field

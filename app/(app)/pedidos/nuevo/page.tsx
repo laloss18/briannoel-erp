@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen, Spinner } from "@/components/ui/spinner";
+import { Stepper } from "@/components/ui/stepper";
 import { CustomerQuickSelector } from "@/components/orders/customer-quick-selector";
 import { OrderLiveTotals } from "@/components/orders/order-live-totals";
 import { OrderConditionChips } from "@/components/orders/order-condition-chips";
@@ -213,44 +214,21 @@ export default function NuevoPedidoPage() {
                       {/* Bottom Row: Chips con cantidad (volumen) y precio unitario uno al lado del otro */}
                       <div className="flex items-center gap-2 pt-0.5 text-xs">
                         {/* Cantidad Stepper */}
-                        <div className="inline-flex items-center gap-1 bg-surface border border-border/70 rounded-full p-0.5 shadow-2xs">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const current = Math.max(1, (Number(lineItem.cantidad) || 1) - 1);
-                              updateLineItem(lineItem.id, { cantidad: String(current) });
-                            }}
-                            className="size-7 rounded-full bg-surface-muted hover:bg-border/60 active:scale-90 flex items-center justify-center font-bold text-foreground text-sm cursor-pointer select-none"
-                            aria-label="Disminuir cantidad"
-                          >
-                            -
-                          </button>
-                          <Input
-                            id={index === 0 ? "pedido-cantidad" : `pedido-cantidad-${index}`}
-                            inputMode="numeric"
-                            pattern="[0-9]*"
-                            value={lineItem.cantidad}
-                            onChange={(e) =>
-                              updateLineItem(lineItem.id, {
-                                cantidad: e.target.value.replace(/\D/g, ""),
-                              })
-                            }
-                            placeholder="1"
-                            className="w-10 h-7 min-h-[28px] text-center font-bold text-xs p-0 border-0 bg-transparent focus-visible:ring-0 focus-visible:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const current = (Number(lineItem.cantidad) || 0) + 1;
-                              updateLineItem(lineItem.id, { cantidad: String(current) });
-                            }}
-                            className="size-7 rounded-full bg-surface-muted hover:bg-border/60 active:scale-90 flex items-center justify-center font-bold text-foreground text-sm cursor-pointer select-none"
-                            aria-label="Aumentar cantidad"
-                          >
-                            +
-                          </button>
-                          <span className="text-[11px] font-semibold text-muted pr-2">cajas</span>
-                        </div>
+                        <Stepper
+                          value={Math.max(1, Number(lineItem.cantidad) || 1)}
+                          min={1}
+                          onChange={(nextVal) =>
+                            updateLineItem(lineItem.id, { cantidad: String(nextVal) })
+                          }
+                          ariaLabel="cantidad"
+                          editableInput={{
+                            id: index === 0 ? "pedido-cantidad" : `pedido-cantidad-${index}`,
+                            rawValue: lineItem.cantidad,
+                            onRawChange: (raw) =>
+                              updateLineItem(lineItem.id, { cantidad: raw }),
+                            unitLabel: "cajas",
+                          }}
+                        />
 
                         {/* Precio Unitario */}
                         <div className="inline-flex items-center gap-1 bg-surface border border-border/70 rounded-xl px-2.5 py-1">

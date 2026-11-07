@@ -40,7 +40,8 @@ Briannoel ERP combina la **elegancia, refinamiento y precisión de Apple HIG (Hu
   - **Títulos de Pantalla / Modales:** `text-lg` / `text-xl font-extrabold tracking-tight`.
   - **Subtítulos y Headers de Sección:** `text-xs font-bold uppercase tracking-wider text-subtle`.
   - **Cuerpo y Controles:** `text-sm font-semibold`.
-  - **Metadatos y Badges:** `text-xs font-bold` / `text-[11px]`.
+  - **Piso Tipográfico General:** `text-xs font-bold` (`12px`) en tarjetas operativas, tablas y pantallas principales (validado por `tests/unit/style-guard.test.ts`).
+  - **Excepción Micro-Etiquetas Atómicas:** Se permite `text-[11px]` o `text-[10px]` únicamente dentro de las primitivas atómicas `<Badge>` (`size="sm" | "micro"`) y `<Pill>` (`sublabel`) para etiquetas de estado ultra-compactas.
 
 ### 2.3 Radios y Elevaciones (Apple Style)
 - **Modales y Bottom Sheets:** `rounded-t-3xl` / `rounded-3xl` (24px).

@@ -1,50 +1,25 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { RefreshCw, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { Calendar, CreditCard, RefreshCw, ShieldCheck } from "lucide-react";
+import { AttributeChipRow } from "@/components/ui/attribute-chip-row";
 import { Button } from "@/components/ui/button";
 import { CapsuleToggle } from "@/components/ui/capsule-toggle";
+import { CompactFieldRow } from "@/components/ui/compact-field-row";
 import { Field } from "@/components/ui/field";
+import { HeroAmountDisplay } from "@/components/ui/hero-amount-display";
 import { Input, Select } from "@/components/ui/input";
+import { NumericKeypad } from "@/components/ui/numeric-keypad";
 import { Spinner } from "@/components/ui/spinner";
-import { getCollectedById } from "@/lib/domain/payments";
-import { getDataProvider } from "@/lib/data";
 import { formatNumber, formatUsd, formatVes } from "@/lib/utils/format";
 import { PAYMENT_METHOD_LABELS, CURRENCY_LABELS } from "@/lib/utils/labels";
-import { getShortId, isCollectibleOrder } from "@/lib/domain/orders";
+import { getShortId } from "@/lib/domain/orders";
 import { VENEZUELAN_BANKS } from "@/lib/domain/banks";
 import { canVerifyPayment } from "@/lib/domain/permissions";
-import { useSession } from "@/lib/session/session-provider";
-import {
-  fetchOfficialExchangeRate,
-  getLocalExchangeRate,
-  saveLocalExchangeRate,
-  getReferenceCurrency,
-} from "@/lib/domain/exchange-rate";
 import { cn } from "@/lib/utils/cn";
-import { toLocalDateIso, getTodayIso } from "@/lib/utils/date";
-import {
-  convertPaymentToUsd,
-  getPendingBalanceUsd,
-  type Customer,
-  type Payment,
-  type PaymentMethod,
-  type Currency,
-  type Order,
-  type Profile,
-} from "@/types";
-
-const USD_METHODS: PaymentMethod[] = ["efectivo_usd", "zelle", "binance", "saldo_a_favor"];
-const EUR_METHODS: PaymentMethod[] = ["efectivo_eur", "transferencia_eur"];
-const VES_METHODS: PaymentMethod[] = ["efectivo_bs", "pago_movil", "transferencia"];
-const METHODS_WITH_TRANSACTION: PaymentMethod[] = [
-  "zelle",
-  "pago_movil",
-  "transferencia",
-  "binance",
-  "transferencia_eur",
-];
-const METHODS_WITH_BANK: PaymentMethod[] = ["pago_movil", "transferencia", "transferencia_eur"];
+import { getTodayIso } from "@/lib/utils/date";
+import { usePaymentForm } from "@/lib/hooks/use-payment-form";
+import type { Currency, Order, Payment } from "@/types";
 
 export interface PaymentFormProps {
   pedidos?: Order[];
@@ -85,330 +60,81 @@ export function PaymentForm({
   const onSaved = onSavedProp ?? onGuardado ?? (() => {});
   const initialPayment = initialPaymentProp ?? cobroInicial;
   const onCancel = onCancelProp ?? onCancelar;
-  const { user } = useSession();
-  const isEditing = Boolean(initialPayment);
-  const isManagement = user?.role === "owner" || user?.role === "admin";
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [collectedBy, setCollectedBy] = useState(() =>
-    initialPayment ? getCollectedById(initialPayment) : "",
-  );
-  const collectibleOrders = useMemo(
-    () => orders.filter((order) => isCollectibleOrder(order.estado)),
-    [orders],
-  );
-  const [selectedOrderId, setSelectedOrderId] = useState(() => {
-    if (initialPayment) return initialPayment.pedido_id;
-    if (initialOrderId && collectibleOrders.some((o) => o.id === initialOrderId)) {
-      return initialOrderId;
-    }
-    return collectibleOrders[0]?.id ?? "";
+
+  const {
+    user,
+    isEditing,
+    isManagement,
+    collectibleOrders,
+    selectedOrderId,
+    setSelectedOrderId,
+    pendingBalance,
+    customer,
+    collectorProfiles,
+    collectedBy,
+    setCollectedBy,
+    collectedByName,
+    paymentDate,
+    setPaymentDate,
+    amountInput,
+    setAmountInput,
+    currency,
+    changeCurrency,
+    paymentMethod,
+    changePaymentMethod,
+    availableMethods,
+    requiresTransaction,
+    requiresBank,
+    transactionNumber,
+    setTransactionNumber,
+    issuingBank,
+    setIssuingBank,
+    rateType,
+    setRateType,
+    officialRate,
+    customRate,
+    setCustomRate,
+    appliedRate,
+    isLoadingRate,
+    refreshRate,
+    receivedAmount,
+    setReceivedAmount,
+    markVerified,
+    setMarkVerified,
+    numericAmount,
+    amountUsd,
+    error,
+    setError,
+    isProcessing,
+    savePayment,
+  } = usePaymentForm({
+    orders,
+    initialOrderId,
+    initialPayment,
+    onSaved,
   });
-  const [paymentDate, setPaymentDate] = useState(
-    initialPayment ? toLocalDateIso(initialPayment.fecha_cobro) : getTodayIso(),
-  );
-  const [amountInput, setAmountInput] = useState(
-    initialPayment ? String(initialPayment.monto) : "",
-  );
-  const [currency, setCurrency] = useState<Currency>(() => {
-    if (initialPayment) return initialPayment.moneda;
-    const ref = getReferenceCurrency();
-    return ref === "EUR" ? "EUR" : "USD";
-  });
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(() => {
-    if (initialPayment) return initialPayment.metodo_pago;
-    const ref = getReferenceCurrency();
-    return ref === "EUR" ? "efectivo_eur" : "efectivo_usd";
-  });
-  const [transactionNumber, setTransactionNumber] = useState(
-    initialPayment?.numero_transaccion ?? "",
-  );
-  const [issuingBank, setIssuingBank] = useState(initialPayment?.banco_emisor ?? "");
-  const [rateType, setRateType] = useState<"oficial" | "personalizada">(() =>
-    initialPayment ? "personalizada" : "oficial",
-  );
-  const [officialRate, setOfficialRate] = useState(
-    () => initialPayment?.tasa_aplicada ?? getLocalExchangeRate() ?? 0,
-  );
-  const [customRate, setCustomRate] = useState(() =>
-    initialPayment?.tasa_aplicada ? String(initialPayment.tasa_aplicada) : "",
-  );
-  const [isLoadingRate, setIsLoadingRate] = useState(!initialPayment);
-  const [error, setError] = useState<string | null>(null);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [receivedAmount, setReceivedAmount] = useState("");
-  const [markVerified, setMarkVerified] = useState(false);
 
-  const appliedRate = rateType === "oficial" ? officialRate : Number(customRate) || 0;
-  const [usdRefRate, setUsdRefRate] = useState(() => getLocalExchangeRate("USD") ?? 42.5);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showKeypad, setShowKeypad] = useState(false);
 
-  useEffect(() => {
-    if (initialPayment) return;
-    let active = true;
-    const targetCurrency = currency === "EUR" ? "EUR" : "USD";
-
-    fetchOfficialExchangeRate(targetCurrency)
-      .then((bcvRate) => {
-        if (!active) return;
-        if (bcvRate && bcvRate > 0) {
-          setOfficialRate(bcvRate);
-        } else {
-          const cached = getLocalExchangeRate(targetCurrency);
-          const provider = getDataProvider();
-          provider.getTasaActual(targetCurrency).then((row) => {
-            if (!active) return;
-            const systemRate = cached ?? row?.tasa ?? (targetCurrency === "EUR" ? 46.2 : 42.5);
-            setOfficialRate(systemRate);
-          });
-        }
-      })
-      .catch(() => {
-        if (!active) return;
-        const cached = getLocalExchangeRate(targetCurrency);
-        if (cached) setOfficialRate(cached);
-      })
-      .finally(() => {
-        if (active) setIsLoadingRate(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [currency, initialPayment]);
-
-  useEffect(() => {
-    if (currency !== "EUR") return;
-    let active = true;
-    fetchOfficialExchangeRate("USD").then((usdRate) => {
-      if (active && usdRate && usdRate > 0) {
-        setUsdRefRate(usdRate);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [currency]);
-
-  useEffect(() => {
-    function handleRateUpdated(e: Event) {
-      const custom = e as CustomEvent<{ tasa?: number; moneda_origen?: "USD" | "EUR" }>;
-      if (custom.detail?.tasa) {
-        const eventCurrency = custom.detail.moneda_origen ?? "USD";
-        const currentCurrency = currency === "EUR" ? "EUR" : "USD";
-        if (eventCurrency === currentCurrency) {
-          setOfficialRate(custom.detail.tasa);
-        }
-      }
-    }
-    window.addEventListener("tasa:actualizada", handleRateUpdated);
-    return () => {
-      window.removeEventListener("tasa:actualizada", handleRateUpdated);
-    };
-  }, [currency]);
-
-  useEffect(() => {
-    let active = true;
-    getDataProvider()
-      .listProfiles()
-      .then((list) => {
-        if (!active) return;
-        setProfiles(list);
-        if (isManagement && !initialPayment) {
-          const collectors = list.filter((p) => p.role === "cobrador" || p.role === "supervisor");
-          if (collectors.length > 0) {
-            setCollectedBy((prev) => prev || collectors[0].id);
-          }
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [isManagement, initialPayment]);
-
-  const collectorProfiles = useMemo(
-    () => profiles.filter((p) => p.role === "cobrador" || p.role === "supervisor"),
-    [profiles],
-  );
-  const collectedByName = useMemo(() => {
-    const id = collectedBy || user?.id || "";
-    return profiles.find((p) => p.id === id)?.name ?? "—";
-  }, [profiles, collectedBy, user?.id]);
-
-  const availableMethods =
-    currency === "USD" ? USD_METHODS : currency === "EUR" ? EUR_METHODS : VES_METHODS;
-  const requiresTransaction = METHODS_WITH_TRANSACTION.includes(paymentMethod);
-  const requiresBank = METHODS_WITH_BANK.includes(paymentMethod);
-
-  function changePaymentMethod(method: PaymentMethod) {
-    setPaymentMethod(method);
-    if (!METHODS_WITH_BANK.includes(method)) setIssuingBank("");
-    if (!METHODS_WITH_TRANSACTION.includes(method)) setTransactionNumber("");
-  }
-
-  function changeCurrency(nextCurrency: Currency) {
-    setCurrency(nextCurrency);
-    const nextMethods =
-      nextCurrency === "USD" ? USD_METHODS : nextCurrency === "EUR" ? EUR_METHODS : VES_METHODS;
-    if (!nextMethods.includes(paymentMethod)) changePaymentMethod(nextMethods[0]);
-    if (nextCurrency === "USD") setIssuingBank("");
-  }
-
-  const selectedOrder = orders.find((o) => o.id === selectedOrderId) ?? null;
-  const pendingBalance = selectedOrder ? getPendingBalanceUsd(selectedOrder) : 0;
-  const [customer, setCustomer] = useState<Customer | null>(null);
-
-  useEffect(() => {
-    if (!selectedOrder) return;
-    let active = true;
-    getDataProvider()
-      .getCliente(selectedOrder.cliente_id)
-      .then((c) => {
-        if (active) setCustomer(c);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedOrder]);
-
-  const numericAmount = Number(amountInput);
-  const amountUsd =
-    Number.isFinite(numericAmount) && numericAmount > 0
-      ? convertPaymentToUsd(numericAmount, currency, appliedRate, usdRefRate)
-      : 0;
-
-  async function refreshRate() {
-    setIsLoadingRate(true);
-    try {
-      const targetCurrency = currency === "EUR" ? "EUR" : "USD";
-      const rate = await fetchOfficialExchangeRate(targetCurrency);
-      if (rate) {
-        setOfficialRate(rate);
-        saveLocalExchangeRate(rate, targetCurrency);
-      } else {
-        setError(
-          `No hay conexión para consultar el BCV (${targetCurrency}). Puedes usar una tasa personalizada.`,
-        );
-      }
-    } finally {
-      setIsLoadingRate(false);
-    }
-  }
-
-  async function savePayment() {
+  const handleDigit = (digit: string) => {
     setError(null);
-    if (!user) {
-      setError("Tu sesión no está activa. Vuelve a entrar.");
+    if (digit === ",") {
+      if (amountInput.includes(".") || amountInput.includes(",")) return;
+      setAmountInput((prev) => (prev ? `${prev}.` : "0."));
       return;
     }
-    if (!selectedOrder) {
-      setError("Selecciona un pedido.");
+    if (digit === "00") {
+      if (!amountInput || amountInput === "0") return;
+      setAmountInput((prev) => `${prev}00`);
       return;
     }
-    if (!isEditing && isManagement && !collectedBy) {
-      setError("Elige quién cobró el pago.");
+    if (amountInput === "0") {
+      setAmountInput(digit);
       return;
     }
-    if (!isEditing && !isCollectibleOrder(selectedOrder.estado)) {
-      setError(
-        "Este pedido aún no ha sido entregado. Primero registra la entrega para poder cobrar.",
-      );
-      return;
-    }
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setError("Ingresa un monto mayor a cero.");
-      return;
-    }
-    if (paymentMethod === "saldo_a_favor") {
-      const availableCredit = customer?.saldo_a_favor_usd ?? 0;
-      if (numericAmount > availableCredit) {
-        setError(
-          `El saldo a favor disponible (${formatUsd(availableCredit)}) no alcanza para cubrir ${formatUsd(numericAmount)}.`,
-        );
-        return;
-      }
-    }
-    if (currency !== "USD" && (!Number.isFinite(appliedRate) || appliedRate <= 0)) {
-      setError("La tasa debe ser un número mayor a 0.");
-      return;
-    }
-    if (requiresBank && !issuingBank) {
-      setError("Elige el banco desde donde se hizo el pago.");
-      return;
-    }
-    let cleanDigits = "";
-    if (requiresTransaction) {
-      cleanDigits = transactionNumber.replace(/\D/g, "");
-      if (!cleanDigits) {
-        setError("Escribe el número de transacción para evitar pagos duplicados.");
-        return;
-      }
-      if (cleanDigits.length < 6) {
-        setError("El número de transacción debe tener al menos 6 dígitos.");
-        return;
-      }
-    }
-
-    const paymentDateIso = new Date(`${paymentDate}T12:00:00`).toISOString();
-    const txRef = requiresTransaction ? cleanDigits : null;
-    const bank = requiresBank ? issuingBank || null : null;
-    const collectorProfile = isManagement
-      ? collectorProfiles.find((p) => p.id === collectedBy) ?? null
-      : null;
-
-    setIsProcessing(true);
-    try {
-      if (requiresTransaction) {
-        const existingPayments = await getDataProvider().listCobros();
-        const isDuplicate = existingPayments.some((c) => {
-          if (isEditing && initialPayment && c.id === initialPayment.id) return false;
-          if (c.moneda !== currency || c.monto !== numericAmount) return false;
-          if ((c.numero_transaccion ?? "").replace(/\D/g, "") !== cleanDigits) return false;
-          if ((c.banco_emisor ?? null) !== bank) return false;
-          return toLocalDateIso(c.fecha_cobro) === paymentDate;
-        });
-        if (isDuplicate) {
-          setError(
-            "Ya existe un pago con ese número de transacción, banco, fecha y monto. Revisa antes de guardar.",
-          );
-          return;
-        }
-      }
-
-      const provider = getDataProvider();
-      if (isEditing && initialPayment) {
-        await provider.updateCobro(initialPayment.id, {
-          monto: numericAmount,
-          moneda: currency,
-          metodo_pago: paymentMethod,
-          numero_transaccion: txRef,
-          banco_emisor: bank,
-          tasa_bcv: appliedRate,
-          fecha_cobro: paymentDateIso,
-          editado_por: user.id,
-        });
-        if (markVerified) {
-          await provider.verificarCobro(initialPayment.id, true, user.id);
-        }
-      } else {
-        await provider.createCobro({
-          pedido_id: selectedOrder.id,
-          cliente_id: selectedOrder.cliente_id,
-          monto: numericAmount,
-          moneda: currency,
-          metodo_pago: paymentMethod,
-          numero_transaccion: txRef,
-          banco_emisor: bank,
-          tasa_bcv: appliedRate,
-          fecha_cobro: paymentDateIso,
-          registrado_por: user.id,
-          cobrador_id: collectorProfile?.role === "cobrador" ? collectorProfile.id : null,
-          supervisor_id: collectorProfile?.role === "supervisor" ? collectorProfile.id : null,
-        });
-      }
-      onSaved();
-    } finally {
-      setIsProcessing(false);
-    }
-  }
+    setAmountInput((prev) => `${prev}${digit}`);
+  };
 
   if (!isEditing && collectibleOrders.length === 0) {
     return (
@@ -418,14 +144,18 @@ export function PaymentForm({
     );
   }
 
+  const currencySymbol = currency === "VES" ? "Bs" : currency === "EUR" ? "€" : "$";
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3.5">
       {!isEditing && collectibleOrders.length > 1 ? (
-        <Field label="Pedido" htmlFor="cobro-pedido">
+        <CompactFieldRow label="Pedido">
           <Select
             id="cobro-pedido"
+            aria-label="Pedido"
             value={selectedOrderId}
             onChange={(e) => setSelectedOrderId(e.target.value)}
+            className="h-9 min-h-[36px] text-xs font-semibold"
           >
             {collectibleOrders.map((o) => (
               <option key={o.id} value={o.id}>
@@ -433,20 +163,17 @@ export function PaymentForm({
               </option>
             ))}
           </Select>
-        </Field>
+        </CompactFieldRow>
       ) : null}
 
       {!isEditing && isManagement ? (
-        <Field
-          label="Cobrado por"
-          htmlFor="cobro-cobrado-por"
-          required
-          hint="Cobrador o supervisor que recibió el pago."
-        >
+        <CompactFieldRow label="Cobrado por *">
           <Select
             id="cobro-cobrado-por"
+            aria-label="Cobrado por"
             value={collectedBy}
             onChange={(e) => setCollectedBy(e.target.value)}
+            className="h-9 min-h-[36px] text-xs font-semibold"
           >
             <option value="">Selecciona quién cobró</option>
             {collectorProfiles.map((p) => (
@@ -455,23 +182,21 @@ export function PaymentForm({
               </option>
             ))}
           </Select>
-        </Field>
+        </CompactFieldRow>
       ) : null}
 
       {isEditing && isManagement ? (
-        <div className="flex items-center justify-between rounded-xl bg-surface-muted px-3 py-2 text-sm">
-          <span className="text-muted">Cobrado por</span>
+        <CompactFieldRow label="Cobrado por">
           <span className="font-semibold text-foreground">{collectedByName}</span>
-        </div>
+        </CompactFieldRow>
       ) : null}
 
-      <div className="flex items-center justify-between rounded-xl bg-surface-muted px-3 py-2 text-sm">
-        <span className="text-muted">Saldo pendiente</span>
-        <span className="font-semibold text-foreground">{formatUsd(pendingBalance)}</span>
-      </div>
+      <CompactFieldRow label="Saldo pendiente">
+        <span className="font-mono font-bold text-foreground">{formatUsd(pendingBalance)}</span>
+      </CompactFieldRow>
 
       {customer?.saldo_a_favor_usd && customer.saldo_a_favor_usd > 0 ? (
-        <div className="flex flex-col gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-950/20 p-3.5 text-xs text-foreground">
+        <div className="flex flex-col gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-950/20 p-3 text-xs text-foreground">
           <div className="flex items-center justify-between">
             <span className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
               <span>💳</span> Saldo a favor (Billetera)
@@ -500,30 +225,67 @@ export function PaymentForm({
         </div>
       ) : null}
 
-      <Field label="Fecha del pago" htmlFor="cobro-fecha" required>
-        <Input
-          id="cobro-fecha"
-          type="date"
-          value={paymentDate}
-          max={getTodayIso()}
-          onChange={(e) => setPaymentDate(e.target.value)}
-        />
-      </Field>
+      <CapsuleToggle
+        size="sm"
+        options={[
+          { value: "VES", label: CURRENCY_LABELS["VES"] },
+          { value: "USD", label: CURRENCY_LABELS["USD"] },
+          { value: "EUR", label: CURRENCY_LABELS["EUR"] },
+        ]}
+        value={currency}
+        onChange={(val) => changeCurrency(val as Currency)}
+        className="w-full"
+      />
 
-      <div>
-        <label className="block text-xs font-semibold text-foreground mb-1.5">Moneda</label>
-        <CapsuleToggle
-          size="sm"
-          options={[
-            { value: "VES", label: CURRENCY_LABELS["VES"] },
-            { value: "USD", label: CURRENCY_LABELS["USD"] },
-            { value: "EUR", label: CURRENCY_LABELS["EUR"] },
-          ]}
-          value={currency}
-          onChange={(val) => changeCurrency(val as Currency)}
-          className="w-full"
-        />
-      </div>
+      <HeroAmountDisplay
+        size="compact"
+        currencySymbol={currencySymbol}
+        amount={amountInput || "0,00"}
+        subtitle={
+          currency === "VES" && amountUsd > 0 ? (
+            <span>
+              Equivale a <strong className="text-foreground">{formatUsd(amountUsd)}</strong>
+            </span>
+          ) : currency === "USD" && Number.isFinite(numericAmount) && numericAmount > 0 && appliedRate > 0 ? (
+            <span>
+              Equivale a <strong className="text-foreground">Bs {formatVes(numericAmount * appliedRate)}</strong> · tasa{" "}
+              {formatNumber(appliedRate)} Bs/USD
+            </span>
+          ) : undefined
+        }
+      />
+
+      <AttributeChipRow
+        chips={[
+          {
+            id: "fecha",
+            label: paymentDate === getTodayIso() ? "Fecha: Hoy" : `Fecha: ${paymentDate}`,
+            icon: <Calendar className="h-3.5 w-3.5" />,
+            active: showDatePicker,
+            onClick: () => setShowDatePicker((prev) => !prev),
+          },
+          {
+            id: "teclado",
+            label: showKeypad ? "Ocultar teclado" : "Teclado táctil",
+            icon: <CreditCard className="h-3.5 w-3.5" />,
+            active: showKeypad,
+            onClick: () => setShowKeypad((prev) => !prev),
+          },
+        ]}
+      />
+
+      {showDatePicker ? (
+        <CompactFieldRow label="Fecha del pago">
+          <Input
+            id="cobro-fecha"
+            type="date"
+            value={paymentDate}
+            max={getTodayIso()}
+            onChange={(e) => setPaymentDate(e.target.value)}
+            className="h-9 min-h-[36px] text-xs font-semibold max-w-[160px]"
+          />
+        </CompactFieldRow>
+      ) : null}
 
       <div>
         <label className="block text-xs font-semibold text-foreground mb-1.5">Método de pago</label>
@@ -556,6 +318,17 @@ export function PaymentForm({
           placeholder="0,00"
         />
       </Field>
+
+      {showKeypad ? (
+        <NumericKeypad
+          onDigit={handleDigit}
+          onBackspace={() => setAmountInput((prev) => prev.slice(0, -1))}
+          onClear={() => setAmountInput("")}
+          onSubmit={savePayment}
+          submitDisabled={isProcessing}
+          submitLabel={isEditing ? "Guardar cambios" : "Guardar cobro"}
+        />
+      ) : null}
 
       {paymentMethod !== "saldo_a_favor" && amountUsd > pendingBalance ? (
         <div className="rounded-xl border border-sky-500/30 bg-sky-50/70 dark:bg-sky-950/20 p-3 text-xs text-foreground flex flex-col gap-1">
@@ -758,28 +531,6 @@ export function PaymentForm({
         </Field>
       ) : null}
 
-      {currency === "VES" && amountUsd > 0 ? (
-        <p className="text-sm text-muted">
-          Equivale a <span className="font-semibold text-foreground">{formatUsd(amountUsd)}</span>
-        </p>
-      ) : null}
-      {currency === "USD" && Number.isFinite(numericAmount) && numericAmount > 0 ? (
-        <p className="text-sm text-muted">
-          {appliedRate > 0 ? (
-            <>
-              Equivale a{" "}
-              <span className="font-semibold text-foreground">
-                Bs {formatVes(numericAmount * appliedRate)}
-              </span>{" "}
-              · tasa {formatNumber(appliedRate)} Bs/USD
-            </>
-          ) : isLoadingRate ? (
-            "Obteniendo tasa…"
-          ) : (
-            "Escribe la tasa de cambio arriba para ver el equivalente en Bs."
-          )}
-        </p>
-      ) : null}
       {amountUsd > pendingBalance && pendingBalance > 0 ? (
         <p className="text-sm text-warning">
           El monto supera el saldo pendiente ({formatUsd(pendingBalance)}).

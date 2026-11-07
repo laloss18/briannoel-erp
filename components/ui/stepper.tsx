@@ -11,6 +11,12 @@ export interface StepperProps {
   className?: string;
   size?: "md" | "lg";
   ariaLabel?: string;
+  editableInput?: {
+    id?: string;
+    rawValue: string;
+    onRawChange: (rawValue: string) => void;
+    unitLabel?: string;
+  };
 }
 
 export function Stepper({
@@ -23,6 +29,7 @@ export function Stepper({
   className,
   size = "md",
   ariaLabel = "Cantidad",
+  editableInput,
 }: StepperProps) {
   const isMin = typeof min === "number" && value <= min;
   const isMax = typeof max === "number" && value >= max;
@@ -65,15 +72,28 @@ export function Stepper({
         <Minus className={cn("stroke-[2.5]", isLg ? "h-5 w-5" : "h-4 w-4")} aria-hidden="true" />
       </button>
 
-      <span
-        className={cn(
-          "flex min-w-[3rem] items-center justify-center font-mono font-black text-foreground tracking-tight",
-          isLg ? "text-xl" : "text-base",
-        )}
-        aria-live="polite"
-      >
-        {value}
-      </span>
+      {editableInput ? (
+        <input
+          id={editableInput.id}
+          inputMode="numeric"
+          pattern="[0-9]*"
+          value={editableInput.rawValue}
+          onChange={(e) => editableInput.onRawChange(e.target.value.replace(/\D/g, ""))}
+          placeholder={String(min || 1)}
+          aria-label={ariaLabel}
+          className="w-12 h-9 text-center font-mono font-black text-foreground text-sm p-0 border-0 bg-transparent focus-visible:ring-0 focus-visible:outline-none"
+        />
+      ) : (
+        <span
+          className={cn(
+            "flex min-w-[3rem] items-center justify-center font-mono font-black text-foreground tracking-tight",
+            isLg ? "text-xl" : "text-base",
+          )}
+          aria-live="polite"
+        >
+          {value}
+        </span>
+      )}
 
       <button
         type="button"
@@ -90,6 +110,9 @@ export function Stepper({
       >
         <Plus className={cn("stroke-[2.5]", isLg ? "h-5 w-5" : "h-4 w-4")} aria-hidden="true" />
       </button>
+      {editableInput?.unitLabel ? (
+        <span className="text-xs font-semibold text-muted pr-1">{editableInput.unitLabel}</span>
+      ) : null}
     </div>
   );
 }
