@@ -1,4 +1,8 @@
 import type {
+  AccountPayable,
+  CashAccount,
+  CashCategory,
+  CashFlowMovement,
   Cliente,
   Cobro,
   Configuracion,
@@ -8,17 +12,25 @@ import type {
   KpiDiario,
   Municipio,
   Nomina,
+  PayrollAdvance,
+  PayrollDetail,
+  PayrollPeriod,
+  ProfileCompensationConfig,
   Pedido,
   PedidoHistorial,
+  Producto,
   Profile,
   Recompensa,
   Role,
   StockVehiculo,
+  Supplier,
+  SupplierPayment,
   TasaCambio,
   TipoVenta,
   VisitaProgramada,
   Zona,
 } from "@/types";
+import { DEFAULT_CASH_CATEGORIES } from "@/lib/domain/cashflow";
 import { PRODUCTO, calcularTotalesPedido, redondear2 } from "@/types";
 
 function iso(daysAgo: number, hour = 10, minute = 0): string {
@@ -75,6 +87,52 @@ export const profiles: Profile[] = [
   { id: "00000000-0000-4000-8000-0000000000pe", role: "promotor", name: "Patricia Lara", phone: "+584242220166", email: "patricia.lara@briannoel.com", created_at: iso(200), updated_at: iso(1) },
   { id: "00000000-0000-4000-8000-0000000000pf", role: "promotor", name: "Ricardo Marcano", phone: "+584143330177", email: "ricardo.marcano@briannoel.com", created_at: iso(200), updated_at: iso(1) },
 ];
+
+function getDefaultCompensation(role: Role): ProfileCompensationConfig {
+  switch (role) {
+    case "owner":
+    case "admin":
+      return {
+        baseSalaryUsd: role === "owner" ? 180 : 120,
+        salesCommissionType: "none",
+        salesCommissionValue: 0,
+        collectionsCommissionType: "none",
+        collectionsCommissionValue: 0,
+      };
+    case "supervisor":
+      return {
+        baseSalaryUsd: 70,
+        salesCommissionType: "percentage",
+        salesCommissionValue: 1.5,
+        collectionsCommissionType: "none",
+        collectionsCommissionValue: 0,
+      };
+    case "cobrador":
+      return {
+        baseSalaryUsd: 50,
+        salesCommissionType: "none",
+        salesCommissionValue: 0,
+        collectionsCommissionType: "hybrid",
+        collectionsCommissionValue: 5.0,
+        collectionsDailyRateUsd: 10,
+        bppBonusThreshold: 85,
+        bppBonusUsd: 20,
+      };
+    case "promotor":
+    default:
+      return {
+        baseSalaryUsd: 40,
+        salesCommissionType: "fixed_per_package",
+        salesCommissionValue: 0.04,
+        collectionsCommissionType: "none",
+        collectionsCommissionValue: 0,
+      };
+  }
+}
+
+profiles.forEach((p) => {
+  p.compensation = getDefaultCompensation(p.role);
+});
 
 const OWNER = profiles[0].id;
 const ADMIN = profiles[1].id;
@@ -282,6 +340,7 @@ export const clientes: Cliente[] = NOMBRES_CLIENTES.map((nombre, i) => {
     foto_fachada: `clientes/c${i + 1}/fachada.jpg`,
     foto_cliente: null,
     foto_identidad: null,
+    saldo_a_favor_usd: i === 0 ? 5 : 0,
     version: 1,
     deleted_at: null,
     created_at: iso(185),
@@ -358,7 +417,7 @@ for (let diasAtras = 180; diasAtras >= 0; diasAtras--) {
       let estado: EstadoPedido = "entregado";
       let recargoMoraUsd = 0;
       let montoPagadoUsd = 0;
-      let deudaEstado: "pendiente" | "pagando" | "vencido" | "pagado" = "pagado";
+      let deudaEstado: "pendiente" | "pagando" | "vencido" | "pagado" = "pendiente";
 
       // Lógica según antigüedad del pedido
       const diasDesdeEntrega = diasAtras;
@@ -368,30 +427,31 @@ for (let diasAtras = 180; diasAtras >= 0; diasAtras--) {
         if (pIdx === 0) estado = "captado";
         else if (pIdx === 1) estado = "evaluado";
         else estado = "entregado";
+        deudaEstado = "pendiente";
       } else if (diasDesdeEntrega > 35) {
-        // Pedidos viejos: 96% pagado total, 2% mora vieja, 2% devuelto
+        // Pedidos viejos: 96% cerrado/pagado, 2% mora vieja, 2% cancelado/devuelto
         const r = rng();
         if (r < 0.96) {
-          estado = "pagado_total";
+          estado = "cerrado";
           deudaEstado = "pagado";
         } else if (r < 0.98) {
           // Moroso antiguo con recargo de mora
-          estado = "pagado_parcial";
+          estado = "entregado";
           deudaEstado = "vencido";
           recargoMoraUsd = redondear2(cantidad * precioUnitario * 0.16);
         } else {
-          estado = "devuelto";
+          estado = "cancelado";
           deudaEstado = "pagado";
         }
       } else if (diasDesdeEntrega >= 16 && diasDesdeEntrega <= 35) {
         // Ventana de vencimiento y mora (15 a 35 días)
         const r = rng();
         if (r < 0.70) {
-          estado = "pagado_total";
+          estado = "cerrado";
           deudaEstado = "pagado";
         } else if (r < 0.88) {
-          // Vencido o pagando
-          estado = "pagado_parcial";
+          // Vencido
+          estado = "entregado";
           deudaEstado = "vencido";
           if (diasDesdeEntrega >= 21) {
             recargoMoraUsd = redondear2(cantidad * precioUnitario * 0.16);
@@ -407,10 +467,10 @@ for (let diasAtras = 180; diasAtras >= 0; diasAtras--) {
         // Pedidos recientes (1 a 15 días)
         const r = rng();
         if (r < 0.40) {
-          estado = "pagado_total";
+          estado = "cerrado";
           deudaEstado = "pagado";
         } else if (r < 0.70) {
-          estado = "pagado_parcial";
+          estado = "entregado";
           deudaEstado = "pagando";
         } else {
           estado = "entregado";
@@ -427,16 +487,21 @@ for (let diasAtras = 180; diasAtras >= 0; diasAtras--) {
       });
 
       // Determinar monto pagado y generar cobros
-      if (estado === "pagado_total") {
+      if (estado === "cerrado") {
         montoPagadoUsd = total;
-      } else if (estado === "pagado_parcial") {
+        deudaEstado = "pagado";
+      } else if (deudaEstado === "pagando" || (deudaEstado === "vencido" && rng() > 0.4)) {
         montoPagadoUsd = redondear2(total * (0.3 + rng() * 0.4));
+        deudaEstado = montoPagadoUsd >= total ? "pagado" : "pagando";
       } else {
         montoPagadoUsd = 0;
+        if (deudaEstado === "pagado") {
+          deudaEstado = "pendiente";
+        }
       }
 
-      // Si hay monto pagado y el pedido está entregado/pagado, registrar Cobro con numero_recibo
-      if (montoPagadoUsd > 0 && estado !== "captado" && estado !== "evaluado" && estado !== "devuelto") {
+      // Si hay monto pagado y el pedido está entregado o cerrado, registrar Cobro con numero_recibo
+      if (montoPagadoUsd > 0 && estado !== "captado" && estado !== "evaluado" && estado !== "cancelado") {
         const metodoRandom = rng();
         let metodo: Cobro["metodo_pago"] = "efectivo_usd";
         let monedaCobro: Cobro["moneda"] = "USD";
@@ -628,6 +693,8 @@ export const tasas_cambio: TasaCambio[] = [
   { id: "00000000-0000-4000-8000-0000000000t1", fecha: iso(0).slice(0, 10), moneda_origen: "USD", moneda_destino: "VES", tasa: 42.5, fuente: "BCV", created_at: iso(0) },
   { id: "00000000-0000-4000-8000-0000000000t2", fecha: iso(1).slice(0, 10), moneda_origen: "USD", moneda_destino: "VES", tasa: 42.0, fuente: "BCV", created_at: iso(1) },
   { id: "00000000-0000-4000-8000-0000000000t3", fecha: iso(3).slice(0, 10), moneda_origen: "USD", moneda_destino: "VES", tasa: 41.5, fuente: "BCV", created_at: iso(3) },
+  { id: "00000000-0000-4000-8000-0000000000e1", fecha: iso(0).slice(0, 10), moneda_origen: "EUR", moneda_destino: "VES", tasa: 46.2, fuente: "BCV", created_at: iso(0) },
+  { id: "00000000-0000-4000-8000-0000000000e2", fecha: iso(1).slice(0, 10), moneda_origen: "EUR", moneda_destino: "VES", tasa: 45.8, fuente: "BCV", created_at: iso(1) },
 ];
 
 export const configuracion: Configuracion[] = [
@@ -636,7 +703,7 @@ export const configuracion: Configuracion[] = [
   { id: "00000000-0000-4000-8000-0000000000g5", clave: "iva_pct", valor: 16, descripcion: "IVA (%) aplicado al pedido", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
   { id: "00000000-0000-4000-8000-0000000000g6", clave: "recargo_mora_pct", valor: 16, descripcion: "Recargo único por mora (%) sobre el total de la factura sin recargo", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
   { id: "00000000-0000-4000-8000-0000000000g7", clave: "ventana_contado_dias", valor: 3, descripcion: "Días para pagar un pedido de contado antes de convertirse a crédito", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
-  { id: "00000000-0000-4000-8000-0000000000g8", clave: "dias_mora", valor: 15, descripcion: "Días vencidos antes de aplicar el recargo único por mora", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
+  { id: "00000000-0000-4000-8000-0000000000g8", clave: "dias_mora", valor: 6, descripcion: "Días vencidos antes de aplicar el recargo único por mora", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
   { id: "00000000-0000-4000-8000-0000000000g9", clave: "limite_credito_unidades", valor: 40, descripcion: "Unidades base para el límite de crédito inicial del cliente", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
   { id: "00000000-0000-4000-8000-0000000000g2", clave: "descuento_usd_pct", valor: 10, descripcion: "Descuento % sugerido al pagar en USD efectivo", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
   { id: "00000000-0000-4000-8000-0000000000g3", clave: "plazo_credito_default", valor: 15, descripcion: "Plazo de crédito por defecto en días", updated_by: OWNER, created_at: iso(200), updated_at: iso(60) },
@@ -703,4 +770,524 @@ kpis_diarios.push(...kpiEquipoHistorico);
 export const nominas: Nomina[] = [
   { id: "00000000-0000-4000-8000-0000000000n1", usuario_id: COBRADOR1, periodo: iso(15).slice(0, 10), monto: 300, moneda: "USD", estado: "pendiente", pagado_por: null, fecha_pago: null, created_at: iso(15), updated_at: iso(15) },
   { id: "00000000-0000-4000-8000-0000000000n2", usuario_id: SUPERVISOR1, periodo: iso(45).slice(0, 10), monto: 400, moneda: "USD", estado: "pagada", pagado_por: OWNER, fecha_pago: iso(40), created_at: iso(45), updated_at: iso(40) },
+];
+
+export const productos: Producto[] = [
+  {
+    id: "00000000-0000-4000-8000-00000000prod1",
+    nombre: "Galletas Trigo de Oro 90g",
+    sku: "GTO-90",
+    descripcion: "Galletas dulces crujientes tradicionales de 90g.",
+    precio_base_contado: 1.75,
+    precio_base_credito: 2.0,
+    activo: true,
+    version: 1,
+    deleted_at: null,
+    created_at: iso(180),
+    updated_at: iso(10),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000prod2",
+    nombre: "Galletas Trigo de Oro Chocolate 90g",
+    sku: "GTO-CHOC-90",
+    descripcion: "Galletas dulces sabor chocolate de 90g.",
+    precio_base_contado: 2.2,
+    precio_base_credito: 2.2,
+    activo: true,
+    version: 1,
+    deleted_at: null,
+    created_at: iso(90),
+    updated_at: iso(5),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000prod3",
+    nombre: "Galletas Trigo de Oro Familia 250g",
+    sku: "GTO-FAM-250",
+    descripcion: "Presentación familiar de galletas dulces 250g.",
+    precio_base_contado: 3.5,
+    precio_base_credito: 3.5,
+    activo: true,
+    version: 1,
+    deleted_at: null,
+    created_at: iso(60),
+    updated_at: iso(2),
+  },
+];
+
+export const cajas_cuentas: CashAccount[] = [
+  {
+    id: "00000000-0000-4000-8000-00000000acc1",
+    nombre: "Caja Bóveda USD (Efectivo)",
+    tipo: "efectivo_usd",
+    moneda: "USD",
+    saldo_actual_usd: 2450.0,
+    saldo_actual_ves: 98000.0,
+    activo: true,
+    created_at: iso(200),
+    updated_at: iso(1),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000acc2",
+    nombre: "Caja Ruta Efectivo Bs",
+    tipo: "efectivo_ves",
+    moneda: "VES",
+    saldo_actual_usd: 280.0,
+    saldo_actual_ves: 11200.0,
+    activo: true,
+    created_at: iso(200),
+    updated_at: iso(1),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000acc3",
+    nombre: "Banesco Pago Móvil / Cta Cte",
+    tipo: "banco_ves",
+    moneda: "VES",
+    saldo_actual_usd: 1850.0,
+    saldo_actual_ves: 74000.0,
+    activo: true,
+    created_at: iso(200),
+    updated_at: iso(1),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000acc4",
+    nombre: "Cuentas Digitales USD (Zelle / USDT)",
+    tipo: "cuenta_usd",
+    moneda: "USD",
+    saldo_actual_usd: 3200.0,
+    saldo_actual_ves: 128000.0,
+    activo: true,
+    created_at: iso(200),
+    updated_at: iso(1),
+  },
+];
+
+export const flujo_caja_movimientos: CashFlowMovement[] = [
+  {
+    id: "00000000-0000-4000-8000-00000000mov1",
+    caja_cuenta_id: "00000000-0000-4000-8000-00000000acc1",
+    tipo: "ingreso",
+    categoria: "venta_contado",
+    monto: 350.0,
+    moneda: "USD",
+    monto_usd: 350.0,
+    tasa_aplicada: 40.0,
+    referencia: "REC-CONT-01",
+    estado: "aprobado",
+    registrado_por: SUPERVISOR1,
+    fecha: iso(2, 9, 30),
+    notas: "Cobro contado ruta norte",
+    created_at: iso(2, 9, 30),
+    updated_at: iso(2, 9, 30),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000mov2",
+    caja_cuenta_id: "00000000-0000-4000-8000-00000000acc3",
+    tipo: "ingreso",
+    categoria: "cobro_pedido",
+    monto: 4000.0,
+    moneda: "VES",
+    monto_usd: 100.0,
+    tasa_aplicada: 40.0,
+    referencia: "PM-882910",
+    estado: "aprobado",
+    registrado_por: COBRADOR1,
+    fecha: iso(2, 11, 15),
+    notas: "Pago móvil verificado lote 12",
+    created_at: iso(2, 11, 15),
+    updated_at: iso(2, 11, 15),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000mov3",
+    caja_cuenta_id: "00000000-0000-4000-8000-00000000acc1",
+    tipo: "egreso",
+    categoria: "combustible",
+    monto: 45.0,
+    moneda: "USD",
+    monto_usd: 45.0,
+    tasa_aplicada: 40.0,
+    referencia: "FAC-BOMBA-991",
+    estado: "aprobado",
+    registrado_por: SUPERVISOR1,
+    aprobado_por: OWNER,
+    fecha: iso(1, 8, 0),
+    notas: "Gasolina camioneta reparto 45L",
+    created_at: iso(1, 8, 0),
+    updated_at: iso(1, 8, 0),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000mov4",
+    caja_cuenta_id: "00000000-0000-4000-8000-00000000acc2",
+    tipo: "egreso",
+    categoria: "viaticos",
+    monto: 480.0,
+    moneda: "VES",
+    monto_usd: 12.0,
+    tasa_aplicada: 40.0,
+    referencia: "TICKET-LUNCH",
+    estado: "aprobado",
+    registrado_por: SUPERVISOR1,
+    aprobado_por: OWNER,
+    fecha: iso(1, 13, 0),
+    notas: "Almuerzo equipo de ruta Aragua",
+    created_at: iso(1, 13, 0),
+    updated_at: iso(1, 13, 0),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000mov5",
+    caja_cuenta_id: "00000000-0000-4000-8000-00000000acc1",
+    tipo: "egreso",
+    categoria: "mantenimiento",
+    monto: 80.0,
+    moneda: "USD",
+    monto_usd: 80.0,
+    tasa_aplicada: 40.0,
+    referencia: "TALLER-REP-04",
+    estado: "pendiente_aprobacion",
+    registrado_por: SUPERVISOR1,
+    fecha: iso(0, 10, 0),
+    notas: "Cambio de pastillas de freno delanteras",
+    created_at: iso(0, 10, 0),
+    updated_at: iso(0, 10, 0),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000mov6",
+    caja_cuenta_id: "00000000-0000-4000-8000-00000000acc2",
+    caja_destino_id: "00000000-0000-4000-8000-00000000acc3",
+    tipo: "transferencia",
+    categoria: "ajuste",
+    monto: 5000.0,
+    moneda: "VES",
+    monto_usd: 125.0,
+    tasa_aplicada: 40.0,
+    referencia: "DEP-BANESCO-771",
+    estado: "aprobado",
+    registrado_por: ADMIN,
+    fecha: iso(1, 16, 30),
+    notas: "Depósito de efectivo en taquilla bancaria",
+    created_at: iso(1, 16, 30),
+    updated_at: iso(1, 16, 30),
+  },
+];
+
+export const categorias_flujo: CashCategory[] = [...DEFAULT_CASH_CATEGORIES];
+
+export const proveedores: Supplier[] = [
+  {
+    id: "00000000-0000-4000-8000-00000000prv1",
+    nombre: "Molinos & Harinas Carabobo C.A.",
+    rif: "J-30129845-1",
+    telefono: "+584144321100",
+    contacto: "Ing. Carlos Mendoza (Ventas)",
+    activo: true,
+    created_at: iso(180),
+    updated_at: iso(5),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000prv2",
+    nombre: "Empaques y Polímeros del Centro",
+    rif: "J-40982312-0",
+    telefono: "+584244901234",
+    contacto: "Lic. Andrea Silva",
+    activo: true,
+    created_at: iso(150),
+    updated_at: iso(10),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000prv3",
+    nombre: "Distribuidora de Azúcar Central El Palmar",
+    rif: "J-00123984-5",
+    telefono: "+584125556677",
+    contacto: "Despacho Central",
+    activo: true,
+    created_at: iso(120),
+    updated_at: iso(2),
+  },
+];
+
+export const cuentas_por_pagar: AccountPayable[] = [
+  {
+    id: "00000000-0000-4000-8000-00000000cxp1",
+    proveedor_id: "00000000-0000-4000-8000-00000000prv1",
+    numero_factura: "FAC-88219",
+    concepto: "Lote de Harina de Trigo Especial 50kg (20 sacos)",
+    monto_total: 900.0,
+    moneda: "USD",
+    monto_total_usd: 900.0,
+    monto_pagado_usd: 450.0,
+    saldo_pendiente_usd: 450.0,
+    tasa_aplicada: 40.0,
+    fecha_emision: iso(14),
+    fecha_vencimiento: iso(-7), // 7 days in future
+    estado: "pagando",
+    registrado_por: ADMIN,
+    notas: "Abono 50% al despacho, saldo a 21 días",
+    created_at: iso(14),
+    updated_at: iso(7),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000cxp2",
+    proveedor_id: "00000000-0000-4000-8000-00000000prv2",
+    numero_factura: "FAC-4109",
+    concepto: "Bobinas de empaque metalizado Trigo de Oro 90g (10 rollos)",
+    monto_total: 650.0,
+    moneda: "USD",
+    monto_total_usd: 650.0,
+    monto_pagado_usd: 0,
+    saldo_pendiente_usd: 650.0,
+    tasa_aplicada: 40.0,
+    fecha_emision: iso(5),
+    fecha_vencimiento: iso(-15),
+    estado: "pendiente",
+    registrado_por: ADMIN,
+    notas: "Crédito a 30 días",
+    created_at: iso(5),
+    updated_at: iso(5),
+  },
+];
+
+export const pagos_proveedores: SupplierPayment[] = [
+  {
+    id: "00000000-0000-4000-8000-00000000pgo1",
+    cuenta_por_pagar_id: "00000000-0000-4000-8000-00000000cxp1",
+    caja_cuenta_id: "00000000-0000-4000-8000-00000000acc4",
+    movimiento_flujo_id: "00000000-0000-4000-8000-00000000mov3",
+    monto: 450.0,
+    moneda: "USD",
+    monto_usd: 450.0,
+    tasa_aplicada: 40.0,
+    referencia: "ZELLE-CONF-88912",
+    fecha: iso(7),
+    registrado_por: ADMIN,
+    notas: "Primer abono 50% acordado",
+    created_at: iso(7),
+  },
+];
+
+// ==========================================
+// Hybrid Payroll & Advances (ADR-43, UJ-08)
+// ==========================================
+
+export const payroll_periodos: PayrollPeriod[] = [
+  {
+    id: "00000000-0000-4000-8000-00000000nom1",
+    codigo: "NOM-2026-W43",
+    fecha_inicio: iso(14).slice(0, 10),
+    fecha_fin: iso(8).slice(0, 10),
+    tipo_periodo: "semanal",
+    estado: "pagada",
+    total_base_usd: 570.0,
+    total_comisiones_usd: 154.2,
+    total_adelantos_usd: 40.0,
+    total_pagar_usd: 684.2,
+    creada_por: ADMIN,
+    aprobada_por: OWNER,
+    pagada_en: iso(7),
+    notas: "Ciclo de ruta completado y dispersado",
+    created_at: iso(14),
+    updated_at: iso(7),
+    version: 1,
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000nom2",
+    codigo: "NOM-2026-W44",
+    fecha_inicio: iso(7).slice(0, 10),
+    fecha_fin: iso(0).slice(0, 10),
+    tipo_periodo: "semanal",
+    estado: "borrador",
+    total_base_usd: 570.0,
+    total_comisiones_usd: 186.0,
+    total_adelantos_usd: 35.0,
+    total_pagar_usd: 721.0,
+    creada_por: ADMIN,
+    aprobada_por: null,
+    pagada_en: null,
+    notas: "Ciclo en curso",
+    created_at: iso(7),
+    updated_at: iso(1),
+    version: 1,
+  },
+];
+
+export const payroll_adelantos: PayrollAdvance[] = [
+  {
+    id: "00000000-0000-4000-8000-00000000adl1",
+    colaborador_id: PROMOTOR1,
+    monto_usd: 40.0,
+    fecha_solicitud: iso(10).slice(0, 10),
+    motivo: "Emergencia médica familiar",
+    estado: "descontado",
+    aprobado_por: ADMIN,
+    caja_origen_id: "00000000-0000-4000-8000-00000000acc1",
+    nomina_periodo_id: "00000000-0000-4000-8000-00000000nom1",
+    saldo_restante_usd: 0,
+    created_at: iso(10),
+    updated_at: iso(7),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000adl2",
+    colaborador_id: PROMOTOR2,
+    monto_usd: 35.0,
+    fecha_solicitud: iso(3).slice(0, 10),
+    motivo: "Reparación de moto de ruta",
+    estado: "aprobado",
+    aprobado_por: ADMIN,
+    caja_origen_id: "00000000-0000-4000-8000-00000000acc1",
+    nomina_periodo_id: null,
+    saldo_restante_usd: 0,
+    created_at: iso(3),
+    updated_at: iso(2),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000adl3",
+    colaborador_id: COBRADOR1,
+    monto_usd: 50.0,
+    fecha_solicitud: iso(1).slice(0, 10),
+    motivo: "Anticipo de gastos personales",
+    estado: "pendiente",
+    aprobado_por: null,
+    caja_origen_id: null,
+    nomina_periodo_id: null,
+    saldo_restante_usd: 0,
+    created_at: iso(1),
+    updated_at: iso(1),
+  },
+];
+
+export const payroll_detalles: PayrollDetail[] = [
+  // Detalles para ciclo cerrado nom1
+  {
+    id: "00000000-0000-4000-8000-00000000dt01",
+    nomina_periodo_id: "00000000-0000-4000-8000-00000000nom1",
+    colaborador_id: PROMOTOR1,
+    rol: "promotor",
+    salario_base_usd: 40.0,
+    comisiones_ventas_usd: 28.5,
+    comisiones_cobranza_usd: 0,
+    bonos_usd: 10.0,
+    adelantos_usd: 40.0,
+    deducciones_usd: 0,
+    neto_pagar_usd: 38.5,
+    moneda_pago: "USD",
+    tasa_pago: 40.0,
+    estado: "pagado",
+    caja_origen_id: "00000000-0000-4000-8000-00000000acc1",
+    flujo_caja_movimiento_id: "00000000-0000-4000-8000-00000000mov3",
+    created_at: iso(14),
+    updated_at: iso(7),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000dt02",
+    nomina_periodo_id: "00000000-0000-4000-8000-00000000nom1",
+    colaborador_id: COBRADOR1,
+    rol: "cobrador",
+    salario_base_usd: 50.0,
+    comisiones_ventas_usd: 0,
+    comisiones_cobranza_usd: 45.7,
+    bonos_usd: 20.0,
+    adelantos_usd: 0,
+    deducciones_usd: 0,
+    neto_pagar_usd: 115.7,
+    moneda_pago: "USD",
+    tasa_pago: 40.0,
+    estado: "pagado",
+    caja_origen_id: "00000000-0000-4000-8000-00000000acc1",
+    flujo_caja_movimiento_id: "00000000-0000-4000-8000-00000000mov3",
+    created_at: iso(14),
+    updated_at: iso(7),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000dt03",
+    nomina_periodo_id: "00000000-0000-4000-8000-00000000nom1",
+    colaborador_id: SUPERVISOR1,
+    rol: "supervisor",
+    salario_base_usd: 70.0,
+    comisiones_ventas_usd: 40.0,
+    comisiones_cobranza_usd: 0,
+    bonos_usd: 10.0,
+    adelantos_usd: 0,
+    deducciones_usd: 0,
+    neto_pagar_usd: 120.0,
+    moneda_pago: "VES",
+    tasa_pago: 40.0,
+    neto_pagar_ves: 4800.0,
+    estado: "pagado",
+    caja_origen_id: "00000000-0000-4000-8000-00000000acc2",
+    flujo_caja_movimiento_id: "00000000-0000-4000-8000-00000000mov3",
+    created_at: iso(14),
+    updated_at: iso(7),
+  },
+
+  // Detalles para ciclo borrador nom2
+  {
+    id: "00000000-0000-4000-8000-00000000dt11",
+    nomina_periodo_id: "00000000-0000-4000-8000-00000000nom2",
+    colaborador_id: PROMOTOR1,
+    rol: "promotor",
+    salario_base_usd: 40.0,
+    comisiones_ventas_usd: 32.0,
+    comisiones_cobranza_usd: 0,
+    bonos_usd: 0,
+    adelantos_usd: 0,
+    deducciones_usd: 0,
+    neto_pagar_usd: 72.0,
+    moneda_pago: "USD",
+    tasa_pago: 40.0,
+    estado: "pendiente",
+    created_at: iso(7),
+    updated_at: iso(1),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000dt12",
+    nomina_periodo_id: "00000000-0000-4000-8000-00000000nom2",
+    colaborador_id: PROMOTOR2,
+    rol: "promotor",
+    salario_base_usd: 40.0,
+    comisiones_ventas_usd: 24.0,
+    comisiones_cobranza_usd: 0,
+    bonos_usd: 5.0,
+    adelantos_usd: 35.0,
+    deducciones_usd: 0,
+    neto_pagar_usd: 34.0,
+    moneda_pago: "USD",
+    tasa_pago: 40.0,
+    estado: "pendiente",
+    created_at: iso(7),
+    updated_at: iso(1),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000dt13",
+    nomina_periodo_id: "00000000-0000-4000-8000-00000000nom2",
+    colaborador_id: COBRADOR1,
+    rol: "cobrador",
+    salario_base_usd: 50.0,
+    comisiones_ventas_usd: 0,
+    comisiones_cobranza_usd: 50.0,
+    bonos_usd: 20.0,
+    adelantos_usd: 0,
+    deducciones_usd: 0,
+    neto_pagar_usd: 120.0,
+    moneda_pago: "USD",
+    tasa_pago: 40.0,
+    estado: "pendiente",
+    created_at: iso(7),
+    updated_at: iso(1),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000dt14",
+    nomina_periodo_id: "00000000-0000-4000-8000-00000000nom2",
+    colaborador_id: SUPERVISOR1,
+    rol: "supervisor",
+    salario_base_usd: 70.0,
+    comisiones_ventas_usd: 40.0,
+    comisiones_cobranza_usd: 0,
+    bonos_usd: 0,
+    adelantos_usd: 0,
+    deducciones_usd: 0,
+    neto_pagar_usd: 110.0,
+    moneda_pago: "USD",
+    tasa_pago: 40.0,
+    estado: "pendiente",
+    created_at: iso(7),
+    updated_at: iso(1),
+  },
 ];

@@ -10,12 +10,12 @@ import {
 } from "react";
 import type { Profile } from "@/types";
 import {
-  escribirSesion,
-  esSnapshotServidor,
-  obtenerSnapshot,
-  obtenerSnapshotServidor,
-  parsearPerfil,
-  suscribir,
+  getServerSessionSnapshot,
+  getSessionSnapshot,
+  isServerSnapshot,
+  parseProfileSnapshot,
+  subscribeSession,
+  writeSession,
 } from "./session-store";
 
 interface SessionValue {
@@ -29,13 +29,17 @@ interface SessionValue {
 const SessionContext = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const snapshot = useSyncExternalStore(suscribir, obtenerSnapshot, obtenerSnapshotServidor);
-  const ready = !esSnapshotServidor(snapshot);
-  const user = useMemo(() => parsearPerfil(snapshot), [snapshot]);
+  const snapshot = useSyncExternalStore(
+    subscribeSession,
+    getSessionSnapshot,
+    getServerSessionSnapshot,
+  );
+  const ready = !isServerSnapshot(snapshot);
+  const user = useMemo(() => parseProfileSnapshot(snapshot), [snapshot]);
 
-  const signIn = useCallback((profile: Profile) => escribirSesion(profile), []);
-  const signOut = useCallback(() => escribirSesion(null), []);
-  const updateUser = useCallback((profile: Profile) => escribirSesion(profile), []);
+  const signIn = useCallback((profile: Profile) => writeSession(profile), []);
+  const signOut = useCallback(() => writeSession(null), []);
+  const updateUser = useCallback((profile: Profile) => writeSession(profile), []);
 
   const value = useMemo(
     () => ({ user, ready, signIn, signOut, updateUser }),
@@ -47,6 +51,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
 export function useSession(): SessionValue {
   const ctx = useContext(SessionContext);
-  if (!ctx) throw new Error("useSession debe usarse dentro de SessionProvider");
+  if (!ctx) throw new Error("useSession must be used within SessionProvider");
   return ctx;
 }

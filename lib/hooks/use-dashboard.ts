@@ -2,15 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { getDataProvider } from "@/lib/data";
-import { resumenParaPerfil, type StatItem } from "@/lib/resumen";
-import { idCorto } from "@/lib/pedidos";
-import { usd } from "@/lib/format";
-import { calcularAtencion, type ItemAtencion } from "@/lib/atencion";
-import type { Cliente, Profile, TasaCambio } from "@/types";
+import { dataCache } from "@/lib/data/cache";
+import { computeAttentionItems, type AttentionItem } from "@/lib/domain/attention";
+import { buildProfileSummaryStats, type StatItem } from "@/lib/domain/dashboard-summary";
+import { formatShortId } from "@/lib/domain/orders";
+import { formatUsd } from "@/lib/utils/format";
+import type {
+  Customer,
+  ExchangeRate,
+  Order,
+  Payment,
+  Profile,
+  ScheduledVisit,
+} from "@/types";
 
-export type TabInbox = "todos" | "pedidos" | "cobros";
+export type DashboardInboxTab = "todos" | "pedidos" | "cobros";
 
-export interface ItemJornada {
+export interface DailyActivityItem {
   id: string;
   tipo: "pedido" | "cobro" | "visita";
   timestamp: string;
@@ -20,128 +28,221 @@ export interface ItemJornada {
   badgeTone: "info" | "success" | "warning" | "danger" | "neutral";
   montoPrincipal?: string;
   montoSecundario?: string;
+  montoPrincipalUsd?: number;
+  montoSecundarioUsd?: number;
   href: string;
+  order?: Order;
+  payment?: Payment;
+  customer?: Customer;
+}
+
+function buildDailyActivityItems(
+  user: Profile,
+  customers: Customer[],
+  orders: Order[],
+  payments: Payment[],
+): DailyActivityItem[] {
+  const customerMap = new Map<string, Customer>();
+  for (const customer of customers) customerMap.set(customer.id, customer);
+
+  const dates = [
+    ...orders.map((o) => o.fecha_pedido.slice(0, 10)),
+    ...payments.map((p) => p.fecha_cobro.slice(0, 10)),
+  ].sort();
+  const latestDate =
+    dates.length > 0 ? dates[dates.length - 1] : new Date().toISOString().slice(0, 10);
+
+  const items: DailyActivityItem[] = [];
+
+  const todayOrders = orders.filter((order) => {
+    const dateStr = (order.fecha_entrega ?? order.fecha_pedido).slice(0, 10);
+    if (dateStr !== latestDate) return false;
+    if (user.role === "promotor") return order.promotor_id === user.id;
+    if (user.role === "cobrador") return order.cobrador_asignado_id === user.id;
+    return true;
+  });
+
+  for (const order of todayOrders) {
+    const customer = customerMap.get(order.cliente_id);
+    const customerName = customer ? customer.nombre : "Cliente";
+    const isDelivered = order.estado === "entregado" || order.estado === "cerrado";
+    items.push({
+      id: `p-${order.id}`,
+      tipo: "pedido",
+      timestamp: order.fecha_pedido,
+      titulo: customerName,
+      subtitulo: `Pedido ${formatShortId(order.id)} · ${order.cantidad} bultos · ${order.tipo_venta === "credito" ? "Crédito 15d" : "Contado"}`,
+      badgeLabel: order.estado.replace("_", " "),
+      badgeTone: isDelivered ? "success" : order.estado === "cancelado" ? "danger" : "info",
+      montoPrincipal:
+        user.role === "promotor"
+          ? `${order.cantidad} bjs`
+          : formatUsd(order.monto_total_usd),
+      montoSecundario:
+        user.role === "promotor"
+          ? undefined
+          : `Deuda: ${formatUsd(order.monto_total_usd - order.monto_pagado_usd)}`,
+      montoPrincipalUsd: user.role === "promotor" ? undefined : order.monto_total_usd,
+      montoSecundarioUsd:
+        user.role === "promotor" ? undefined : order.monto_total_usd - order.monto_pagado_usd,
+      href: `/pedidos/${order.id}`,
+      order,
+      customer,
+    });
+  }
+
+  if (user.role !== "promotor") {
+    const todayPayments = payments.filter((payment) => {
+      const dateStr = payment.fecha_cobro.slice(0, 10);
+      if (dateStr !== latestDate) return false;
+      if (user.role === "cobrador") return payment.registrado_por === user.id;
+      return true;
+    });
+
+    for (const payment of todayPayments) {
+      const customer = customerMap.get(payment.cliente_id);
+      const customerName = customer ? customer.nombre : "Cliente";
+      items.push({
+        id: `c-${payment.id}`,
+        tipo: "cobro",
+        timestamp: payment.fecha_cobro,
+        titulo: customerName,
+        subtitulo: `Cobro #${payment.numero_recibo ?? payment.id.slice(0, 8)} · ${payment.metodo_pago.replace("_", " ")}`,
+        badgeLabel: payment.verificado ? "Verificado" : "Por conciliar",
+        badgeTone: payment.verificado ? "success" : "warning",
+        montoPrincipal: formatUsd(payment.monto_usd),
+        montoPrincipalUsd: payment.monto_usd,
+        href: `/cobros/${payment.id}`,
+        payment,
+        customer,
+      });
+    }
+  }
+
+  items.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  return items;
 }
 
 export function useDashboard(user: Profile | null) {
-  const [stats, setStats] = useState<StatItem[] | null>(null);
-  const [jornadaItems, setJornadaItems] = useState<ItemJornada[]>([]);
-  const [itemsAtencion, setItemsAtencion] = useState<ItemAtencion[]>([]);
-  const [tasaActual, setTasaActual] = useState<TasaCambio | null>(null);
-  const [tabInbox, setTabInbox] = useState<TabInbox>("todos");
-  const [loading, setLoading] = useState(true);
+  const cachedCustomers = dataCache.get<Customer[]>("clientes");
+  const cachedOrders = dataCache.get<Order[]>("pedidos");
+  const cachedPayments = dataCache.get<Payment[]>("cobros");
+  const cachedVisits = dataCache.get<ScheduledVisit[]>("visitas") ?? [];
+  const hasSyncCache = Boolean(user && cachedCustomers && cachedOrders && cachedPayments);
+
+  const [stats, setStats] = useState<StatItem[] | null>(() =>
+    hasSyncCache && user && cachedCustomers && cachedOrders && cachedPayments
+      ? buildProfileSummaryStats(user, {
+          clientes: cachedCustomers,
+          pedidos: cachedOrders,
+          cobros: cachedPayments,
+          visitas: cachedVisits,
+        })
+      : null,
+  );
+  const [activityItems, setActivityItems] = useState<DailyActivityItem[]>(() =>
+    hasSyncCache && user && cachedCustomers && cachedOrders && cachedPayments
+      ? buildDailyActivityItems(user, cachedCustomers, cachedOrders, cachedPayments)
+      : [],
+  );
+  const [attentionItems, setAttentionItems] = useState<AttentionItem[]>(() =>
+    hasSyncCache && user && cachedCustomers && cachedOrders && cachedPayments
+      ? computeAttentionItems(user, {
+          pedidos: cachedOrders,
+          cobros: cachedPayments,
+          clientes: cachedCustomers,
+        })
+      : [],
+  );
+  const [currentUsdRate, setCurrentUsdRate] = useState<ExchangeRate | null>(null);
+  const [currentEurRate, setCurrentEurRate] = useState<ExchangeRate | null>(null);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [inboxTab, setInboxTab] = useState<DashboardInboxTab>("todos");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [loading, setLoading] = useState(() => !hasSyncCache);
+
+  const refresh = () => setReloadKey((k) => k + 1);
+
+  useEffect(() => {
+    const handleRateUpdated = (event: Event) => {
+      const custom = event as CustomEvent<ExchangeRate>;
+      if (custom.detail) {
+        if ((custom.detail.moneda_origen ?? "USD") === "EUR") {
+          setCurrentEurRate(custom.detail);
+        } else {
+          setCurrentUsdRate(custom.detail);
+        }
+      }
+    };
+    window.addEventListener("tasa:actualizada", handleRateUpdated);
+    return () => {
+      window.removeEventListener("tasa:actualizada", handleRateUpdated);
+    };
+  }, []);
 
   useEffect(() => {
     if (!user) return;
-    let activo = true;
+    let active = true;
     const provider = getDataProvider();
     Promise.all([
       provider.listClientes(),
       provider.listPedidos(),
       provider.listCobros(),
       provider.listVisitas(),
-      provider.getTasaActual ? provider.getTasaActual() : Promise.resolve(null),
-    ]).then(([clientes, pedidos, cobros, visitas, tasa]) => {
-      if (!activo) return;
-      setStats(resumenParaPerfil(user, { clientes, pedidos, cobros, visitas }));
-      setTasaActual(tasa);
-      setItemsAtencion(calcularAtencion(user, { pedidos, cobros, clientes }));
-
-      const clientesMap = new Map<string, Cliente>();
-      for (const c of clientes) clientesMap.set(c.id, c);
-
-      // Determinar la fecha de referencia "hoy" (fecha más reciente o hoy)
-      const fechas = [
-        ...pedidos.map((p) => p.fecha_pedido.slice(0, 10)),
-        ...cobros.map((c) => c.fecha_cobro.slice(0, 10)),
-      ].sort();
-      const fechaHoy = fechas.length > 0 ? fechas[fechas.length - 1] : new Date().toISOString().slice(0, 10);
-
-      const items: ItemJornada[] = [];
-
-      // Filtrar pedidos relevantes según rol
-      const pedidosDeHoy = pedidos.filter((p) => {
-        const f = (p.fecha_entrega ?? p.fecha_pedido).slice(0, 10);
-        if (f !== fechaHoy) return false;
-        if (user.role === "promotor") return p.promotor_id === user.id;
-        if (user.role === "cobrador") return p.cobrador_asignado_id === user.id;
-        return true;
-      });
-
-      for (const p of pedidosDeHoy) {
-        const cli = clientesMap.get(p.cliente_id);
-        const cliNombre = cli ? cli.nombre : "Cliente";
-        const isEntregado = p.estado === "entregado" || p.estado === "pagado_total" || p.estado === "pagado_parcial";
-        items.push({
-          id: `p-${p.id}`,
-          tipo: "pedido",
-          timestamp: p.fecha_pedido,
-          titulo: `${cliNombre}`,
-          subtitulo: `Pedido ${idCorto(p.id)} · ${p.cantidad} bultos · ${p.tipo_venta === "credito" ? "Crédito 15d" : "Contado"}`,
-          badgeLabel: p.estado.replace("_", " "),
-          badgeTone: isEntregado ? "success" : p.estado === "rechazado" || p.estado === "cancelado" ? "danger" : "info",
-          montoPrincipal: user.role === "promotor" ? `${p.cantidad} bjs` : usd(p.monto_total_usd),
-          montoSecundario: user.role === "promotor" ? undefined : `Deuda: ${usd(p.monto_total_usd - p.monto_pagado_usd)}`,
-          href: `/pedidos/${p.id}`,
-        });
-      }
-
-      // Filtrar cobros relevantes según rol (promotores no ven cobros)
-      if (user.role !== "promotor") {
-        const cobrosDeHoy = cobros.filter((c) => {
-          const f = c.fecha_cobro.slice(0, 10);
-          if (f !== fechaHoy) return false;
-          if (user.role === "cobrador") return c.registrado_por === user.id;
-          return true;
-        });
-
-        for (const c of cobrosDeHoy) {
-          const cli = clientesMap.get(c.cliente_id);
-          const cliNombre = cli ? cli.nombre : "Cliente";
-          items.push({
-            id: `c-${c.id}`,
-            tipo: "cobro",
-            timestamp: c.fecha_cobro,
-            titulo: `${cliNombre}`,
-            subtitulo: `Cobro #${c.numero_recibo ?? c.id.slice(0, 8)} · ${c.metodo_pago.replace("_", " ")}`,
-            badgeLabel: c.verificado ? "Verificado" : "Por conciliar",
-            badgeTone: c.verificado ? "success" : "warning",
-            montoPrincipal: usd(c.monto_usd),
-            href: `/cobros/${c.id}`,
-          });
-        }
-      }
-
-      items.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-      setJornadaItems(items);
+      provider.listProfiles ? provider.listProfiles() : Promise.resolve([]),
+      provider.getTasaActual ? provider.getTasaActual("USD") : Promise.resolve(null),
+      provider.getTasaActual ? provider.getTasaActual("EUR") : Promise.resolve(null),
+    ]).then(([customers, orders, payments, visits, profs, usdRate, eurRate]) => {
+      if (!active) return;
+      setProfiles(profs);
+      setStats(buildProfileSummaryStats(user, { clientes: customers, pedidos: orders, cobros: payments, visitas: visits }));
+      setCurrentUsdRate(usdRate);
+      setCurrentEurRate(eurRate);
+      setAttentionItems(computeAttentionItems(user, { pedidos: orders, cobros: payments, clientes: customers }));
+      setActivityItems(buildDailyActivityItems(user, customers, orders, payments));
       setLoading(false);
     });
 
     return () => {
-      activo = false;
+      active = false;
     };
-  }, [user]);
+  }, [user, reloadKey]);
 
-  const cantPedidos = jornadaItems.filter((i) => i.tipo === "pedido").length;
-  const cantCobros = jornadaItems.filter((i) => i.tipo === "cobro").length;
+  const ordersCount = activityItems.filter((i) => i.tipo === "pedido").length;
+  const paymentsCount = activityItems.filter((i) => i.tipo === "cobro").length;
 
-  const itemsFiltrados = jornadaItems.filter((item) => {
-    if (tabInbox === "todos") return true;
-    if (tabInbox === "pedidos") return item.tipo === "pedido";
-    if (tabInbox === "cobros") return item.tipo === "cobro";
+  const filteredItems = activityItems.filter((item) => {
+    if (inboxTab === "todos") return true;
+    if (inboxTab === "pedidos") return item.tipo === "pedido";
+    if (inboxTab === "cobros") return item.tipo === "cobro";
     return true;
   });
 
   return {
     stats,
-    jornadaItems: itemsFiltrados,
-    totalItems: jornadaItems.length,
-    cantPedidos,
-    cantCobros,
-    tabInbox,
-    setTabInbox,
-    itemsAtencion,
-    tasaActual,
+    jornadaItems: filteredItems,
+    shiftItems: filteredItems,
+    activityItems: filteredItems,
+    totalItems: activityItems.length,
+    cantPedidos: ordersCount,
+    cantCobros: paymentsCount,
+    ordersCount,
+    paymentsCount,
+    tabInbox: inboxTab,
+    setTabInbox: setInboxTab,
+    inboxTab,
+    setInboxTab,
+    itemsAtencion: attentionItems,
+    attentionItems,
+    profiles,
+    refresh,
+    tasaActual: currentUsdRate,
+    tasaActualEur: currentEurRate,
+    currentRateUsd: currentUsdRate,
+    currentRateEur: currentEurRate,
     loading,
   };
 }
+
+export type TabInbox = DashboardInboxTab;
+export type ItemJornada = DailyActivityItem;

@@ -8,11 +8,11 @@ export type SessionSnapshot = string | null | typeof SERVER_SNAPSHOT;
 
 const listeners = new Set<() => void>();
 
-function emitir(): void {
+function emitChange(): void {
   for (const listener of listeners) listener();
 }
 
-export function suscribir(callback: () => void): () => void {
+export function subscribeSession(callback: () => void): () => void {
   listeners.add(callback);
   window.addEventListener("storage", callback);
   return () => {
@@ -21,19 +21,19 @@ export function suscribir(callback: () => void): () => void {
   };
 }
 
-export function obtenerSnapshot(): SessionSnapshot {
+export function getSessionSnapshot(): SessionSnapshot {
   return window.localStorage.getItem(STORAGE_KEY);
 }
 
-export function obtenerSnapshotServidor(): SessionSnapshot {
+export function getServerSessionSnapshot(): SessionSnapshot {
   return SERVER_SNAPSHOT;
 }
 
-export function esSnapshotServidor(snapshot: SessionSnapshot): boolean {
+export function isServerSnapshot(snapshot: SessionSnapshot): boolean {
   return snapshot === SERVER_SNAPSHOT;
 }
 
-export function parsearPerfil(snapshot: SessionSnapshot): Profile | null {
+export function parseProfileSnapshot(snapshot: SessionSnapshot): Profile | null {
   if (typeof snapshot !== "string") return null;
   try {
     return JSON.parse(snapshot) as Profile;
@@ -42,15 +42,22 @@ export function parsearPerfil(snapshot: SessionSnapshot): Profile | null {
   }
 }
 
-export function escribirSesion(perfil: Profile | null): void {
+export function writeSession(profile: Profile | null): void {
   try {
-    if (perfil) {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(perfil));
+    if (profile) {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
     } else {
       window.localStorage.removeItem(STORAGE_KEY);
     }
   } catch {
-    // Almacenamiento no disponible (modo privado): la sesión se pierde al recargar.
+    // Storage unavailable (private browsing); session persists only in memory
   }
-  emitir();
+  emitChange();
 }
+
+export const suscribir = subscribeSession;
+export const obtenerSnapshot = getSessionSnapshot;
+export const obtenerSnapshotServidor = getServerSessionSnapshot;
+export const esSnapshotServidor = isServerSnapshot;
+export const parsearPerfil = parseProfileSnapshot;
+export const escribirSesion = writeSession;

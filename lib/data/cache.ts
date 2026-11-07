@@ -1,7 +1,7 @@
 /**
  * Capa de caché en memoria ligera con TTL (Time-To-Live) e invalidación reactiva.
  * Diseñada para evitar cascadas repetitivas de peticiones en navegación PWA móvil
- * y acelerar la respuesta offline a 0ms de latencia percibida.
+ * y acelerar la respuesta offline/LAN a 0ms de latencia percibida.
  */
 
 interface CacheEntry<T> {
@@ -9,11 +9,14 @@ interface CacheEntry<T> {
   expiresAt: number;
 }
 
+const DEFAULT_TTL_MS = 300_000; // 5 minutos (las mutaciones invalidan explícitamente)
+
 class MemoryCache {
   private store = new Map<string, CacheEntry<unknown>>();
+  private inflight = new Map<string, Promise<unknown>>();
 
   /**
-   * Obtiene un valor en caché si existe y no ha expirado.
+   * Obtiene un valor en caché de forma síncrona si existe y no ha expirado (0ms).
    */
   get<T>(key: string): T | null {
     const entry = this.store.get(key);
@@ -26,9 +29,9 @@ class MemoryCache {
   }
 
   /**
-   * Almacena un valor con un TTL en milisegundos (por defecto 60 segundos).
+   * Almacena un valor con un TTL en milisegundos (por defecto 5 minutos).
    */
-  set<T>(key: string, data: T, ttlMs = 60_000): void {
+  set<T>(key: string, data: T, ttlMs = DEFAULT_TTL_MS): void {
     this.store.set(key, {
       data,
       expiresAt: Date.now() + ttlMs,
@@ -36,14 +39,28 @@ class MemoryCache {
   }
 
   /**
-   * Ejecuta o recupera un valor memoizado mediante una función async si no está en caché.
+   * Ejecuta o recupera un valor memoizado deduplicando promesas concurrentes en vuelo.
    */
-  async fetchOr<T>(key: string, fetcher: () => Promise<T>, ttlMs = 60_000): Promise<T> {
+  async fetchOr<T>(key: string, fetcher: () => Promise<T>, ttlMs = DEFAULT_TTL_MS): Promise<T> {
     const cached = this.get<T>(key);
     if (cached !== null) return cached;
-    const fresh = await fetcher();
-    this.set(key, fresh, ttlMs);
-    return fresh;
+
+    const pending = this.inflight.get(key) as Promise<T> | undefined;
+    if (pending) return pending;
+
+    const promise = fetcher()
+      .then((fresh) => {
+        this.set(key, fresh, ttlMs);
+        this.inflight.delete(key);
+        return fresh;
+      })
+      .catch((err) => {
+        this.inflight.delete(key);
+        throw err;
+      });
+
+    this.inflight.set(key, promise);
+    return promise;
   }
 
   /**
@@ -62,6 +79,7 @@ class MemoryCache {
    */
   clear(): void {
     this.store.clear();
+    this.inflight.clear();
   }
 }
 
