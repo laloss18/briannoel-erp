@@ -59,11 +59,10 @@ test("renovacion UX - capturas y validaciones de alto impacto", async ({ browser
           await page.getByRole("button", { name: /cerrar/i }).first().click();
         }
 
-        // 5. Ajustes: precios de venta de productos
-        await page.goto("/mas/ajustes");
-        await expect(page.getByText(/precios de venta de productos/i)).toBeVisible();
-        await expect(page.getByLabel(/precio a crédito/i)).toBeVisible();
-        await expect(page.getByLabel(/precio a contado/i)).toBeVisible();
+        // 5. Catálogo de productos y precios
+        await page.goto("/mas/productos");
+        await expect(page.getByText(/catálogo de productos/i).first()).toBeVisible();
+        await expect(page.getByText(/galletas trigo de oro 90g/i).first()).toBeVisible();
       }
 
       await ctx.close();

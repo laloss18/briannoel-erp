@@ -63,13 +63,13 @@ test.describe("Briannoel ERP — Navegación integral en todas las pestañas", (
     await expect(page.getByRole("heading", { name: "Mi perfil", exact: true })).toBeVisible();
   });
 
-  test("Flujo Móvil (375×812) con barra inferior y targets táctiles", async ({ page }) => {
+  test("Flujo Móvil (375×812) con menú móvil, FAB y targets táctiles", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
 
     await page.goto("/login");
     await page.getByRole("button", { name: /María Pérez/i }).click();
-    const bottomNav = page.getByRole("navigation", { name: "Principal" });
-    await expect(bottomNav).toBeVisible();
+    await expect(page.getByRole("button", { name: "Abrir menú de navegación" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Acciones principales" })).toBeVisible();
 
     await page.goto("/pedidos/nuevo");
     await expect(page.getByRole("heading", { name: "Nuevo pedido", exact: true })).toBeVisible();

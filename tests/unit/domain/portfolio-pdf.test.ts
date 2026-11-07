@@ -1,0 +1,323 @@
+import { describe, it, expect } from "vitest";
+import { buildPortfolioPdfData, generateRouteSheetHtml } from "@/lib/domain/portfolio-pdf";
+import type { Customer, Order, Payment, Profile, Zone } from "@/types";
+
+describe("buildPortfolioPdfData (ADR-41)", () => {
+  const mockZones: Zone[] = [
+    {
+      id: "zone-1",
+      nombre: "Zona Norte - Valencia",
+      municipio_id: "m-1",
+      descripcion: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+    {
+      id: "zone-2",
+      nombre: "Zona Sur - Valencia",
+      municipio_id: "m-1",
+      descripcion: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+  ];
+
+  const mockCustomers: Customer[] = [
+    {
+      id: "cust-1",
+      user_id: "prom-1",
+      nombre: "Bodega La Bendición",
+      telefono: "04121234567",
+      cedula_tipo: "V",
+      cedula_numero: "12345678",
+      direccion: "Av. Bolívar, Local 12",
+      latitud: 10.1,
+      longitud: -67.9,
+      ubicacion_fuente: "gps",
+      zona_id: "zone-1",
+      limite_credito: 1000,
+      score_crediticio: null,
+      consentimiento: true,
+      activo: true,
+      foto_fachada: null,
+      foto_cliente: null,
+      foto_identidad: null,
+      version: 1,
+      deleted_at: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+    {
+      id: "cust-2",
+      user_id: "prom-1",
+      nombre: "Supermercado San José",
+      telefono: "04149876543",
+      cedula_tipo: "J",
+      cedula_numero: "301234567",
+      direccion: "Calle 100 con Av. Lara",
+      latitud: 10.2,
+      longitud: -68.0,
+      ubicacion_fuente: "gps",
+      zona_id: "zone-2",
+      limite_credito: 2000,
+      score_crediticio: null,
+      consentimiento: true,
+      activo: true,
+      foto_fachada: null,
+      foto_cliente: null,
+      foto_identidad: null,
+      version: 1,
+      deleted_at: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+  ];
+
+  const mockProfiles: Profile[] = [
+    {
+      id: "cobr-1",
+      name: "Carlos Cobrador",
+      role: "cobrador",
+      email: "carlos@briannoel.com",
+      phone: "04120001122",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+  ];
+
+  const mockOrders: Order[] = [
+    {
+      id: "order-1",
+      cliente_id: "cust-1",
+      producto: "Galletas Trigo de Oro 90g",
+      cantidad: 20,
+      tipo_venta: "credito",
+      precio_unitario_usd: 5,
+      subtotal_usd: 100,
+      descuento_usd: 0,
+      iva_pct: 16,
+      iva_usd: 13.79,
+      recargo_mora_usd: 16,
+      monto_total_usd: 116,
+      monto_pagado_usd: 16,
+      estado: "entregado",
+      deuda_estado: "vencido",
+      dias_credito: 15,
+      fecha_pedido: "2026-10-01T08:00:00Z",
+      fecha_entrega: "2026-10-02T10:00:00Z",
+      fecha_vencimiento: "2026-10-17T10:00:00Z",
+      promotor_id: "prom-1",
+      supervisor_id: "sup-1",
+      cobrador_asignado_id: "cobr-1",
+      tasa_bcv: 40,
+      motivo_rechazo: null,
+      version: 1,
+      deleted_at: null,
+      created_at: "2026-10-01T08:00:00Z",
+      updated_at: "2026-10-17T10:00:00Z",
+    },
+    {
+      id: "order-2",
+      cliente_id: "cust-1",
+      producto: "Galletas Trigo de Oro 90g",
+      cantidad: 10,
+      tipo_venta: "credito",
+      precio_unitario_usd: 5,
+      subtotal_usd: 50,
+      descuento_usd: 0,
+      iva_pct: 16,
+      iva_usd: 6.9,
+      recargo_mora_usd: 0,
+      monto_total_usd: 50,
+      monto_pagado_usd: 0,
+      estado: "entregado",
+      deuda_estado: "pendiente",
+      dias_credito: 15,
+      fecha_pedido: "2026-11-01T08:00:00Z",
+      fecha_entrega: "2026-11-01T10:00:00Z",
+      fecha_vencimiento: "2026-11-16T10:00:00Z",
+      promotor_id: "prom-1",
+      supervisor_id: "sup-1",
+      cobrador_asignado_id: "cobr-1",
+      tasa_bcv: 40,
+      motivo_rechazo: null,
+      version: 1,
+      deleted_at: null,
+      created_at: "2026-11-01T08:00:00Z",
+      updated_at: "2026-11-01T10:00:00Z",
+    },
+    {
+      id: "order-3",
+      cliente_id: "cust-2",
+      producto: "Galletas Trigo de Oro 90g",
+      cantidad: 50,
+      tipo_venta: "contado",
+      precio_unitario_usd: 4,
+      subtotal_usd: 200,
+      descuento_usd: 0,
+      iva_pct: 16,
+      iva_usd: 27.58,
+      recargo_mora_usd: 0,
+      monto_total_usd: 200,
+      monto_pagado_usd: 200,
+      estado: "entregado",
+      deuda_estado: "pagado", // Ya pagado, no debe incluirse
+      dias_credito: 3,
+      fecha_pedido: "2026-10-20T08:00:00Z",
+      fecha_entrega: "2026-10-20T10:00:00Z",
+      fecha_vencimiento: "2026-10-23T10:00:00Z",
+      promotor_id: "prom-1",
+      supervisor_id: "sup-1",
+      cobrador_asignado_id: null,
+      tasa_bcv: 40,
+      motivo_rechazo: null,
+      version: 1,
+      deleted_at: null,
+      created_at: "2026-10-20T08:00:00Z",
+      updated_at: "2026-10-21T10:00:00Z",
+    },
+  ];
+
+  it("filters out fully paid orders and groups active debts by customer", () => {
+    const exchangeRate = 45;
+    const result = buildPortfolioPdfData({
+      orders: mockOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      profiles: mockProfiles,
+      exchangeRate,
+    });
+
+    // Only cust-1 has unpaid orders (order-1: $100 balance, order-2: $50 balance)
+    expect(result.items).toHaveLength(1);
+    const customerItem = result.items[0];
+    expect(customerItem.clienteNombre).toBe("Bodega La Bendición");
+    expect(customerItem.zonaNombre).toBe("Zona Norte - Valencia");
+    expect(customerItem.pedidos).toHaveLength(2);
+
+    // Total debt for cust-1: $100 + $50 = $150 USD
+    expect(customerItem.totalDeudaUsd).toBe(150);
+    expect(customerItem.totalDeudaVes).toBe(150 * 45);
+
+    // Summary checks
+    expect(result.summary.totalClientes).toBe(1);
+    expect(result.summary.totalPedidos).toBe(2);
+    expect(result.summary.deudaTotalUsd).toBe(150);
+    expect(result.summary.deudaTotalVes).toBe(150 * 45);
+    expect(result.summary.deudaVencidaUsd).toBe(100);
+    expect(result.summary.deudaPorVencerUsd).toBe(50);
+  });
+
+  it("filters correctly by collectorId", () => {
+    const result = buildPortfolioPdfData({
+      orders: mockOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      profiles: mockProfiles,
+      exchangeRate: 40,
+      collectorId: "cobr-1",
+    });
+
+    expect(result.summary.cobradorNombre).toBe("Carlos Cobrador");
+    expect(result.items).toHaveLength(1);
+
+    const emptyResult = buildPortfolioPdfData({
+      orders: mockOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      profiles: mockProfiles,
+      exchangeRate: 40,
+      collectorId: "non-existent",
+    });
+
+    expect(emptyResult.items).toHaveLength(0);
+    expect(emptyResult.summary.deudaTotalUsd).toBe(0);
+  });
+
+  it("filters correctly by zoneId", () => {
+    const resultZone1 = buildPortfolioPdfData({
+      orders: mockOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+      zoneId: "zone-1",
+    });
+    expect(resultZone1.items).toHaveLength(1);
+    expect(resultZone1.summary.zonaNombre).toBe("Zona Norte - Valencia");
+
+    const resultZone2 = buildPortfolioPdfData({
+      orders: mockOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+      zoneId: "zone-2",
+    });
+    // cust-2 is in zone-2, but has no unpaid orders
+    expect(resultZone2.items).toHaveLength(0);
+  });
+
+  it("calculates days overdue accurately", () => {
+    const result = buildPortfolioPdfData({
+      orders: mockOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+    });
+
+    const overdueOrder = result.items[0].pedidos.find((p) => p.pedidoId === "order-1");
+    expect(overdueOrder).toBeDefined();
+    expect(overdueOrder?.esVencido).toBe(true);
+    expect(overdueOrder?.diasMora).toBeGreaterThan(0);
+  });
+
+  it("attaches order payments and generates standalone print HTML", () => {
+    const mockPayments: Payment[] = [
+      {
+        id: "pay-1",
+        pedido_id: "order-1",
+        cliente_id: "cust-1",
+        registrado_por: "cobr-1",
+        cobrador_id: "cobr-1",
+        supervisor_id: null,
+        monto: 16,
+        moneda: "USD",
+        monto_usd: 16,
+        tasa_aplicada: 40,
+        metodo_pago: "efectivo_usd",
+        numero_transaccion: "TR-12345",
+        numero_recibo: "REC-100",
+        banco_emisor: null,
+        fecha_cobro: "2026-10-10T12:00:00Z",
+        verificado: true,
+        verificado_por: "admin-1",
+        verificado_at: "2026-10-10T12:30:00Z",
+        editado_por: null,
+        editado_en: null,
+        deleted_at: null,
+        created_at: "2026-10-10T12:00:00Z",
+        updated_at: "2026-10-10T12:00:00Z",
+      },
+    ];
+
+    const result = buildPortfolioPdfData({
+      orders: mockOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      payments: mockPayments,
+      exchangeRate: 40,
+    });
+
+    const orderWithPayments = result.items[0].pedidos.find((p) => p.pedidoId === "order-1");
+    expect(orderWithPayments).toBeDefined();
+    expect(orderWithPayments?.cobros).toHaveLength(1);
+    expect(orderWithPayments?.cobros[0].numeroTransaccion).toBe("TR-12345");
+    expect(orderWithPayments?.cobros[0].verificado).toBe(true);
+
+    const html = generateRouteSheetHtml(result);
+    expect(html).toContain("<!DOCTYPE html>");
+    expect(html).toContain("Hoja de Ruta — Cartera de Cobro");
+    expect(html).toContain("Bodega La Bendición");
+    expect(html).toContain("TR-12345");
+    expect(html).toContain("page-break-inside: avoid");
+  });
+});
