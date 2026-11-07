@@ -37,21 +37,18 @@ export function getOfflineDB(): Promise<IDBPDatabase<BriannoelDB>> {
   if (!dbPromise) {
     dbPromise = openDB<BriannoelDB>(DB_NAME, DB_VERSION, {
       upgrade(db) {
-        // 1. Almacén de datos sincronizados locales
         if (!db.objectStoreNames.contains("synced")) {
           const syncedStore = db.createObjectStore("synced", { keyPath: "key" });
           syncedStore.createIndex("by_entidad", "entidad");
           syncedStore.createIndex("by_id", "id");
         }
 
-        // 2. Almacén de cola de mutaciones offline (FIFO)
         if (!db.objectStoreNames.contains("pending")) {
           const pendingStore = db.createObjectStore("pending", { keyPath: "id" });
           pendingStore.createIndex("by_timestamp", "timestamp");
           pendingStore.createIndex("by_entidad", "entidad");
         }
 
-        // 3. Almacén de blobs de imágenes (fotos de cliente y comprobantes)
         if (!db.objectStoreNames.contains("blobs")) {
           db.createObjectStore("blobs", { keyPath: "id" });
         }
@@ -136,7 +133,7 @@ export async function countPending(): Promise<number> {
 
 type SeedItem = { id: string; version?: number; updated_at?: string };
 
-export async function seedIfEmpty(seedData: {
+export interface SeedCollections {
   clientes: SeedItem[];
   pedidos: SeedItem[];
   cobros: SeedItem[];
@@ -148,17 +145,31 @@ export async function seedIfEmpty(seedData: {
   configuracion: SeedItem[];
   estados?: SeedItem[];
   municipios?: SeedItem[];
-}): Promise<boolean> {
+  visitas?: SeedItem[];
+  devoluciones?: SeedItem[];
+  cajas?: SeedItem[];
+  flujoCaja?: SeedItem[];
+  categoriasFlujo?: SeedItem[];
+  proveedores?: SeedItem[];
+  cuentasPorPagar?: SeedItem[];
+  pagosProveedores?: SeedItem[];
+  payrollPeriodos?: SeedItem[];
+  payrollDetalles?: SeedItem[];
+  payrollAdelantos?: SeedItem[];
+}
+
+export async function seedIfEmpty(seedData: SeedCollections): Promise<boolean> {
   const db = await getOfflineDB();
   const total = await db.count("synced");
   if (total > 0) {
-    return false; // Ya tiene datos almacenados
+    return false;
   }
 
   const tx = db.transaction("synced", "readwrite");
   const now = new Date().toISOString();
 
-  const guardarLote = (entidad: MutationEntity, items: SeedItem[]) => {
+  const guardarLote = (entidad: MutationEntity, items?: SeedItem[]) => {
+    if (!items) return;
     for (const item of items) {
       if (!item || !item.id) continue;
       tx.store.put({
@@ -181,6 +192,19 @@ export async function seedIfEmpty(seedData: {
   guardarLote("perfil", seedData.profiles);
   guardarLote("tasa", seedData.tasas);
   guardarLote("configuracion", seedData.configuracion);
+  guardarLote("estado", seedData.estados);
+  guardarLote("municipio", seedData.municipios);
+  guardarLote("visita", seedData.visitas);
+  guardarLote("devolucion", seedData.devoluciones);
+  guardarLote("caja_cuenta", seedData.cajas);
+  guardarLote("flujo_caja", seedData.flujoCaja);
+  guardarLote("categoria_flujo", seedData.categoriasFlujo);
+  guardarLote("proveedor", seedData.proveedores);
+  guardarLote("cuenta_por_pagar", seedData.cuentasPorPagar);
+  guardarLote("pago_proveedor", seedData.pagosProveedores);
+  guardarLote("nomina_periodo", seedData.payrollPeriodos);
+  guardarLote("nomina_detalle", seedData.payrollDetalles);
+  guardarLote("nomina_adelanto", seedData.payrollAdelantos);
 
   await tx.done;
   return true;

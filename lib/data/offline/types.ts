@@ -7,7 +7,20 @@ export type MutationEntity =
   | "stock"
   | "perfil"
   | "tasa"
-  | "configuracion";
+  | "configuracion"
+  | "visita"
+  | "devolucion"
+  | "estado"
+  | "municipio"
+  | "caja_cuenta"
+  | "flujo_caja"
+  | "categoria_flujo"
+  | "proveedor"
+  | "cuenta_por_pagar"
+  | "pago_proveedor"
+  | "nomina_periodo"
+  | "nomina_detalle"
+  | "nomina_adelanto";
 
 export type MutationAction = "create" | "update" | "delete";
 

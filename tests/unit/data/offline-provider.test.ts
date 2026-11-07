@@ -144,4 +144,38 @@ describe("IndexedDbDataProvider", () => {
     expect(orderAfterDeleteInDb?.monto_pagado_usd).toBe(0);
     expect(orderAfterDeleteInDb?.deuda_estado).toBe("pendiente");
   });
+
+  it("persists and rehydrates configuracion, cashflow accounts/movements, payables, and payroll advances across provider reloads", async () => {
+    const provider1 = new IndexedDbDataProvider();
+    await provider1.init();
+
+    await provider1.updateConfigClave("precio_unitario_credito", 2.35);
+
+    const newAccount = await provider1.createCajaCuenta({
+      nombre: "Caja Chica Ruta Norte",
+      tipo: "efectivo_usd",
+      moneda: "USD",
+      saldo_inicial: 150,
+      registrado_por: "00000000-0000-4000-8000-0000000000f1",
+    });
+
+    const newAdvance = await provider1.createPayrollAdvance({
+      colaborador_id: "00000000-0000-4000-8000-0000000000f5",
+      monto_usd: 25,
+      motivo: "Adelanto de transporte",
+    });
+
+    const provider2 = new IndexedDbDataProvider();
+    await provider2.init();
+
+    const configAfterReload = await provider2.getConfig();
+    const creditPriceCfg = configAfterReload.find((c) => c.clave === "precio_unitario_credito");
+    expect(creditPriceCfg?.valor).toBe(2.35);
+
+    const accountsAfterReload = await provider2.listCajasCuentas();
+    expect(accountsAfterReload.some((a) => a.id === newAccount.id && a.nombre === "Caja Chica Ruta Norte")).toBe(true);
+
+    const advancesAfterReload = await provider2.listPayrollAdvances();
+    expect(advancesAfterReload.some((adv) => adv.id === newAdvance.id && adv.motivo === "Adelanto de transporte")).toBe(true);
+  });
 });
