@@ -4,31 +4,32 @@ import { CheckCircle2, AlertTriangle, TrendingUp, Wallet, ShieldCheck } from "lu
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { InfoHint } from "@/components/ui/info-hint";
-import { numero, pct, usd } from "@/lib/format";
-import type { BppModo, BppResumen } from "@/lib/kpis";
+import { formatNumber, formatPercentage } from "@/lib/utils/format";
+import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
+import type { BppMode, BppSummary } from "@/lib/domain/kpis";
 
 export interface CohortSummaryBlocksProps {
-  bpp: BppResumen;
-  modo: BppModo;
+  bpp: BppSummary;
+  modo: BppMode;
 }
 
-export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
-  const facturado = modo === "base" ? bpp.facturadoBase : bpp.facturadoBase + bpp.recargoGenerado;
-  const cobrado = modo === "base" ? bpp.cobradoBase : bpp.cobrado;
-  const saldoPendiente = modo === "base" ? bpp.porCobrarBase : bpp.porCobrar;
-  const pctCobrado = modo === "base" ? bpp.porcentajeCobrado : bpp.porcentajeCobradoTotal;
+export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProps) {
+  const { formatRef } = useCurrencyRef();
+  const billed = mode === "base" ? bpp.facturadoBase : bpp.facturadoBase + bpp.recargoGenerado;
+  const collected = mode === "base" ? bpp.cobradoBase : bpp.cobrado;
+  const pendingBalance = mode === "base" ? bpp.porCobrarBase : bpp.porCobrar;
+  const collectedPct = mode === "base" ? bpp.porcentajeCobrado : bpp.porcentajeCobradoTotal;
 
-  const cobradoContado = modo === "base" ? bpp.contado.cobradoBase : bpp.contado.cobrado;
-  const cobradoCredito = modo === "base" ? bpp.credito.cobradoBase : bpp.credito.cobrado;
-  const totalCobradoMetodos = cobradoContado + cobradoCredito || 1;
-  const pctContado = Math.round((cobradoContado / totalCobradoMetodos) * 100);
-  const pctCredito = Math.max(0, 100 - pctContado);
+  const cashCollected = mode === "base" ? bpp.contado.cobradoBase : bpp.contado.cobrado;
+  const creditCollected = mode === "base" ? bpp.credito.cobradoBase : bpp.credito.cobrado;
+  const totalMethodsCollected = cashCollected + creditCollected || 1;
+  const cashPct = Math.round((cashCollected / totalMethodsCollected) * 100);
+  const creditPct = Math.max(0, 100 - cashPct);
 
-  const tieneAlertaRiesgo = bpp.morosos > 0 || bpp.sinAbonoAlCorte > 0;
+  const hasRiskAlert = bpp.morosos > 0 || bpp.sinAbonoAlCorte > 0;
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      {/* Bloque 1: Progreso de Recaudación */}
       <Card className="flex flex-col justify-between gap-3 p-4 sm:p-5">
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
@@ -40,42 +41,58 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
                 Progreso de Recaudación
               </h3>
             </div>
-            <Badge tone={pctCobrado >= 80 ? "success" : pctCobrado >= 50 ? "warning" : "danger"}>
-              {pct(pctCobrado)} recaudado
+            <Badge
+              tone={collectedPct >= 80 ? "success" : collectedPct >= 50 ? "warning" : "danger"}
+            >
+              {formatPercentage(collectedPct)} recaudado
             </Badge>
           </div>
 
           <p className="text-xs text-muted">
-            {modo === "base" ? "Calculado sobre facturación base sin recargos." : "Incluye recargos por mora en facturado y cobrado."}
+            {mode === "base"
+              ? "Calculado sobre facturación base sin recargos."
+              : "Incluye recargos por mora en facturado y cobrado."}
           </p>
 
           <div className="mt-1 flex flex-col gap-1.5">
             <div className="flex justify-between text-xs">
-              <span className="font-medium text-muted">Cobrado: {usd(cobrado)}</span>
-              <span className="font-medium text-foreground">Total: {usd(facturado)}</span>
+              <span className="font-medium text-muted">Cobrado: {formatRef(collected)}</span>
+              <span className="font-medium text-foreground">Total: {formatRef(billed)}</span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${
-                  pctCobrado >= 80 ? "bg-success" : pctCobrado >= 50 ? "bg-warning" : "bg-danger"
+                  collectedPct >= 80
+                    ? "bg-success"
+                    : collectedPct >= 50
+                      ? "bg-warning"
+                      : "bg-danger"
                 }`}
-                style={{ width: `${Math.min(100, Math.max(0, pctCobrado))}%` }}
+                style={{ width: `${Math.min(100, Math.max(0, collectedPct))}%` }}
               />
             </div>
           </div>
 
           <div className="mt-2 grid grid-cols-2 gap-2 border-t border-border pt-3">
             <div>
-              <span className="text-[11px] uppercase tracking-wider text-muted font-medium">Saldo al corte</span>
-              <p className={`text-base font-bold ${saldoPendiente > 0 ? "text-warning" : "text-success"}`}>
-                {usd(saldoPendiente)}
+              <span className="text-[11px] uppercase tracking-wider text-muted font-medium">
+                Saldo al corte
+              </span>
+              <p
+                className={`text-base font-bold ${pendingBalance > 0 ? "text-warning" : "text-success"}`}
+              >
+                {formatRef(pendingBalance)}
               </p>
             </div>
             <div>
-              <span className="text-[11px] uppercase tracking-wider text-muted font-medium">Cobros verificados</span>
+              <span className="text-[11px] uppercase tracking-wider text-muted font-medium">
+                Cobros verificados
+              </span>
               <div className="flex items-center gap-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden />
-                <p className="text-base font-bold text-foreground">{pct(bpp.tasaVerificacion)}</p>
+                <p className="text-base font-bold text-foreground">
+                  {formatPercentage(bpp.tasaVerificacion)}
+                </p>
               </div>
             </div>
           </div>
@@ -84,22 +101,23 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
         {bpp.recuperacionPosterior > 0 && (
           <div className="rounded-lg bg-surface-muted px-2.5 py-1.5 text-xs text-muted flex items-center justify-between">
             <span>Cobrado post-corte:</span>
-            <span className="font-semibold text-foreground">{usd(bpp.recuperacionPosterior)}</span>
+            <span className="font-semibold text-foreground">
+              {formatRef(bpp.recuperacionPosterior)}
+            </span>
           </div>
         )}
       </Card>
 
-      {/* Bloque 2: Salud de Cartera y Alerta de Mora */}
       <Card className="flex flex-col justify-between gap-3 p-4 sm:p-5">
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div
                 className={`flex h-8 w-8 items-center justify-center rounded-lg ${
-                  tieneAlertaRiesgo ? "bg-danger-soft text-danger" : "bg-success-soft text-success"
+                  hasRiskAlert ? "bg-danger-soft text-danger" : "bg-success-soft text-success"
                 }`}
               >
-                {tieneAlertaRiesgo ? (
+                {hasRiskAlert ? (
                   <AlertTriangle className="h-4 w-4" aria-hidden />
                 ) : (
                   <CheckCircle2 className="h-4 w-4" aria-hidden />
@@ -110,25 +128,26 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
               </h3>
             </div>
             {bpp.morosos > 0 ? (
-              <Badge tone="danger">{bpp.morosos} {bpp.morosos === 1 ? "moroso" : "morosos"}</Badge>
+              <Badge tone="danger">
+                {bpp.morosos} {bpp.morosos === 1 ? "moroso" : "morosos"}
+              </Badge>
             ) : (
               <Badge tone="success">Al día</Badge>
             )}
           </div>
 
           <p className="text-xs text-muted">
-            Distribución de los {numero(bpp.pedidos)} pedidos evaluados en la cohorte:
+            Distribución de los {formatNumber(bpp.pedidos)} pedidos evaluados en la cohorte:
           </p>
 
           <div className="mt-1 flex flex-col gap-2">
-            {/* Los 4 estados canónicos cuya suma = 100% de los pedidos evaluados */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
               <div className="rounded-xl bg-emerald-500/10 p-2 border border-emerald-500/20 flex flex-col justify-between min-w-0">
                 <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-semibold truncate">
                   Pagados
                 </span>
                 <p className="text-base font-bold text-emerald-700 dark:text-emerald-400 my-0.5">
-                  {numero(bpp.pagados)}
+                  {formatNumber(bpp.pagados)}
                 </p>
                 <span className="text-[10px] text-muted truncate">completos</span>
               </div>
@@ -137,7 +156,7 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
                   En curso
                 </span>
                 <p className="text-base font-bold text-primary my-0.5">
-                  {numero(bpp.enCurso)}
+                  {formatNumber(bpp.enCurso)}
                 </p>
                 <span className="text-[10px] text-muted truncate">vigentes</span>
               </div>
@@ -145,8 +164,10 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
                 <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-amber-700 dark:text-amber-400 font-semibold truncate">
                   Vencidos
                 </span>
-                <p className={`text-base font-bold my-0.5 ${bpp.vencidos > 0 ? "text-amber-700 dark:text-amber-400" : "text-foreground"}`}>
-                  {numero(bpp.vencidos)}
+                <p
+                  className={`text-base font-bold my-0.5 ${bpp.vencidos > 0 ? "text-amber-700 dark:text-amber-400" : "text-foreground"}`}
+                >
+                  {formatNumber(bpp.vencidos)}
                 </p>
                 <span className="text-[10px] text-muted truncate">1-15 días</span>
               </div>
@@ -154,22 +175,26 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
                 <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-rose-700 dark:text-rose-400 font-semibold truncate">
                   Morosos
                 </span>
-                <p className={`text-base font-bold my-0.5 ${bpp.morosos > 0 ? "text-rose-700 dark:text-rose-400" : "text-foreground"}`}>
-                  {numero(bpp.morosos)}
+                <p
+                  className={`text-base font-bold my-0.5 ${bpp.morosos > 0 ? "text-rose-700 dark:text-rose-400" : "text-foreground"}`}
+                >
+                  {formatNumber(bpp.morosos)}
                 </p>
                 <span className="text-[10px] text-muted truncate">+15 días</span>
               </div>
             </div>
 
-            {/* Alerta transversal de abonos con explicación precisa */}
-            <div className={`rounded-xl px-2.5 py-1.5 text-xs flex flex-wrap items-center justify-between gap-1 ${
-              bpp.sinAbonoAlCorte > 0
-                ? "bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20"
-                : "bg-surface-muted text-muted"
-            }`}>
+            <div
+              className={`rounded-xl px-2.5 py-1.5 text-xs flex flex-wrap items-center justify-between gap-1 ${
+                bpp.sinAbonoAlCorte > 0
+                  ? "bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20"
+                  : "bg-surface-muted text-muted"
+              }`}
+            >
               <span>En curso sin abono registrado:</span>
               <span className="font-bold">
-                {numero(bpp.sinAbonoAlCorte)} de {numero(bpp.enCurso + bpp.vencidos + bpp.morosos)} pendientes
+                {formatNumber(bpp.sinAbonoAlCorte)} de{" "}
+                {formatNumber(bpp.enCurso + bpp.vencidos + bpp.morosos)} pendientes
               </span>
             </div>
           </div>
@@ -184,7 +209,7 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
                 />
               </div>
               <span className="font-semibold text-foreground">
-                {usd(bpp.recargoCobrado)} cobrado de {usd(bpp.recargoGenerado)}
+                {formatRef(bpp.recargoCobrado)} cobrado de {formatRef(bpp.recargoGenerado)}
               </span>
             </div>
           </div>
@@ -197,7 +222,6 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
         </div>
       </Card>
 
-      {/* Bloque 3: Estructura Comercial (Contado vs Crédito) */}
       <Card className="flex flex-col justify-between gap-3 p-4 sm:p-5">
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
@@ -210,7 +234,7 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
               </h3>
             </div>
             <span className="text-xs text-muted font-medium">
-              {numero(bpp.pedidos)} pedidos totales
+              {formatNumber(bpp.pedidos)} pedidos totales
             </span>
           </div>
 
@@ -222,14 +246,16 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
             <div>
               <div className="flex justify-between text-xs mb-1">
                 <span className="font-medium text-foreground">
-                  Contado ({numero(bpp.contado.pedidos)} pedidos)
+                  Contado ({formatNumber(bpp.contado.pedidos)} pedidos)
                 </span>
-                <span className="font-semibold text-foreground">{usd(cobradoContado)} ({pctContado}%)</span>
+                <span className="font-semibold text-foreground">
+                  {formatRef(cashCollected)} ({cashPct}%)
+                </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
                 <div
                   className="h-full rounded-full bg-primary"
-                  style={{ width: `${pctContado}%` }}
+                  style={{ width: `${cashPct}%` }}
                 />
               </div>
             </div>
@@ -237,14 +263,16 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
             <div>
               <div className="flex justify-between text-xs mb-1">
                 <span className="font-medium text-foreground">
-                  Crédito ({numero(bpp.credito.pedidos)} pedidos)
+                  Crédito ({formatNumber(bpp.credito.pedidos)} pedidos)
                 </span>
-                <span className="font-semibold text-foreground">{usd(cobradoCredito)} ({pctCredito}%)</span>
+                <span className="font-semibold text-foreground">
+                  {formatRef(creditCollected)} ({creditPct}%)
+                </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
                 <div
                   className="h-full rounded-full bg-primary-soft border border-primary/30"
-                  style={{ width: `${pctCredito}%` }}
+                  style={{ width: `${creditPct}%` }}
                 />
               </div>
             </div>
@@ -252,13 +280,13 @@ export function CohortSummaryBlocks({ bpp, modo }: CohortSummaryBlocksProps) {
 
           <div className="mt-2 border-t border-border pt-3 flex justify-between items-center text-xs">
             <span className="text-muted">Facturado base original:</span>
-            <span className="font-bold text-foreground">{usd(bpp.facturadoBase)}</span>
+            <span className="font-bold text-foreground">{formatRef(bpp.facturadoBase)}</span>
           </div>
         </div>
 
         <div className="rounded-lg bg-surface-muted px-2.5 py-1.5 text-xs text-muted flex items-center justify-between">
           <span>Pedidos devueltos:</span>
-          <span className="font-medium text-foreground">{numero(bpp.pedidosDevueltos)}</span>
+          <span className="font-medium text-foreground">{formatNumber(bpp.pedidosDevueltos)}</span>
         </div>
       </Card>
     </div>

@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { Phone, MessageCircle, MapPin } from "lucide-react";
-import { cn } from "@/lib/cn";
-import { urlLlamar, urlWhatsApp, urlMapa } from "@/lib/contacto";
+import { cn } from "@/lib/utils/cn";
+import { buildCallUrl, buildWhatsAppUrl, buildMapUrl } from "@/lib/utils/contact";
 
 export interface ContactActionsProps extends ComponentProps<"div"> {
   nombre: string;
@@ -20,23 +20,23 @@ export function ContactActions({
   className,
   ...props
 }: ContactActionsProps) {
-  const telHref = telefono ? urlLlamar(telefono) : null;
-  const waHref = telefono ? urlWhatsApp(telefono, mensajeWhatsApp) : null;
-  const mapaHref = urlMapa(latitud, longitud);
+  const telHref = telefono ? buildCallUrl(telefono) : null;
+  const waHref = telefono ? buildWhatsAppUrl(telefono, mensajeWhatsApp) : null;
+  const mapaHref = buildMapUrl(latitud, longitud);
 
   if (!telHref && !waHref && !mapaHref) {
     return null;
   }
 
   return (
-    <div className={cn("flex items-center gap-2 flex-wrap", className)} {...props}>
+    <div className={cn("flex items-center gap-1.5 sm:gap-2 w-full", className)} {...props}>
       {telHref && (
         <a
           href={telHref}
           aria-label={`Llamar a ${nombre}`}
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border/80 bg-surface px-3 py-2 text-xs font-semibold text-foreground/90 transition-colors hover:bg-surface-muted active:scale-[0.98]"
+          className="flex-1 min-w-0 inline-flex min-h-11 items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-border/80 bg-surface px-1.5 sm:px-2.5 py-2 text-xs font-semibold text-foreground/90 transition-colors hover:bg-surface-muted active:scale-[0.98] shadow-2xs whitespace-nowrap"
         >
-          <Phone className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+          <Phone className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-primary shrink-0" aria-hidden="true" />
           <span>Llamar</span>
         </a>
       )}
@@ -46,10 +46,10 @@ export function ContactActions({
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`WhatsApp a ${nombre}`}
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border/80 bg-surface px-3 py-2 text-xs font-semibold text-foreground/90 transition-colors hover:bg-surface-muted active:scale-[0.98]"
+          className="flex-1 min-w-0 inline-flex min-h-11 items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-border/80 bg-surface px-1.5 sm:px-2.5 py-2 text-xs font-semibold text-foreground/90 transition-colors hover:bg-surface-muted active:scale-[0.98] shadow-2xs whitespace-nowrap"
         >
-          <MessageCircle className="h-4 w-4 text-success shrink-0" aria-hidden="true" />
-          <span>WhatsApp</span>
+          <MessageCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-success shrink-0" aria-hidden="true" />
+          <span className="tracking-tight sm:tracking-normal">WhatsApp</span>
         </a>
       )}
       {mapaHref && (
@@ -58,9 +58,9 @@ export function ContactActions({
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Ver mapa de ${nombre}`}
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border/80 bg-surface px-3 py-2 text-xs font-semibold text-foreground/90 transition-colors hover:bg-surface-muted active:scale-[0.98]"
+          className="flex-1 min-w-0 inline-flex min-h-11 items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-border/80 bg-surface px-1.5 sm:px-2.5 py-2 text-xs font-semibold text-foreground/90 transition-colors hover:bg-surface-muted active:scale-[0.98] shadow-2xs whitespace-nowrap"
         >
-          <MapPin className="h-4 w-4 text-warning shrink-0" aria-hidden="true" />
+          <MapPin className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-warning shrink-0" aria-hidden="true" />
           <span>Mapa</span>
         </a>
       )}

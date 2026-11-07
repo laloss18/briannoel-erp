@@ -7,14 +7,14 @@ import { Avatar } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { getDataProvider } from "@/lib/data";
-import { ROLE_LABELS } from "@/lib/labels";
+import { ROLE_LABELS } from "@/lib/utils/labels";
 import { useSession } from "@/lib/session/session-provider";
 import type { Profile } from "@/types";
 
 export default function LoginPage() {
   const { user, ready, signIn } = useSession();
   const router = useRouter();
-  const [perfiles, setPerfiles] = useState<Profile[] | null>(null);
+  const [profiles, setProfiles] = useState<Profile[] | null>(null);
 
   useEffect(() => {
     if (ready && user) {
@@ -23,19 +23,19 @@ export default function LoginPage() {
   }, [ready, user, router]);
 
   useEffect(() => {
-    let activo = true;
+    let active = true;
     getDataProvider()
       .listProfiles()
-      .then((lista) => {
-        if (activo) setPerfiles(lista);
+      .then((list) => {
+        if (active) setProfiles(list);
       });
     return () => {
-      activo = false;
+      active = false;
     };
   }, []);
 
-  function entrar(perfil: Profile) {
-    signIn(perfil);
+  function handleSelectProfile(profile: Profile) {
+    signIn(profile);
     router.replace("/");
   }
 
@@ -59,20 +59,20 @@ export default function LoginPage() {
 
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium text-muted">Usuarios de prueba</p>
-        {perfiles ? (
+        {profiles ? (
           <ul className="flex flex-col gap-2">
-            {perfiles.map((perfil) => (
-              <li key={perfil.id}>
+            {profiles.map((profile) => (
+              <li key={profile.id}>
                 <Card>
                   <button
                     type="button"
-                    onClick={() => entrar(perfil)}
+                    onClick={() => handleSelectProfile(profile)}
                     className="flex w-full min-h-16 items-center gap-3 p-3 text-left transition-colors hover:bg-surface-muted"
                   >
-                    <Avatar nombre={perfil.name} />
+                    <Avatar nombre={profile.name} />
                     <div className="flex flex-col">
-                      <span className="text-base font-semibold text-foreground">{perfil.name}</span>
-                      <span className="text-sm text-muted">{ROLE_LABELS[perfil.role]}</span>
+                      <span className="text-base font-semibold text-foreground">{profile.name}</span>
+                      <span className="text-sm text-muted">{ROLE_LABELS[profile.role]}</span>
                     </div>
                   </button>
                 </Card>

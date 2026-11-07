@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -12,10 +12,9 @@ import {
   ShoppingCart,
   Trash2,
 } from "lucide-react";
-import { CardMenu } from "@/components/ui/action-menu";
-import { FotoMiniatura } from "@/components/clientes/foto-miniatura";
-import { ClienteInfoHeader } from "@/components/clientes/cliente-info-header";
-import { PagoRecibidoCard } from "@/components/clientes/pago-recibido-card";
+import { CardMenu, type CardAction } from "@/components/ui/action-menu";
+import { PhotoThumbnail } from "@/components/customers/photo-thumbnail";
+import { CustomerInfoHeader } from "@/components/customers/customer-info-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,24 +22,24 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen } from "@/components/ui/spinner";
-import { fecha, numero, usd } from "@/lib/format";
-import { idCorto } from "@/lib/pedidos";
+import { formatDate, formatNumber } from "@/lib/utils/format";
+import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
+import { getShortOrderId } from "@/lib/domain/orders";
 import {
   DEUDA_ESTADO_LABELS,
   DEUDA_ESTADO_TONE,
   TIPO_VENTA_LABELS,
-} from "@/lib/labels";
+} from "@/lib/utils/labels";
 import {
-  puedeEditarCliente,
-  puedeEliminarCliente,
-  puedeRegistrarCobroCliente,
-} from "@/lib/permisos";
+  canEditCustomer,
+  canDeleteCustomer,
+  canRegisterCustomerPayment,
+} from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
-import { useClienteDetalle } from "@/lib/hooks/use-cliente-detalle";
-import { saldoPendienteUsd } from "@/types";
+import { useCustomerDetail } from "@/lib/hooks/use-customer-detail";
+import { getPendingBalanceUsd } from "@/types";
 
-const PEDIDOS_VISIBLES: readonly string[] = ["cancelado", "rechazado"];
-const PAGOS_VISIBLES = 3;
+const HIDDEN_ORDER_STATUSES: readonly string[] = ["cancelado", "rechazado"];
 
 export default function ClienteDetallePage() {
   const params = useParams<{ id: string }>();
@@ -48,33 +47,27 @@ export default function ClienteDetallePage() {
   const { user } = useSession();
   const router = useRouter();
 
-  const [modalEliminar, setModalEliminar] = useState(false);
-  const [modalPagos, setModalPagos] = useState(false);
-  const [expandirPedidos, setExpandirPedidos] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [expandOrders, setExpandOrders] = useState(false);
+  const { formatWithEquivalent } = useCurrencyRef();
 
   const {
-    cliente,
-    pedidosCliente,
-    cobrosCliente,
-    rutaCompleta,
-    resumen,
+    customer,
+    customerOrders,
+    fullLocationPath,
+    summary,
     score,
-    verMontos,
-    accesoPermitido,
-    eliminando,
-    errorEliminar,
-    eliminarCliente,
-  } = useClienteDetalle(id, user);
-
-  const totalCobrado = useMemo(
-    () => cobrosCliente.reduce((s, c) => s + c.monto_usd, 0),
-    [cobrosCliente],
-  );
+    showAmounts,
+    accessAllowed,
+    deleting,
+    deleteError,
+    deleteCustomer,
+  } = useCustomerDetail(id, user);
 
   if (!user) return <LoadingScreen />;
-  if (cliente === undefined) return <LoadingScreen label="Cargando cliente…" />;
+  if (customer === undefined) return <LoadingScreen label="Cargando cliente…" />;
 
-  if (cliente === null) {
+  if (customer === null) {
     return (
       <div className="flex flex-col gap-4">
         <PageHeader title="Cliente" />
@@ -88,7 +81,7 @@ export default function ClienteDetallePage() {
     );
   }
 
-  if (!accesoPermitido) {
+  if (!accessAllowed) {
     return (
       <div className="flex flex-col gap-4">
         <PageHeader title="Cliente" />
@@ -102,58 +95,61 @@ export default function ClienteDetallePage() {
     );
   }
 
-  const puedeEditar = puedeEditarCliente(user.role, user.id, cliente);
-  const puedeEliminar = puedeEliminarCliente(user.role);
-  const puedeCobrar = puedeRegistrarCobroCliente(user.role);
+  const canEdit = canEditCustomer(user.role, user.id, customer);
+  const canDelete = canDeleteCustomer(user.role);
+  const canCollect = canRegisterCustomerPayment(user.role);
 
-  const pedidosFiltrados = expandirPedidos
-    ? pedidosCliente
-    : pedidosCliente.filter((p) => !PEDIDOS_VISIBLES.includes(p.estado));
+  const customerActions: CardAction[] = [
+    ...(canEdit
+      ? [
+          {
+            key: "editar",
+            label: "Editar",
+            description: "Modificar datos del cliente",
+            icon: Pencil,
+            ariaLabel: `Editar cliente ${customer.nombre}`,
+            onSelect: () => router.push(`/clientes/${id}/editar`),
+          },
+        ]
+      : []),
+    ...(canDelete
+      ? [
+          {
+            key: "eliminar",
+            label: "Eliminar cliente",
+            description: "Remover cliente de la cartera",
+            icon: Trash2,
+            tone: "danger" as const,
+            ariaLabel: `Eliminar cliente ${customer.nombre}`,
+            onSelect: () => setDeleteModalOpen(true),
+          },
+        ]
+      : []),
+  ];
+
+  const filteredOrders = expandOrders
+    ? customerOrders
+    : customerOrders.filter((p) => !HIDDEN_ORDER_STATUSES.includes(p.estado));
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title={cliente.nombre}
-        subtitle={rutaCompleta}
+        title={customer.nombre}
+        subtitle={fullLocationPath}
         action={
-          puedeEditar || puedeEliminar ? (
-            <div className="flex items-center gap-1">
-              {puedeEditar ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => router.push(`/clientes/${id}/editar`)}
-                >
-                  <Pencil className="h-4 w-4" aria-hidden />
-                  Editar
-                </Button>
-              ) : null}
-              {puedeEliminar ? (
-                <CardMenu
-                  items={[
-                    {
-                      key: "eliminar",
-                      label: "Eliminar",
-                      icon: Trash2,
-                      tone: "danger",
-                      ariaLabel: "Eliminar cliente",
-                      onSelect: () => setModalEliminar(true),
-                    },
-                  ]}
-                />
-              ) : null}
-            </div>
+          customerActions.length > 0 ? (
+            <CardMenu items={customerActions} />
           ) : null
         }
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="flex flex-col gap-4 lg:col-span-5 lg:sticky lg:top-20">
-          <ClienteInfoHeader
-            cliente={cliente}
+          <CustomerInfoHeader
+            customer={customer}
             score={score}
-            resumen={resumen ?? { pedidos: 0, deudaUsd: 0, deudaEstado: null }}
-            verMontos={verMontos}
+            summary={summary ?? { pedidos: 0, deudaUsd: 0, deudaEstado: null }}
+            showAmounts={showAmounts}
           />
 
           <div className="flex gap-2">
@@ -165,7 +161,7 @@ export default function ClienteDetallePage() {
               <ShoppingCart className="h-4 w-4" aria-hidden />
               Nuevo pedido
             </Button>
-            {puedeCobrar && (resumen?.deudaUsd ?? 0) > 0 ? (
+            {canCollect && (summary?.deudaUsd ?? 0) > 0 ? (
               <Button className="flex-1 whitespace-nowrap" onClick={() => router.push("/cobros")}>
                 <CreditCard className="h-4 w-4" aria-hidden />
                 Cobrar
@@ -173,19 +169,19 @@ export default function ClienteDetallePage() {
             ) : null}
           </div>
 
-          {cliente.foto_identidad || cliente.foto_cliente ? (
+          {customer.foto_identidad || customer.foto_cliente ? (
             <section className="flex flex-col gap-2">
               <h2 className="text-lg font-semibold text-foreground">Fotos</h2>
               <div className="flex gap-3">
-                {cliente.foto_identidad ? (
+                {customer.foto_identidad ? (
                   <div className="flex flex-1 flex-col items-center gap-1">
-                    <FotoMiniatura path={cliente.foto_identidad} className="h-28 w-full" />
+                    <PhotoThumbnail path={customer.foto_identidad} className="h-28 w-full" />
                     <span className="text-xs text-muted">Cédula / RIF</span>
                   </div>
                 ) : null}
-                {cliente.foto_cliente ? (
+                {customer.foto_cliente ? (
                   <div className="flex flex-1 flex-col items-center gap-1">
-                    <FotoMiniatura path={cliente.foto_cliente} className="h-28 w-full" />
+                    <PhotoThumbnail path={customer.foto_cliente} className="h-28 w-full" />
                     <span className="text-xs text-muted">Fachada / Local</span>
                   </div>
                 ) : null}
@@ -199,11 +195,11 @@ export default function ClienteDetallePage() {
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold text-foreground">Historial de pedidos</h2>
               <span className="text-xs text-muted">
-                {pedidosCliente.length} {pedidosCliente.length === 1 ? "pedido" : "pedidos"}
+                {customerOrders.length} {customerOrders.length === 1 ? "pedido" : "pedidos"}
               </span>
             </div>
 
-            {pedidosCliente.length === 0 ? (
+            {customerOrders.length === 0 ? (
               <EmptyState
                 title="Sin pedidos"
                 description="Este cliente aún no tiene pedidos registrados."
@@ -211,10 +207,10 @@ export default function ClienteDetallePage() {
             ) : (
               <div className="flex flex-col gap-2">
                 <ul className="flex flex-col gap-2">
-                  {pedidosFiltrados.map((p) => {
-                    const saldo = saldoPendienteUsd(p);
-                    const entregado = Boolean(p.fecha_entrega);
-                    const esPagado = p.deuda_estado === "pagado" || (p.estado === "pagado_total" && saldo <= 0);
+                  {filteredOrders.map((p) => {
+                    const pendingBalance = getPendingBalanceUsd(p);
+                    const isDelivered = Boolean(p.fecha_entrega);
+                    const isPaid = p.deuda_estado === "pagado" || (p.estado === "cerrado" && pendingBalance <= 0);
 
                     return (
                       <li key={p.id}>
@@ -226,19 +222,22 @@ export default function ClienteDetallePage() {
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex flex-col min-w-0">
                                 <span className="font-mono text-xs font-bold text-foreground">
-                                  {idCorto(p.id)}
+                                  {getShortOrderId(p.id)}
                                 </span>
                                 <span className="text-xs text-muted">
-                                  {fecha(p.created_at || p.fecha_pedido)}
+                                  {formatDate(p.created_at || p.fecha_pedido)}
                                 </span>
                               </div>
                               <div className="flex flex-col items-end shrink-0">
                                 <span className="text-sm font-bold text-foreground">
-                                  {numero(p.cantidad)} cajas
+                                  {formatNumber(p.cantidad)} cajas
                                 </span>
-                                {verMontos ? (
-                                  <span className="text-xs font-semibold text-muted">
-                                    {usd(p.monto_total_usd)}
+                                {showAmounts ? (
+                                  <span className="text-xs font-semibold text-muted flex items-baseline gap-1">
+                                    <span>{formatWithEquivalent(p.monto_total_usd).principal}</span>
+                                    <span className="text-xs text-muted">
+                                      {formatWithEquivalent(p.monto_total_usd).ves}
+                                    </span>
                                   </span>
                                 ) : null}
                               </div>
@@ -248,14 +247,14 @@ export default function ClienteDetallePage() {
                               <Badge tone={p.tipo_venta === "credito" ? "info" : "neutral"} size="sm">
                                 {TIPO_VENTA_LABELS[p.tipo_venta]}
                               </Badge>
-                              <Badge tone={entregado ? "success" : "info"} size="sm">
-                                {entregado ? "Entregado" : "Por entregar"}
+                              <Badge tone={isDelivered ? "success" : "info"} size="sm">
+                                {isDelivered ? "Entregado" : "Por entregar"}
                               </Badge>
                               <Badge
-                                tone={esPagado ? "success" : DEUDA_ESTADO_TONE[p.deuda_estado]}
+                                tone={isPaid ? "success" : DEUDA_ESTADO_TONE[p.deuda_estado]}
                                 size="sm"
                               >
-                                {esPagado ? "Pagado" : DEUDA_ESTADO_LABELS[p.deuda_estado]}
+                                {isPaid ? "Pagado" : DEUDA_ESTADO_LABELS[p.deuda_estado]}
                               </Badge>
                               <ChevronRight className="ml-auto h-4 w-4 text-muted shrink-0" />
                             </div>
@@ -266,102 +265,49 @@ export default function ClienteDetallePage() {
                   })}
                 </ul>
 
-                {pedidosCliente.some((p) => PEDIDOS_VISIBLES.includes(p.estado)) ? (
+                {customerOrders.some((p) => HIDDEN_ORDER_STATUSES.includes(p.estado)) ? (
                   <Button
                     variant="secondary"
                     size="sm"
                     fullWidth
-                    onClick={() => setExpandirPedidos((v) => !v)}
+                    onClick={() => setExpandOrders((v) => !v)}
                   >
-                    {expandirPedidos ? "Ocultar cancelados/rechazados" : "Ver todos (incluye cancelados)"}
+                    {expandOrders ? "Ocultar cancelados/rechazados" : "Ver todos (incluye cancelados)"}
                   </Button>
                 ) : null}
               </div>
             )}
           </section>
-
-          {verMontos ? (
-            <section className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-foreground">Pagos recibidos</h2>
-                <span className="text-xs text-muted">
-                  Total cobrado: <strong className="text-foreground">{usd(totalCobrado)}</strong>
-                </span>
-              </div>
-
-              {cobrosCliente.length === 0 ? (
-                <EmptyState
-                  title="Sin pagos"
-                  description="Aún no se han registrado cobros de este cliente."
-                />
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <ul className="flex flex-col gap-2">
-                    {cobrosCliente.slice(0, PAGOS_VISIBLES).map((c) => (
-                      <li key={c.id}>
-                        <PagoRecibidoCard cobro={c} />
-                      </li>
-                    ))}
-                  </ul>
-                  {cobrosCliente.length > PAGOS_VISIBLES ? (
-                    <Button variant="secondary" fullWidth onClick={() => setModalPagos(true)}>
-                      Ver todos ({cobrosCliente.length} pagos)
-                    </Button>
-                  ) : null}
-                </div>
-              )}
-            </section>
-          ) : null}
         </div>
       </div>
 
-      <Modal open={modalEliminar} titulo="Eliminar cliente" onClose={() => setModalEliminar(false)}>
+      <Modal open={deleteModalOpen} titulo="Eliminar cliente" onClose={() => setDeleteModalOpen(false)}>
         <div className="flex flex-col gap-4">
           <p className="text-sm text-foreground">
-            Vas a eliminar a <span className="font-semibold">{cliente.nombre}</span>. Esta acción no
+            Vas a eliminar a <span className="font-semibold">{customer.nombre}</span>. Esta acción no
             se puede deshacer.
           </p>
-          {errorEliminar ? (
-            <p className="rounded-xl bg-danger-soft p-3 text-sm text-danger">{errorEliminar}</p>
+          {deleteError ? (
+            <p className="rounded-xl bg-danger-soft p-3 text-sm text-danger">{deleteError}</p>
           ) : null}
           <div className="flex gap-3">
             <Button
               variant="secondary"
               className="flex-1"
-              onClick={() => setModalEliminar(false)}
-              disabled={eliminando}
+              onClick={() => setDeleteModalOpen(false)}
+              disabled={deleting}
             >
               Cancelar
             </Button>
             <Button
               variant="danger"
               className="flex-1"
-              disabled={eliminando}
-              onClick={() => void eliminarCliente(() => router.push("/clientes"))}
+              disabled={deleting}
+              onClick={() => void deleteCustomer(() => router.push("/clientes"))}
             >
               Sí, eliminar
             </Button>
           </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={modalPagos}
-        titulo={`Pagos de ${cliente.nombre}`}
-        onClose={() => setModalPagos(false)}
-      >
-        <div className="flex flex-col gap-3 max-h-[70vh] overflow-y-auto pr-1">
-          <div className="flex items-center justify-between pb-2 border-b border-border/50 text-sm">
-            <span className="text-muted">Total cobrado:</span>
-            <span className="font-bold text-success text-base">{usd(totalCobrado)}</span>
-          </div>
-          <ul className="flex flex-col gap-2">
-            {cobrosCliente.map((c) => (
-              <li key={c.id}>
-                <PagoRecibidoCard cobro={c} />
-              </li>
-            ))}
-          </ul>
         </div>
       </Modal>
     </div>

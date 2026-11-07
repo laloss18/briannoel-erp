@@ -20,41 +20,68 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { LoadingScreen, Spinner } from "@/components/ui/spinner";
 import { Modal } from "@/components/ui/modal";
+import { SheetDrawer } from "@/components/ui/sheet-drawer";
 import { PageHeader } from "@/components/ui/page-header";
 import { getDataProvider } from "@/lib/data";
 import {
   TIPO_MOVIMIENTO_STOCK_LABELS,
   TIPO_MOVIMIENTO_STOCK_TONE,
-} from "@/lib/labels";
-import { puedeGestionarStock } from "@/lib/permisos";
-import { movimientosDe, stockActual } from "@/lib/stock";
-import { fecha } from "@/lib/format";
+} from "@/lib/utils/labels";
+import { canManageStock } from "@/lib/domain/permissions";
+import { getSupervisorMovements, getCurrentStock } from "@/lib/domain/stock";
+import { formatDate } from "@/lib/utils/format";
 import { useSession } from "@/lib/session/session-provider";
-import { PRODUCTO, type Profile, type StockVehiculo } from "@/types";
+import { DEFAULT_PRODUCT_NAME, type Profile, type VehicleStock, type StockMovementType } from "@/types";
+
+type StockMovement = VehicleStock;
 
 export default function StockPage() {
   const { user } = useSession();
-  const [movimientos, setMovimientos] = useState<StockVehiculo[] | null>(null);
+  const [movements, setMovements] = useState<StockMovement[] | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [seleccionado, setSeleccionado] = useState<string>("");
-  const [modal, setModal] = useState(false);
-  const [tipo, setTipo] = useState<"carga" | "descarga" | "ajuste" | "transferencia">("carga");
-  const [cantidad, setCantidad] = useState("");
-  const [notas, setNotas] = useState("");
-  const [destinoId, setDestinoId] = useState("");
+  const [selectedSupervisor, setSelectedSupervisor] = useState<string>("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [movementType, setMovementType] = useState<
+    "carga" | "descarga" | "ajuste" | "transferencia"
+  >("carga");
+  const [quantity, setQuantity] = useState("");
+  const [notes, setNotes] = useState("");
+  const [destinationId, setDestinationId] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [editando, setEditando] = useState<StockVehiculo | null>(null);
-  const [editCantidad, setEditCantidad] = useState("");
-  const [editNotas, setEditNotas] = useState("");
-  const [eliminando, setEliminando] = useState<StockVehiculo | null>(null);
-  const [procesando, setProcesando] = useState(false);
+  const [editingMovement, setEditingMovement] = useState<StockMovement | null>(null);
+  const [editQuantity, setEditQuantity] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [deletingMovement, setDeletingMovement] = useState<StockMovement | null>(null);
+  const [processing, setProcessing] = useState(false);
 
   useEffect(() => {
     const provider = getDataProvider();
     Promise.all([provider.listStock(), provider.listProfiles()]).then(([s, p]) => {
-      setMovimientos(s);
+      setMovements(s);
       setProfiles(p);
     });
+  }, []);
+
+  // FAB Speed Dial integration
+  useEffect(() => {
+    function handleFabStock(e: Event) {
+      const custom = e as CustomEvent<{ action: string }>;
+      if (custom.detail?.action === "cargar") {
+        setMovementType("carga");
+        setError(null);
+        setModalOpen(true);
+      } else if (custom.detail?.action === "descargar") {
+        setMovementType("descarga");
+        setError(null);
+        setModalOpen(true);
+      } else if (custom.detail?.action === "ajuste") {
+        setMovementType("ajuste");
+        setError(null);
+        setModalOpen(true);
+      }
+    }
+    window.addEventListener("fab-stock-action", handleFabStock);
+    return () => window.removeEventListener("fab-stock-action", handleFabStock);
   }, []);
 
   const supervisors = useMemo(
@@ -63,11 +90,11 @@ export default function StockPage() {
   );
 
   const supervisorId =
-    user?.role === "supervisor" ? user.id : seleccionado || supervisors[0]?.id || "";
+    user?.role === "supervisor" ? user.id : selectedSupervisor || supervisors[0]?.id || "";
 
   if (!user) return <LoadingScreen />;
 
-  if (!puedeGestionarStock(user.role)) {
+  if (!canManageStock(user.role)) {
     return (
       <div className="flex flex-col gap-4">
         <PageHeader title="Stock del vehículo" />
@@ -80,24 +107,24 @@ export default function StockPage() {
     );
   }
 
-  if (movimientos === null) return <LoadingScreen label="Cargando stock…" />;
+  if (movements === null) return <LoadingScreen label="Cargando stock…" />;
 
-  const actual = supervisorId ? stockActual(movimientos, supervisorId) : 0;
-  const lista = supervisorId ? movimientosDe(movimientos, supervisorId) : [];
-  const destinos = supervisors.filter((s) => s.id !== supervisorId);
-  const nombreOrigen =
+  const currentStock = supervisorId ? getCurrentStock(movements, supervisorId) : 0;
+  const movementList = supervisorId ? getSupervisorMovements(movements, supervisorId) : [];
+  const destinations = supervisors.filter((s) => s.id !== supervisorId);
+  const originName =
     user.role === "supervisor"
       ? user.name
       : supervisors.find((s) => s.id === supervisorId)?.name ?? "";
 
-  async function refrescar() {
+  async function refreshStock() {
     const s = await getDataProvider().listStock();
-    setMovimientos(s);
+    setMovements(s);
   }
 
-  async function registrar() {
-    const valor = Number(cantidad);
-    if (!Number.isFinite(valor) || valor === 0) {
+  async function handleRegister() {
+    const parsedQty = Number(quantity);
+    if (!Number.isFinite(parsedQty) || parsedQty === 0) {
       setError("Ingresa una cantidad distinta de cero.");
       return;
     }
@@ -107,91 +134,95 @@ export default function StockPage() {
     }
     const provider = getDataProvider();
 
-    if (tipo === "transferencia") {
-      const n = Math.abs(valor);
-      if (!destinoId) {
+    if (movementType === "transferencia") {
+      const absQty = Math.abs(parsedQty);
+      if (!destinationId) {
         setError("Selecciona el supervisor destino.");
         return;
       }
-      if (destinoId === supervisorId) {
+      if (destinationId === supervisorId) {
         setError("Elige un supervisor distinto al actual.");
         return;
       }
-      if (!notas.trim()) {
+      if (!notes.trim()) {
         setError("Escribe el motivo de la transferencia.");
         return;
       }
-      if (n > actual) {
-        setError(`Solo hay ${actual} unidades disponibles para transferir.`);
+      if (absQty > currentStock) {
+        setError(`Solo hay ${currentStock} unidades disponibles para transferir.`);
         return;
       }
-      const nombreDestino = supervisors.find((s) => s.id === destinoId)?.name ?? "";
+      const destinationName = supervisors.find((s) => s.id === destinationId)?.name ?? "";
       await provider.createStockMovimiento({
         supervisor_id: supervisorId,
         tipo_movimiento: "transferencia",
-        cantidad: -n,
-        notas: `Transferido a ${nombreDestino}: ${notas.trim()}`,
+        cantidad: -absQty,
+        notas: `Transferido a ${destinationName}: ${notes.trim()}`,
       });
       await provider.createStockMovimiento({
-        supervisor_id: destinoId,
+        supervisor_id: destinationId,
         tipo_movimiento: "transferencia",
-        cantidad: n,
-        notas: `Transferido desde ${nombreOrigen}: ${notas.trim()}`,
+        cantidad: absQty,
+        notas: `Transferido desde ${originName}: ${notes.trim()}`,
       });
-      setModal(false);
-      setCantidad("");
-      setNotas("");
-      setDestinoId("");
+      setModalOpen(false);
+      setQuantity("");
+      setNotes("");
+      setDestinationId("");
       setError(null);
-      await refrescar();
+      await refreshStock();
       return;
     }
 
-    const firmada =
-      tipo === "carga" ? Math.abs(valor) : tipo === "descarga" ? -Math.abs(valor) : valor;
+    const signedQty =
+      movementType === "carga"
+        ? Math.abs(parsedQty)
+        : movementType === "descarga"
+          ? -Math.abs(parsedQty)
+          : parsedQty;
     await provider.createStockMovimiento({
       supervisor_id: supervisorId,
-      tipo_movimiento: tipo,
-      cantidad: firmada,
-      notas: notas.trim() || null,
+      tipo_movimiento: movementType,
+      cantidad: signedQty,
+      notas: notes.trim() || null,
     });
-    setModal(false);
-    setCantidad("");
-    setNotas("");
+    setModalOpen(false);
+    setQuantity("");
+    setNotes("");
     setError(null);
-    await refrescar();
+    await refreshStock();
   }
 
-  async function guardarEdicion() {
-    if (!editando) return;
-    const valor = Number(editCantidad);
-    if (!Number.isFinite(valor) || valor === 0) {
+  async function handleSaveEdit() {
+    if (!editingMovement) return;
+    const parsedQty = Number(editQuantity);
+    if (!Number.isFinite(parsedQty) || parsedQty === 0) {
       setError("Ingresa una cantidad distinta de cero.");
       return;
     }
-    setProcesando(true);
+    setProcessing(true);
     try {
-      await getDataProvider().updateStockMovimiento(editando.id, {
-        cantidad: valor,
-        notas: editNotas.trim() || null,
+      await getDataProvider().updateStockMovimiento(editingMovement.id, {
+        cantidad: parsedQty,
+        notas: editNotes.trim() || null,
       });
-      setEditando(null);
+      setEditingMovement(null);
       setError(null);
-      await refrescar();
+      await refreshStock();
     } finally {
-      setProcesando(false);
+      setProcessing(false);
     }
   }
 
-  async function confirmarEliminacion() {
-    if (!eliminando) return;
-    setProcesando(true);
+  async function handleConfirmDelete() {
+    if (!deletingMovement) return;
+    setProcessing(true);
     try {
-      await getDataProvider().deleteStockMovimiento(eliminando.id);
-      setEliminando(null);
-      await refrescar();
+      await getDataProvider().deleteStockMovimiento(deletingMovement.id);
+      setDeletingMovement(null);
+      await refreshStock();
     } finally {
-      setProcesando(false);
+      setProcessing(false);
     }
   }
 
@@ -206,7 +237,7 @@ export default function StockPage() {
               <Select
                 id="supervisor"
                 value={supervisorId}
-                onChange={(e) => setSeleccionado(e.target.value)}
+                onChange={(e) => setSelectedSupervisor(e.target.value)}
               >
                 {supervisors.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -217,18 +248,17 @@ export default function StockPage() {
             </Field>
           )}
 
-          {/* Tarjeta Hero de inventario disponible */}
           <Card className="flex flex-col gap-3 p-5 sm:p-6 bg-surface border border-border/80 shadow-card rounded-2xl">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
                 <Package className="h-4 w-4 text-primary" aria-hidden />
-                {PRODUCTO}
+                {DEFAULT_PRODUCT_NAME}
               </span>
-              {actual >= 50 ? (
+              {currentStock >= 50 ? (
                 <Badge tone="success" size="sm">
                   Stock disponible
                 </Badge>
-              ) : actual > 0 ? (
+              ) : currentStock > 0 ? (
                 <Badge tone="warning" size="sm">
                   Stock bajo (&lt;50)
                 </Badge>
@@ -241,7 +271,7 @@ export default function StockPage() {
 
             <div className="flex items-baseline gap-2.5 my-1">
               <span className="text-5xl sm:text-6xl font-black font-mono tabular-nums tracking-tight text-foreground">
-                {actual}
+                {currentStock}
               </span>
               <span className="text-base sm:text-lg font-bold text-muted">cajas</span>
             </div>
@@ -251,15 +281,14 @@ export default function StockPage() {
             </p>
           </Card>
 
-          {/* Operaciones de stock: Cuadrícula 2x2 táctil con min-h-12 (48px) */}
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="hidden md:grid grid-cols-2 gap-2.5">
             <Button
               variant="primary"
               size="md"
               onClick={() => {
-                setTipo("carga");
+                setMovementType("carga");
                 setError(null);
-                setModal(true);
+                setModalOpen(true);
               }}
               className="min-h-12 text-xs font-bold gap-2"
             >
@@ -270,9 +299,9 @@ export default function StockPage() {
               variant="secondary"
               size="md"
               onClick={() => {
-                setTipo("descarga");
+                setMovementType("descarga");
                 setError(null);
-                setModal(true);
+                setModalOpen(true);
               }}
               className="min-h-12 text-xs font-bold gap-2"
             >
@@ -283,9 +312,9 @@ export default function StockPage() {
               variant="secondary"
               size="md"
               onClick={() => {
-                setTipo("transferencia");
+                setMovementType("transferencia");
                 setError(null);
-                setModal(true);
+                setModalOpen(true);
               }}
               className="min-h-12 text-xs font-bold gap-2"
             >
@@ -296,9 +325,9 @@ export default function StockPage() {
               variant="secondary"
               size="md"
               onClick={() => {
-                setTipo("ajuste");
+                setMovementType("ajuste");
                 setError(null);
-                setModal(true);
+                setModalOpen(true);
               }}
               className="min-h-12 text-xs font-bold gap-2"
             >
@@ -309,8 +338,8 @@ export default function StockPage() {
         </div>
 
         <section className="flex flex-col gap-3 lg:col-span-7">
-          <h2 className="text-base font-bold text-foreground">Movimientos ({lista.length})</h2>
-          {lista.length === 0 ? (
+          <h2 className="text-base font-bold text-foreground">Movimientos ({movementList.length})</h2>
+          {movementList.length === 0 ? (
             <EmptyState
               icon={PackageOpen}
               title="Sin movimientos"
@@ -318,7 +347,7 @@ export default function StockPage() {
             />
           ) : (
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {lista.map((m) => (
+              {movementList.map((m) => (
                 <li key={m.id}>
                   <Card className="flex flex-col gap-2 p-3.5">
                     <div className="flex items-start justify-between gap-2">
@@ -343,11 +372,11 @@ export default function StockPage() {
                               key: "editar",
                               label: "Editar",
                               icon: Pencil,
-                              ariaLabel: `Editar movimiento del ${fecha(m.created_at)}`,
+                              ariaLabel: `Editar movimiento del ${formatDate(m.created_at)}`,
                               onSelect: () => {
-                                setEditando(m);
-                                setEditCantidad(String(m.cantidad));
-                                setEditNotas(m.notas ?? "");
+                                setEditingMovement(m);
+                                setEditQuantity(String(m.cantidad));
+                                setEditNotes(m.notas ?? "");
                                 setError(null);
                               },
                             },
@@ -356,15 +385,15 @@ export default function StockPage() {
                               label: "Eliminar",
                               icon: Trash2,
                               tone: "danger",
-                              ariaLabel: `Eliminar movimiento del ${fecha(m.created_at)}`,
-                              onSelect: () => setEliminando(m),
+                              ariaLabel: `Eliminar movimiento del ${formatDate(m.created_at)}`,
+                              onSelect: () => setDeletingMovement(m),
                             },
                           ]}
                         />
                       </div>
                     </div>
                     <div className="flex items-center gap-2 text-xs text-muted">
-                      <span>{fecha(m.created_at)}</span>
+                      <span>{formatDate(m.created_at)}</span>
                       {m.notas ? (
                         <>
                           <span>·</span>
@@ -380,44 +409,96 @@ export default function StockPage() {
         </section>
       </div>
 
-      <Modal
-        open={modal}
-        onClose={() => setModal(false)}
-        titulo={
-          tipo === "carga"
-            ? "Registrar carga"
-            : tipo === "descarga"
-              ? "Registrar descarga"
-              : tipo === "transferencia"
-                ? "Transferir unidades"
-                : "Registrar ajuste"
+      <SheetDrawer
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={
+          movementType === "carga"
+            ? "Registrar Carga"
+            : movementType === "descarga"
+              ? "Registrar Descarga"
+              : movementType === "transferencia"
+                ? "Transferir Unidades"
+                : "Registrar Ajuste"
+        }
+        headerExtra={
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-raised border border-border-subtle text-xs font-bold text-foreground">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                movementType === "carga"
+                  ? "bg-emerald-500"
+                  : movementType === "descarga"
+                    ? "bg-amber-500"
+                    : movementType === "transferencia"
+                      ? "bg-blue-500"
+                      : "bg-purple-500"
+              }`}
+            />
+            <span>
+              {movementType === "carga"
+                ? "Carga"
+                : movementType === "descarga"
+                  ? "Descarga"
+                  : movementType === "transferencia"
+                    ? "Transferencia"
+                    : "Ajuste"}
+            </span>
+          </div>
         }
       >
         <div className="flex flex-col gap-4">
-          <Field
-            label={
-              tipo === "carga"
-                ? "Unidades a cargar"
-                : tipo === "descarga"
-                  ? "Unidades a descargar (se restan)"
-                  : tipo === "transferencia"
-                    ? "Unidades a transferir"
-                    : "Unidades (usa − para restar)"
-            }
-            htmlFor="cantidad"
-          >
-            <Input
-              id="cantidad"
-              type="number"
-              inputMode="numeric"
-              value={cantidad}
-              onChange={(e) => setCantidad(e.target.value)}
-              placeholder="0"
-            />
-          </Field>
+          <div>
+            <Field
+              label={
+                movementType === "carga"
+                  ? "Unidades a cargar"
+                  : movementType === "descarga"
+                    ? "Unidades a descargar (se restan)"
+                    : movementType === "transferencia"
+                      ? "Unidades a transferir"
+                      : "Unidades (usa − para restar)"
+              }
+              htmlFor="cantidad"
+            >
+              <Input
+                id="cantidad"
+                type="number"
+                inputMode="numeric"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                placeholder="0"
+              />
+            </Field>
 
-          {tipo === "transferencia" ? (
-            destinos.length === 0 ? (
+            <div className="flex items-center gap-1.5 flex-wrap pt-2">
+              <span className="text-xs font-semibold text-muted mr-1">Rápido:</span>
+              {[6, 12, 24, 48].map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  onClick={() => {
+                    const current = parseInt(quantity, 10) || 0;
+                    setQuantity(String(current + amt));
+                  }}
+                  className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-surface-raised border border-border-subtle hover:border-brand-primary/40 text-foreground transition active:scale-95 cursor-pointer"
+                >
+                  +{amt}
+                </button>
+              ))}
+              {quantity && Number(quantity) > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setQuantity("")}
+                  className="px-2 py-1 text-xs font-medium rounded-lg text-muted hover:text-foreground transition cursor-pointer"
+                >
+                  Limpiar
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {movementType === "transferencia" ? (
+            destinations.length === 0 ? (
               <p className="rounded-xl bg-warning-soft p-3 text-sm font-medium text-warning">
                 No hay otro supervisor disponible para recibir la transferencia.
               </p>
@@ -429,11 +510,11 @@ export default function StockPage() {
               >
                 <Select
                   id="destino"
-                  value={destinoId}
-                  onChange={(e) => setDestinoId(e.target.value)}
+                  value={destinationId}
+                  onChange={(e) => setDestinationId(e.target.value)}
                 >
                   <option value="">Selecciona el destino</option>
-                  {destinos.map((s) => (
+                  {destinations.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
                     </option>
@@ -444,97 +525,103 @@ export default function StockPage() {
           ) : null}
 
           <Field
-            label={tipo === "transferencia" ? "Notas" : "Notas (opcional)"}
+            label={movementType === "transferencia" ? "Notas" : "Notas (opcional)"}
             htmlFor="notas"
-            required={tipo === "transferencia"}
+            required={movementType === "transferencia"}
             hint={
-              tipo === "transferencia"
+              movementType === "transferencia"
                 ? "Escribe el motivo de la transferencia. Es obligatorio."
                 : "Observaciones del movimiento."
             }
           >
             <Input
               id="notas"
-              value={notas}
-              onChange={(e) => setNotas(e.target.value)}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
               placeholder={
-                tipo === "transferencia" ? "Ej: Préstamo para la ruta de Valencia" : "Observaciones"
+                movementType === "transferencia" ? "Ej: Préstamo para ruta" : "Observaciones"
               }
             />
           </Field>
           {error && <p className="text-sm text-danger">{error}</p>}
-          <Button size="lg" fullWidth onClick={registrar}>
-            Guardar
+          <Button size="lg" fullWidth onClick={handleRegister}>
+            {movementType === "carga"
+              ? "Confirmar Carga"
+              : movementType === "descarga"
+                ? "Confirmar Descarga"
+                : movementType === "transferencia"
+                  ? "Transferir Unidades"
+                  : "Guardar Ajuste"}
           </Button>
         </div>
-      </Modal>
+      </SheetDrawer>
 
-      <Modal
-        open={Boolean(editando)}
-        titulo="Editar movimiento"
+      <SheetDrawer
+        open={Boolean(editingMovement)}
+        title="Editar Movimiento"
         onClose={() => {
-          setEditando(null);
+          setEditingMovement(null);
           setError(null);
         }}
       >
-        {editando ? (
+        {editingMovement ? (
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted">
-              {TIPO_MOVIMIENTO_STOCK_LABELS[editando.tipo_movimiento]} · {fecha(editando.created_at)}
+              {TIPO_MOVIMIENTO_STOCK_LABELS[editingMovement.tipo_movimiento as StockMovementType]} · {formatDate(editingMovement.created_at)}
             </p>
             <Field label="Unidades (+ para sumar, − para restar)" htmlFor="edit-cantidad">
               <Input
                 id="edit-cantidad"
                 type="number"
                 inputMode="numeric"
-                value={editCantidad}
-                onChange={(e) => setEditCantidad(e.target.value)}
+                value={editQuantity}
+                onChange={(e) => setEditQuantity(e.target.value)}
               />
             </Field>
             <Field label="Notas" htmlFor="edit-notas">
               <Input
                 id="edit-notas"
-                value={editNotas}
-                onChange={(e) => setEditNotas(e.target.value)}
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
                 placeholder="Observaciones"
               />
             </Field>
             {error && <p className="text-sm text-danger">{error}</p>}
-            <div className="flex gap-3">
+            <div className="flex gap-3 pt-2">
               <Button
                 variant="secondary"
                 className="flex-1"
                 onClick={() => {
-                  setEditando(null);
+                  setEditingMovement(null);
                   setError(null);
                 }}
-                disabled={procesando}
+                disabled={processing}
               >
                 Cancelar
               </Button>
-              <Button className="flex-1" onClick={guardarEdicion} disabled={procesando}>
-                {procesando ? <Spinner className="h-5 w-5" /> : null}
+              <Button className="flex-1" onClick={handleSaveEdit} disabled={processing}>
+                {processing ? <Spinner className="h-5 w-5" /> : null}
                 Guardar
               </Button>
             </div>
           </div>
         ) : null}
-      </Modal>
+      </SheetDrawer>
 
-      <Modal open={Boolean(eliminando)} titulo="Eliminar movimiento" onClose={() => setEliminando(null)}>
-        {eliminando ? (
+      <Modal open={Boolean(deletingMovement)} titulo="Eliminar movimiento" onClose={() => setDeletingMovement(null)}>
+        {deletingMovement ? (
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted">
-              ¿Eliminar el movimiento de {eliminando.cantidad >= 0 ? "+" : ""}
-              {eliminando.cantidad} unidades del {fecha(eliminando.created_at)}? El stock se
+              ¿Eliminar el movimiento de {deletingMovement.cantidad >= 0 ? "+" : ""}
+              {deletingMovement.cantidad} unidades del {formatDate(deletingMovement.created_at)}? El stock se
               recalculará al instante.
             </p>
             <div className="flex gap-3">
-              <Button variant="secondary" className="flex-1" onClick={() => setEliminando(null)} disabled={procesando}>
+              <Button variant="secondary" className="flex-1" onClick={() => setDeletingMovement(null)} disabled={processing}>
                 No, volver
               </Button>
-              <Button variant="danger" className="flex-1" onClick={confirmarEliminacion} disabled={procesando}>
-                {procesando ? <Spinner className="h-5 w-5" /> : null}
+              <Button variant="danger" className="flex-1" onClick={handleConfirmDelete} disabled={processing}>
+                {processing ? <Spinner className="h-5 w-5" /> : null}
                 Sí, eliminar
               </Button>
             </div>

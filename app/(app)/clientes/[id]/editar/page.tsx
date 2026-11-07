@@ -3,36 +3,40 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Ban, FileWarning } from "lucide-react";
-import { ClienteForm, ZONA_NUEVA, type ClienteFormValues } from "@/components/clientes/cliente-form";
+import {
+  CustomerForm,
+  NEW_ZONE_VALUE,
+  type CustomerFormValues,
+} from "@/components/customers/customer-form";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen } from "@/components/ui/spinner";
 import { getDataProvider } from "@/lib/data";
-import { puedeEditarCliente, puedeGestionarCredito } from "@/lib/permisos";
+import { canEditCustomer, canManageCredit } from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
-import type { Cliente, Estado, Municipio, Zona } from "@/types";
+import type { Customer, Estado, Municipio, Zona } from "@/types";
 
-function aValores(cliente: Cliente, zonas: Zona[]): ClienteFormValues {
-  const zona = cliente.zona_id ? (zonas.find((z) => z.id === cliente.zona_id) ?? null) : null;
+function toFormValues(customer: Customer, zones: Zona[]): CustomerFormValues {
+  const zone = customer.zona_id ? (zones.find((z) => z.id === customer.zona_id) ?? null) : null;
   return {
-    nombre: cliente.nombre,
-    telefono: cliente.telefono,
-    cedula_tipo: cliente.cedula_tipo,
-    cedula_numero: cliente.cedula_numero,
-    direccion: cliente.direccion,
-    municipio_id: zona?.municipio_id ?? "",
-    zona_id: cliente.zona_id ?? "",
+    nombre: customer.nombre,
+    telefono: customer.telefono,
+    cedula_tipo: customer.cedula_tipo,
+    cedula_numero: customer.cedula_numero,
+    direccion: customer.direccion,
+    municipio_id: zone?.municipio_id ?? "",
+    zona_id: customer.zona_id ?? "",
     zona_nueva: "",
-    limite_credito: String(cliente.limite_credito),
-    consentimiento: cliente.consentimiento,
-    foto_fachada: cliente.foto_fachada,
-    foto_cliente: cliente.foto_cliente,
-    foto_identidad: cliente.foto_identidad,
+    limite_credito: String(customer.limite_credito),
+    consentimiento: customer.consentimiento,
+    foto_fachada: customer.foto_fachada,
+    foto_cliente: customer.foto_cliente,
+    foto_identidad: customer.foto_identidad,
     ubicacion: {
-      latitud: String(cliente.latitud),
-      longitud: String(cliente.longitud),
-      fuente: cliente.ubicacion_fuente,
+      latitud: String(customer.latitud),
+      longitud: String(customer.longitud),
+      fuente: customer.ubicacion_fuente,
     },
   };
 }
@@ -42,14 +46,14 @@ export default function EditarClientePage() {
   const id = params.id;
   const { user } = useSession();
   const router = useRouter();
-  const [cliente, setCliente] = useState<Cliente | null | undefined>(undefined);
-  const [estados, setEstados] = useState<Estado[]>([]);
-  const [municipios, setMunicipios] = useState<Municipio[]>([]);
-  const [zonas, setZonas] = useState<Zona[]>([]);
-  const [enviando, setEnviando] = useState(false);
+  const [customer, setCustomer] = useState<Customer | null | undefined>(undefined);
+  const [states, setStates] = useState<Estado[]>([]);
+  const [municipalities, setMunicipalities] = useState<Municipio[]>([]);
+  const [zones, setZones] = useState<Zona[]>([]);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    let activo = true;
+    let active = true;
     const provider = getDataProvider();
     Promise.all([
       provider.getCliente(id),
@@ -57,21 +61,21 @@ export default function EditarClientePage() {
       provider.listMunicipios(),
       provider.listZonas(),
     ]).then(([c, e, m, z]) => {
-      if (!activo) return;
-      setCliente(c);
-      setEstados(e);
-      setMunicipios(m);
-      setZonas(z);
+      if (!active) return;
+      setCustomer(c);
+      setStates(e);
+      setMunicipalities(m);
+      setZones(z);
     });
     return () => {
-      activo = false;
+      active = false;
     };
   }, [id]);
 
   if (!user) return <LoadingScreen />;
-  if (cliente === undefined) return <LoadingScreen label="Cargando cliente…" />;
+  if (customer === undefined) return <LoadingScreen label="Cargando cliente…" />;
 
-  if (cliente === null) {
+  if (customer === null) {
     return (
       <div className="flex flex-col gap-4">
         <PageHeader title="Editar cliente" />
@@ -85,7 +89,7 @@ export default function EditarClientePage() {
     );
   }
 
-  if (!puedeEditarCliente(user.role, user.id, cliente)) {
+  if (!canEditCustomer(user.role, user.id, customer)) {
     return (
       <div className="flex flex-col gap-4">
         <PageHeader title="Editar cliente" />
@@ -98,59 +102,59 @@ export default function EditarClientePage() {
     );
   }
 
-  const gestionaCredito = puedeGestionarCredito(user.role);
+  const managesCredit = canManageCredit(user.role);
 
-  async function guardar(valores: ClienteFormValues) {
-    if (!cliente) return;
-    setEnviando(true);
+  async function handleSave(values: CustomerFormValues) {
+    if (!customer) return;
+    setSubmitting(true);
     try {
       const provider = getDataProvider();
-      let zonaId = valores.zona_id || null;
-      if (valores.zona_id === ZONA_NUEVA) {
-        const zona = await provider.createZona({
-          municipio_id: valores.municipio_id || null,
-          nombre: valores.zona_nueva.trim(),
+      let zoneId = values.zona_id || null;
+      if (values.zona_id === NEW_ZONE_VALUE) {
+        const zone = await provider.createZona({
+          municipio_id: values.municipio_id || null,
+          nombre: values.zona_nueva.trim(),
         });
-        zonaId = zona.id;
+        zoneId = zone.id;
       }
-      const patch: Partial<Cliente> = {
-        nombre: valores.nombre.trim(),
-        telefono: valores.telefono.trim(),
-        cedula_tipo: valores.cedula_tipo,
-        cedula_numero: valores.cedula_numero.trim(),
-        direccion: valores.direccion.trim(),
-        latitud: Number(valores.ubicacion.latitud),
-        longitud: Number(valores.ubicacion.longitud),
-        ubicacion_fuente: valores.ubicacion.fuente ?? "manual",
-        zona_id: zonaId,
-        consentimiento: valores.consentimiento,
-        foto_fachada: valores.foto_fachada,
-        foto_cliente: valores.foto_cliente,
-        foto_identidad: valores.foto_identidad,
+      const patch: Partial<Customer> = {
+        nombre: values.nombre.trim(),
+        telefono: values.telefono.trim(),
+        cedula_tipo: values.cedula_tipo,
+        cedula_numero: values.cedula_numero.trim(),
+        direccion: values.direccion.trim(),
+        latitud: Number(values.ubicacion.latitud),
+        longitud: Number(values.ubicacion.longitud),
+        ubicacion_fuente: values.ubicacion.fuente ?? "manual",
+        zona_id: zoneId,
+        consentimiento: values.consentimiento,
+        foto_fachada: values.foto_fachada,
+        foto_cliente: values.foto_cliente,
+        foto_identidad: values.foto_identidad,
       };
-      if (gestionaCredito) {
-        patch.limite_credito = Number(valores.limite_credito);
+      if (managesCredit) {
+        patch.limite_credito = Number(values.limite_credito);
       }
-      await provider.updateCliente(cliente.id, patch);
-      router.push(`/clientes/${cliente.id}`);
+      await provider.updateCliente(customer.id, patch);
+      router.push(`/clientes/${customer.id}`);
     } finally {
-      setEnviando(false);
+      setSubmitting(false);
     }
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Editar cliente" subtitle={cliente.nombre} />
-      <ClienteForm
-        modo="editar"
-        valoresIniciales={aValores(cliente, zonas)}
-        estados={estados}
-        municipios={municipios}
-        zonas={zonas}
-        puedeGestionarCredito={gestionaCredito}
-        enviando={enviando}
-        onCancelar={() => router.back()}
-        onSubmit={guardar}
+      <PageHeader title="Editar cliente" subtitle={customer.nombre} />
+      <CustomerForm
+        mode="editar"
+        initialValues={toFormValues(customer, zones)}
+        states={states}
+        municipalities={municipalities}
+        zones={zones}
+        canManageCredit={managesCredit}
+        submitting={submitting}
+        onCancel={() => router.push(`/clientes/${customer.id}`)}
+        onSubmit={handleSave}
       />
     </div>
   );

@@ -10,17 +10,17 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Spinner } from "@/components/ui/spinner";
 import { getDataProvider } from "@/lib/data";
-import { ROLE_LABELS } from "@/lib/labels";
+import { ROLE_LABELS } from "@/lib/utils/labels";
 import { useSession } from "@/lib/session/session-provider";
-import { numero } from "@/lib/format";
-import { saldoPendienteUsd } from "@/types";
+import { formatNumber } from "@/lib/utils/format";
+import { getPendingBalanceUsd } from "@/types";
 
-interface ExtrasPromotor {
-  asistenciaHoy: boolean;
-  conDeuda: number;
+interface PromoterExtras {
+  attendedToday: boolean;
+  withDebtCount: number;
 }
 
-function esHoy(iso: string): boolean {
+function isLocalToday(iso: string): boolean {
   const d = new Date(iso);
   const now = new Date();
   return (
@@ -33,29 +33,29 @@ function esHoy(iso: string): boolean {
 export default function PerfilPage() {
   const { user, signOut } = useSession();
   const router = useRouter();
-  const [extras, setExtras] = useState<ExtrasPromotor | null>(null);
+  const [extras, setExtras] = useState<PromoterExtras | null>(null);
 
   useEffect(() => {
     if (!user || user.role !== "promotor") return;
-    let activo = true;
+    let active = true;
     getDataProvider()
       .listPedidos()
-      .then((pedidos) => {
-        if (!activo) return;
-        const mios = pedidos.filter((p) => p.promotor_id === user.id && p.deleted_at === null);
+      .then((orders) => {
+        if (!active) return;
+        const ownOrders = orders.filter((p) => p.promotor_id === user.id && p.deleted_at === null);
         setExtras({
-          asistenciaHoy: mios.some((p) => esHoy(p.fecha_pedido)),
-          conDeuda: mios.filter((p) => saldoPendienteUsd(p) > 0).length,
+          attendedToday: ownOrders.some((p) => isLocalToday(p.fecha_pedido)),
+          withDebtCount: ownOrders.filter((p) => getPendingBalanceUsd(p) > 0).length,
         });
       });
     return () => {
-      activo = false;
+      active = false;
     };
   }, [user]);
 
   if (!user) return null;
 
-  function cerrarSesion() {
+  function handleSignOut() {
     signOut();
     router.replace("/login");
   }
@@ -98,12 +98,12 @@ export default function PerfilPage() {
                 <p className="text-sm text-muted">Asistencia hoy</p>
                 <p className="mt-1 flex items-center gap-1.5 text-xl font-bold text-foreground">
                   <CalendarCheck className="h-5 w-5 text-success" aria-hidden />
-                  {extras.asistenciaHoy ? "Activa" : "Sin registros"}
+                  {extras.attendedToday ? "Activa" : "Sin registros"}
                 </p>
               </Card>
               <Card className="p-4">
                 <p className="text-sm text-muted">Pedidos con deuda</p>
-                <p className="mt-1 text-xl font-bold text-foreground">{numero(extras.conDeuda)}</p>
+                <p className="mt-1 text-xl font-bold text-foreground">{formatNumber(extras.withDebtCount)}</p>
               </Card>
             </div>
           ) : (
@@ -121,7 +121,7 @@ export default function PerfilPage() {
         </section>
       ) : null}
 
-      <Button variant="danger" size="lg" fullWidth onClick={cerrarSesion}>
+      <Button variant="danger" size="lg" fullWidth onClick={handleSignOut}>
         <LogOut className="h-5 w-5" aria-hidden />
         Cerrar sesión
       </Button>

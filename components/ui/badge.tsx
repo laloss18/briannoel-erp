@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
-import { cn } from "@/lib/cn";
-import type { Tone } from "@/lib/labels";
+import { cn } from "@/lib/utils/cn";
+import type { Tone } from "@/lib/utils/labels";
 
 const TONE_CLASSES: Record<Tone, string> = {
   neutral: "bg-surface-muted text-muted",

@@ -1,17 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Ban,
   CheckCircle2,
+  ChevronDown,
   CreditCard,
   Edit,
   FileWarning,
+  Package,
   PackageCheck,
   Percent,
   Trash2,
   Undo2,
+  UserCheck,
   XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -23,81 +28,105 @@ import { Field } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/input";
-import { LoadingScreen } from "@/components/ui/spinner";
-import { CobroForm } from "@/components/cobros/cobro-form";
-import { PedidoInfoHeader } from "@/components/pedidos/pedido-info-header";
-import { PedidoCobrosList } from "@/components/pedidos/pedido-cobros-list";
-import { PedidoHistorialTimeline } from "@/components/pedidos/pedido-historial-timeline";
-import { ModalCancelarPedido } from "@/components/pedidos/modales/modal-cancelar-pedido";
-import { ModalRechazarPedido } from "@/components/pedidos/modales/modal-rechazar-pedido";
-import { ModalEntregarPedido } from "@/components/pedidos/modales/modal-entregar-pedido";
-import { ModalEditarDescuento } from "@/components/pedidos/modales/modal-editar-descuento";
-import { ModalEliminarPedido } from "@/components/pedidos/modales/modal-eliminar-pedido";
-import { usd } from "@/lib/format";
-import { ESTADO_PEDIDO_LABELS, ESTADO_PEDIDO_TONE, TIPO_VENTA_LABELS } from "@/lib/labels";
-import { esCobrable, idCorto } from "@/lib/pedidos";
+import { LoadingScreen, Spinner } from "@/components/ui/spinner";
+import { PaymentForm } from "@/components/payments/payment-form";
+import { OrderInfoHeader } from "@/components/orders/order-info-header";
+import { OrderPaymentsList } from "@/components/orders/order-payments-list";
+import { OrderHistoryTimeline } from "@/components/orders/order-history-timeline";
+import { CancelOrderModal } from "@/components/orders/modals/cancel-order-modal";
+import { RejectOrderModal } from "@/components/orders/modals/reject-order-modal";
+import { DeliverOrderModal } from "@/components/orders/modals/deliver-order-modal";
+import { EditDiscountModal } from "@/components/orders/modals/edit-discount-modal";
+import { DeleteOrderModal } from "@/components/orders/modals/delete-order-modal";
+import { AssignCollectorModal } from "@/components/orders/modals/assign-collector-modal";
+import { ManualCloseOrderModal } from "@/components/orders/modals/manual-close-order-modal";
+
+const ReceiptModal = dynamic(
+  () => import("@/components/payments/receipt-modal").then((m) => m.ReceiptModal),
+  { ssr: false },
+);
+import { cn } from "@/lib/utils/cn";
+import { formatNumber, formatUsd } from "@/lib/utils/format";
+import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import {
-  puedeAsignarCobrador,
-  puedeCancelarPedido,
-  puedeEditarCobro,
-  puedeEditarDescuento,
-  puedeEditarPedido,
-  puedeEliminarPedido,
-  puedeEntregarPedido,
-  puedeEvaluarPedido,
-  puedeRegistrarCobroCliente,
-  puedeVerificarCobro,
-} from "@/lib/permisos";
+  ESTADO_PEDIDO_LABELS,
+  ESTADO_PEDIDO_TONE,
+  TIPO_VENTA_LABELS,
+  TIPO_VENTA_TONE,
+} from "@/lib/utils/labels";
+import { isCollectibleOrder, getShortOrderId } from "@/lib/domain/orders";
+import {
+  canAssignCollector,
+  canCancelOrder,
+  canManualCloseOrder,
+  canEditPayment,
+  canEditDiscount,
+  canEditOrder,
+  canDeleteOrder,
+  canDeliverOrder,
+  canEvaluateOrder,
+  canRegisterCustomerPayment,
+  canVerifyPayment,
+} from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
-import { usePedidoDetalle } from "@/lib/hooks/use-pedido-detalle";
+import { useOrderDetail } from "@/lib/hooks/use-order-detail";
+import type { Payment } from "@/types";
 
 export default function PedidoDetallePage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
   const { user } = useSession();
   const router = useRouter();
-  const [errorEntrega, setErrorEntrega] = useState<string | null>(null);
+  const { formatWithEquivalent, formatRef } = useCurrencyRef();
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
 
   const {
-    pedido,
-    cliente,
-    historial,
-    cobros,
-    cobradores,
-    supervisores,
-    esGerencia,
-    verMontos,
-    saldo,
-    terminal,
-    accesoPermitido,
-    procesando,
+    order,
+    customer,
+    history,
+    payments,
+    collectors,
+    supervisors,
+    isManagement,
+    showAmounts,
+    pendingBalance,
+    isTerminal,
+    accessAllowed,
+    vehicleStock,
+    processing,
     modal,
     setModal,
-    motivo,
-    setMotivo,
-    nuevoDescuento,
-    setNuevoDescuento,
-    supervisorEntregaId,
-    setSupervisorEntregaId,
-    cobroParaEditar,
-    setCobroParaEditar,
-    pagosExpandidosPara,
-    setPagosExpandidosPara,
-    eliminando,
-    errorEliminar,
-    cargar,
-    nombrePerfil,
-    cambiarEstado,
-    guardarDescuento,
-    guardarCobrador,
-    alternarVerificacionCobro,
-    confirmarEliminarPedido,
-  } = usePedidoDetalle(id, user);
+    reason,
+    setReason,
+    newDiscount,
+    setNewDiscount,
+    deliverySupervisorId,
+    setDeliverySupervisorId,
+    paymentToEdit,
+    setPaymentToEdit,
+    paymentToDelete,
+    setPaymentToDelete,
+    expandedPaymentsForOrderId,
+    setExpandedPaymentsForOrderId,
+    deleting,
+    deleteError,
+    reload,
+    getProfileName,
+    changeStatus,
+    manualClose,
+    saveDiscount,
+    saveCollector,
+    togglePaymentVerification,
+    confirmDeletePayment,
+    confirmDeleteOrder,
+  } = useOrderDetail(id, user);
+
+  const [paymentForReceipt, setPaymentForReceipt] = useState<Payment | null>(null);
 
   if (!user) return <LoadingScreen />;
-  if (pedido === undefined) return <LoadingScreen label="Cargando pedido…" />;
+  if (order === undefined) return <LoadingScreen label="Cargando pedido…" />;
 
-  if (pedido === null) {
+  if (order === null) {
     return (
       <div className="flex flex-col gap-4">
         <PageHeader title="Pedido" />
@@ -111,7 +140,7 @@ export default function PedidoDetallePage() {
     );
   }
 
-  if (!accesoPermitido) {
+  if (!accessAllowed) {
     return (
       <div className="flex flex-col gap-4">
         <PageHeader title="Pedido" />
@@ -125,126 +154,202 @@ export default function PedidoDetallePage() {
     );
   }
 
-  const puedeAprobar = puedeEvaluarPedido(user.role) && pedido.estado === "captado";
-  const puedeRechazar = puedeEvaluarPedido(user.role) && pedido.estado === "captado";
-  const puedeEntregar = puedeEntregarPedido(user.role) && pedido.estado === "evaluado";
-  const puedeCancelar = puedeCancelarPedido(user.role) && !terminal;
-  const puedeDescuento = puedeEditarDescuento(user.role) && !terminal;
-  const puedeCobrar =
-    puedeRegistrarCobroCliente(user.role) && saldo > 0 && esCobrable(pedido.estado);
-  const puedeEditar = puedeEditarPedido(user.role, user.id, pedido) && !terminal;
-  const editaCobros = puedeEditarCobro(user.role);
-  const verificaCobros = puedeVerificarCobro(user.role);
-  const puedeEliminar = puedeEliminarPedido(user.role);
-  const muestraAsignacion =
-    pedido.deuda_estado === "vencido" && puedeAsignarCobrador(user.role);
+  const canApprove = canEvaluateOrder(user.role) && order.estado === "captado";
+  const canReject = canEvaluateOrder(user.role) && order.estado === "captado";
+  const canDeliver = canDeliverOrder(user.role) && order.estado === "evaluado";
+  const canCancel = canCancelOrder(user.role) && !isTerminal;
+  const canDiscount = canEditDiscount(user.role) && !isTerminal;
+  const canCollect =
+    canRegisterCustomerPayment(user.role) && pendingBalance > 0 && isCollectibleOrder(order.estado);
+  const canEdit = canEditOrder(user.role, user.id, order) && !isTerminal;
+  const canEditPayments = canEditPayment(user.role);
+  const canVerifyPayments = canVerifyPayment(user.role);
+  const canDelete = canDeleteOrder(user.role);
+  const closeThreshold = 1.0;
+  const canCloseManually =
+    canManualCloseOrder(user.role) &&
+    order.estado === "entregado" &&
+    pendingBalance > 0 &&
+    pendingBalance <= closeThreshold;
+  const showCollectorAssignment =
+    order.deuda_estado === "vencido" && canAssignCollector(user.role);
 
-  async function entregar() {
-    if (esGerencia && !supervisorEntregaId) {
-      setErrorEntrega("Elige quién entregó el pedido.");
+  async function handleDeliver() {
+    if (isManagement && !deliverySupervisorId) {
+      setDeliveryError("Elige quién entregó el pedido.");
       return;
     }
-    const supId = esGerencia ? supervisorEntregaId : user!.id;
-    await cambiarEstado("entregado", { supervisor_id: supId });
+    const supId = isManagement ? deliverySupervisorId : user!.id;
+    await changeStatus("entregado", { supervisor_id: supId });
   }
 
-  const accionesSecundarias: CardAction[] = [
-    ...(puedeRechazar
-      ? [
-          {
-            key: "rechazar",
-            label: "Rechazar",
-            icon: XCircle,
-            tone: "danger" as const,
-            ariaLabel: "Rechazar pedido",
-            disabled: procesando,
-            onSelect: () => setModal("rechazar"),
-          },
-        ]
-      : []),
-    ...(puedeEditar
-      ? [
-          {
-            key: "editar",
-            label: "Editar",
-            icon: Edit,
-            ariaLabel: "Editar pedido",
-            onSelect: () => router.push(`/pedidos/${id}/editar`),
-          },
-        ]
-      : []),
-    ...(puedeDescuento
-      ? [
-          {
-            key: "descuento",
-            label: "Descuento",
-            icon: Percent,
-            ariaLabel: "Aplicar descuento",
-            disabled: procesando,
-            onSelect: () => {
-              setNuevoDescuento(String(pedido.descuento_usd));
-              setModal("descuento");
-            },
-          },
-        ]
-      : []),
-    ...(puedeCancelar
-      ? [
-          {
-            key: "cancelar",
-            label: "Cancelar",
-            icon: Undo2,
-            ariaLabel: "Cancelar pedido",
-            disabled: procesando,
-            onSelect: () => setModal("cancelar"),
-          },
-        ]
-      : []),
-    ...(puedeEliminar
-      ? [
-          {
-            key: "eliminar",
-            label: "Eliminar",
-            icon: Trash2,
-            tone: "danger" as const,
-            ariaLabel: "Eliminar pedido",
-            disabled: procesando,
-            onSelect: () => setModal("eliminar_pedido_confirm"),
-          },
-        ]
-      : []),
-  ];
+  const secondaryActions: CardAction[] = (() => {
+    const items: CardAction[] = [];
+
+    // 1. Operaciones y edición comercial (constructivas)
+    if (canEdit) {
+      items.push({
+        key: "editar",
+        label: "Editar",
+        icon: Edit,
+        ariaLabel: "Editar pedido",
+        onSelect: () => router.push(`/pedidos/${id}/editar`),
+      });
+    }
+
+    if (canAssignCollector(user.role)) {
+      items.push({
+        key: "asignar_cobrador",
+        label: order.cobrador_asignado_id ? "Cambiar cobrador" : "Asignar cobrador",
+        icon: UserCheck,
+        ariaLabel: "Modificar cobrador asignado",
+        disabled: processing,
+        onSelect: () => setModal("asignar_cobrador"),
+      });
+    }
+
+    if (canDiscount) {
+      items.push({
+        key: "descuento",
+        label: "Descuento",
+        icon: Percent,
+        ariaLabel: "Aplicar descuento",
+        disabled: processing,
+        onSelect: () => {
+          setNewDiscount(String(order.descuento_usd));
+          setModal("descuento");
+        },
+      });
+    }
+
+    // 2. Resolución y ciclo de vida (administrativas)
+    const hasConstructiveItems = items.length > 0;
+    let resolutionDividerAdded = false;
+
+    if (canCloseManually) {
+      items.push({
+        key: "cerrar_manual",
+        label: `Cerrar cuenta (${formatUsd(pendingBalance)})`,
+        icon: CheckCircle2,
+        ariaLabel: `Cerrar cuenta condonando ${formatUsd(pendingBalance)}`,
+        disabled: processing,
+        separator: hasConstructiveItems && !resolutionDividerAdded,
+        onSelect: () => setModal("cerrar_manual"),
+      });
+      resolutionDividerAdded = true;
+    }
+
+    if (canCancel) {
+      items.push({
+        key: "cancelar",
+        label: "Cancelar",
+        icon: Undo2,
+        ariaLabel: "Cancelar pedido",
+        disabled: processing,
+        separator: hasConstructiveItems && !resolutionDividerAdded,
+        onSelect: () => setModal("cancelar"),
+      });
+      resolutionDividerAdded = true;
+    }
+
+    if (canReject) {
+      items.push({
+        key: "rechazar",
+        label: "Rechazar",
+        icon: XCircle,
+        tone: "danger" as const,
+        ariaLabel: "Rechazar pedido",
+        disabled: processing,
+        separator: hasConstructiveItems && !resolutionDividerAdded,
+        onSelect: () => setModal("rechazar"),
+      });
+      resolutionDividerAdded = true;
+    }
+
+    // 3. Acción destructiva crítica
+    if (canDelete) {
+      items.push({
+        key: "eliminar",
+        label: "Eliminar",
+        icon: Trash2,
+        tone: "danger" as const,
+        ariaLabel: "Eliminar pedido",
+        disabled: processing,
+        separator: items.length > 0,
+        onSelect: () => setModal("eliminar_pedido_confirm"),
+      });
+    }
+
+    return items;
+  })();
+
+  const paidPercentage =
+    order && order.monto_total_usd > 0
+      ? (order.monto_pagado_usd / order.monto_total_usd) * 100
+      : 0;
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title={idCorto(pedido.id)}
-        subtitle={pedido.producto}
+        title={getShortOrderId(order.id)}
         action={
-          <div className="flex items-center gap-1">
-            <Badge tone={ESTADO_PEDIDO_TONE[pedido.estado]}>
-              {ESTADO_PEDIDO_LABELS[pedido.estado]}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Badge tone={ESTADO_PEDIDO_TONE[order.estado]}>
+              {ESTADO_PEDIDO_LABELS[order.estado]}
             </Badge>
-            <CardMenu items={accionesSecundarias} />
+            <Badge tone={TIPO_VENTA_TONE[order.tipo_venta]}>
+              {order.tipo_venta === "credito" ? "Crédito" : "Contado"}
+            </Badge>
+            <CardMenu items={secondaryActions} />
           </div>
         }
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="flex flex-col gap-4 lg:col-span-5 lg:sticky lg:top-20">
-          <PedidoInfoHeader
-            pedido={pedido}
-            cliente={cliente}
-            nombrePerfil={nombrePerfil}
+          <OrderInfoHeader
+            order={order}
+            customer={customer}
+            getProfileName={getProfileName}
+            vehicleStock={vehicleStock}
           />
 
-          {muestraAsignacion ? (
+          {order.items && order.items.length > 0 ? (
+            <Card className="flex flex-col gap-3 p-4 sm:p-5 bg-surface shadow-card">
+              <div className="flex items-center justify-between pb-2 border-b border-border/50">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                  Renglones del Pedido ({order.items.length})
+                </span>
+                <span className="text-xs font-semibold text-foreground">
+                  {formatNumber(order.cantidad)} cajas
+                </span>
+              </div>
+              <div className="flex flex-col divide-y divide-border/40">
+                {order.items.map((it) => (
+                  <div key={it.id} className="flex items-center justify-between py-2 text-xs">
+                    <div className="flex flex-col min-w-0 flex-1 pr-2">
+                      <span className="font-bold text-foreground truncate">{it.producto_nombre}</span>
+                      <span className="text-muted text-xs">
+                        {formatNumber(it.cantidad)} {it.cantidad === 1 ? "caja" : "cajas"}
+                        {showAmounts ? ` · ${formatUsd(it.precio_unitario_usd)} c/u` : ""}
+                      </span>
+                    </div>
+                    {showAmounts ? (
+                      <span className="font-bold text-foreground shrink-0">{formatUsd(it.subtotal_usd)}</span>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ) : null}
+
+          {showCollectorAssignment ? (
             <Card className="flex flex-col gap-3 p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-foreground">Cobrador de esta deuda</span>
-                <Badge tone={pedido.cobrador_asignado_id ? "info" : "neutral"}>
-                  {pedido.cobrador_asignado_id
-                    ? nombrePerfil(pedido.cobrador_asignado_id)
+                <Badge tone={order.cobrador_asignado_id ? "info" : "neutral"}>
+                  {order.cobrador_asignado_id
+                    ? getProfileName(order.cobrador_asignado_id)
                     : "Sin asignar"}
                 </Badge>
               </div>
@@ -255,12 +360,12 @@ export default function PedidoDetallePage() {
               >
                 <Select
                   id="cobrador-pedido"
-                  value={pedido.cobrador_asignado_id ?? ""}
-                  disabled={procesando}
-                  onChange={(e) => void guardarCobrador(e.target.value)}
+                  value={order.cobrador_asignado_id ?? ""}
+                  disabled={processing}
+                  onChange={(e) => void saveCollector(e.target.value)}
                 >
                   <option value="">Sin cobrador</option>
-                  {cobradores.map((c) => (
+                  {collectors.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
@@ -270,92 +375,242 @@ export default function PedidoDetallePage() {
             </Card>
           ) : null}
 
-          {verMontos ? (
-            <Card className="flex flex-col gap-3.5 p-4 sm:p-5">
-              <div className="flex items-baseline justify-between gap-3 pb-1">
-                <span className="text-sm text-muted">Monto total</span>
-                <span className="text-2xl sm:text-3xl font-bold text-foreground">{usd(pedido.monto_total_usd)}</span>
+          {showAmounts ? (
+            <Card className="flex flex-col gap-4 p-4 sm:p-5 bg-surface shadow-card">
+              {(() => {
+                const totalEq = formatWithEquivalent(order.monto_total_usd);
+                const paidEq = formatWithEquivalent(order.monto_pagado_usd);
+                const balanceEq = formatWithEquivalent(pendingBalance);
+
+                return (
+                  <>
+                    <div className="flex items-baseline justify-between gap-3 pb-1 border-b border-border/50">
+                      <span className="text-xs uppercase font-bold tracking-wider text-muted">
+                        Total facturado
+                      </span>
+                      <div className="flex flex-col items-end">
+                        <span className="text-2xl sm:text-3xl font-black text-foreground">
+                          {totalEq.principal}
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold text-muted">
+                          {totalEq.ves}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="flex flex-col justify-between rounded-2xl bg-surface-muted/50 p-3 border border-border/60">
+                        <span className="text-xs font-semibold text-muted">Pagado</span>
+                        <div className="flex flex-col pt-1">
+                          <span className="text-lg sm:text-xl font-black text-success">
+                            {paidEq.principal}
+                          </span>
+                          {order.monto_pagado_usd > 0 ? (
+                            <span className="text-[11px] sm:text-xs font-semibold text-muted">
+                              {paidEq.ves}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col justify-between rounded-2xl bg-surface-muted/50 p-3 border border-border/60">
+                        <span className="text-xs font-semibold text-muted">Saldo pendiente</span>
+                        <div className="flex flex-col pt-1">
+                          <span
+                            className={cn(
+                              "text-lg sm:text-xl font-black",
+                              pendingBalance > 0
+                                ? order.deuda_estado === "vencido"
+                                  ? "text-danger"
+                                  : "text-amber-600 dark:text-amber-400"
+                                : "text-success",
+                            )}
+                          >
+                            {pendingBalance > 0 ? balanceEq.principal : "Al día"}
+                          </span>
+                          {pendingBalance > 0 ? (
+                            <span className="text-[11px] sm:text-xs font-semibold text-muted">
+                              {balanceEq.ves}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+
+              <div className="flex flex-col gap-1.5 pt-0.5">
+                <div className="flex items-center justify-between text-xs text-muted">
+                  <span className="font-medium">Progreso de cobro</span>
+                  <span className="font-bold text-foreground">{paidPercentage.toFixed(0)}%</span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-border/80 overflow-hidden">
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-all duration-300",
+                      paidPercentage >= 100
+                        ? "bg-success"
+                        : paidPercentage > 0
+                          ? "bg-primary"
+                          : "bg-transparent",
+                    )}
+                    style={{ width: `${Math.min(100, Math.max(0, paidPercentage))}%` }}
+                  />
+                </div>
               </div>
 
-              <div className="flex flex-col gap-2 text-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Pagado</span>
-                  <span className="font-semibold text-success">{usd(pedido.monto_pagado_usd)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted font-medium">Saldo pendiente</span>
-                  <span className={`font-bold text-base ${saldo > 0 ? "text-primary" : "text-foreground"}`}>
-                    {usd(saldo)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2 rounded-2xl bg-surface-muted/70 p-3 sm:p-3.5 text-sm">
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted">Desglose</span>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Tipo de venta</span>
-                  <span className="font-medium text-foreground">{TIPO_VENTA_LABELS[pedido.tipo_venta]}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Precio unitario</span>
-                  <span className="font-medium text-foreground">{usd(pedido.precio_unitario_usd)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Subtotal</span>
-                  <span className="font-medium text-foreground">{usd(pedido.subtotal_usd)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Descuento</span>
-                  <span className="font-medium text-foreground">− {usd(pedido.descuento_usd)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">IVA incluido ({pedido.iva_pct}%)</span>
-                  <span className="font-medium text-foreground">{usd(pedido.iva_usd)}</span>
-                </div>
-                {pedido.recargo_mora_usd > 0 ? (
+              <details className="group rounded-2xl bg-surface-muted/60 border border-border/70 p-3 text-sm transition-all">
+                <summary className="cursor-pointer font-bold text-xs uppercase tracking-wider text-muted flex items-center justify-between list-none">
+                  <span>Desglose de cálculo e impuestos</span>
+                  <ChevronDown
+                    className="h-4 w-4 text-muted transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="flex flex-col gap-2 pt-3 mt-2 border-t border-border/50 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted">Recargo por mora</span>
-                    <span className="font-medium text-danger">{usd(pedido.recargo_mora_usd)}</span>
+                    <span className="text-muted">Tipo de venta</span>
+                    <span className="font-medium text-foreground">
+                      {TIPO_VENTA_LABELS[order.tipo_venta]}
+                    </span>
                   </div>
-                ) : null}
-              </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">Precio unitario</span>
+                    <span className="font-medium text-foreground">
+                      {formatRef(order.precio_unitario_usd)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">Subtotal</span>
+                    <span className="font-medium text-foreground">{formatRef(order.subtotal_usd)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">Descuento aplicado</span>
+                    <span className="font-medium text-foreground">− {formatRef(order.descuento_usd)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">IVA incluido ({order.iva_pct}%)</span>
+                    <span className="font-medium text-foreground">{formatRef(order.iva_usd)}</span>
+                  </div>
+                  {order.recargo_mora_usd > 0 ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted">Recargo por mora</span>
+                      <span className="font-medium text-danger">{formatRef(order.recargo_mora_usd)}</span>
+                    </div>
+                  ) : null}
+                </div>
+              </details>
+
+              {canCloseManually ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl bg-warning/10 border border-warning/30 mt-1">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <AlertTriangle className="h-4 w-4 text-warning shrink-0" aria-hidden="true" />
+                    <div className="flex flex-col text-xs">
+                      <span className="font-bold text-foreground">Saldo residual condonable</span>
+                      <span className="text-muted">El saldo de {formatRef(pendingBalance)} está debajo del umbral de cierre manual ({formatRef(closeThreshold)}).</span>
+                    </div>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="min-h-[44px] px-3.5 text-xs font-bold shrink-0 border-warning/40 hover:bg-warning/20 self-start sm:self-auto"
+                    onClick={() => setModal("cerrar_manual")}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 text-warning shrink-0" aria-hidden="true" />
+                    Cerrar cuenta ({formatRef(pendingBalance)})
+                  </Button>
+                </div>
+              ) : null}
             </Card>
           ) : null}
 
-          {puedeAprobar || puedeEntregar || puedeCobrar ? (
+          {user?.role === "promotor" ? (
+            <div className="rounded-2xl border border-primary/20 bg-primary-soft/30 p-3.5 text-xs text-muted flex items-center gap-2.5">
+              <Package className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-bold text-foreground">Seguimiento de entrega</p>
+                <p className="text-muted mt-0.5">
+                  {order.estado === "captado"
+                    ? "Tu pedido está a la espera de evaluación por el supervisor."
+                    : order.estado === "evaluado"
+                      ? `El supervisor (${getProfileName(order.supervisor_id)}) procesará la entrega en ruta.`
+                      : order.estado === "entregado"
+                        ? "Mercadería entregada al cliente con éxito."
+                        : "Pedido finalizado."}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {canApprove || canDeliver || canCollect ? (
             <div className="flex flex-col gap-2">
-              {puedeAprobar ? (
+              {canApprove ? (
                 <Button
                   size="lg"
                   variant="success"
                   fullWidth
-                  disabled={procesando}
-                  onClick={() => cambiarEstado("evaluado", { supervisor_id: user.role === "supervisor" ? user.id : pedido.supervisor_id })}
+                  disabled={processing}
+                  className="min-h-12 shadow-sm"
+                  onClick={() =>
+                    changeStatus("evaluado", {
+                      supervisor_id:
+                        user.role === "supervisor" ? user.id : order.supervisor_id,
+                    })
+                  }
                 >
-                  <CheckCircle2 className="h-5 w-5" aria-hidden />
+                  <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                   Aprobar pedido
                 </Button>
-              ) : puedeEntregar ? (
+              ) : canDeliver ? (
                 <Button
                   size="lg"
                   fullWidth
-                  disabled={procesando}
+                  disabled={processing}
+                  className="min-h-12 shadow-sm"
                   onClick={() => {
-                    if (esGerencia) {
-                      setErrorEntrega(null);
+                    if (isManagement) {
+                      setDeliveryError(null);
                       setModal("entregar");
                       return;
                     }
-                    void entregar();
+                    void handleDeliver();
                   }}
                 >
-                  <PackageCheck className="h-5 w-5" aria-hidden />
+                  <PackageCheck className="h-5 w-5" aria-hidden="true" />
                   Registrar entrega
                 </Button>
-              ) : puedeCobrar ? (
-                <Button size="lg" fullWidth onClick={() => setModal("cobrar")}>
-                  <CreditCard className="h-5 w-5" aria-hidden />
-                  Cobrar saldo ({usd(saldo)})
+              ) : canCollect ? (
+                <>
+                  <Button size="lg" fullWidth onClick={() => setModal("cobrar")}>
+                    <CreditCard className="h-5 w-5" aria-hidden />
+                    Cobrar saldo ({formatUsd(pendingBalance)})
+                  </Button>
+                  {canCloseManually ? (
+                    <Button
+                      size="md"
+                      variant="secondary"
+                      fullWidth
+                      disabled={processing}
+                      className="font-bold gap-2 text-warning border-warning/30"
+                      onClick={() => setModal("cerrar_manual")}
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden />
+                      Cerrar cuenta y condonar {formatUsd(pendingBalance)}
+                    </Button>
+                  ) : null}
+                </>
+              ) : canCloseManually ? (
+                <Button
+                  size="md"
+                  variant="secondary"
+                  fullWidth
+                  disabled={processing}
+                  className="font-bold gap-2 text-warning border-warning/30"
+                  onClick={() => setModal("cerrar_manual")}
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden />
+                  Cerrar cuenta y condonar {formatUsd(pendingBalance)}
                 </Button>
               ) : null}
             </div>
@@ -363,122 +618,194 @@ export default function PedidoDetallePage() {
         </div>
 
         <div className="flex flex-col gap-5 lg:col-span-7">
-          {verMontos ? (
+          {showAmounts ? (
             <section className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between gap-2">
                 <h2 className="text-lg font-semibold text-foreground">Pagos</h2>
                 <span className="text-xs text-muted">
-                  {cobros.length === 0
+                  {payments.length === 0
                     ? "Sin pagos todavía"
-                    : `${cobros.length} ${cobros.length === 1 ? "pago" : "pagos"}`}
+                    : `${payments.length} ${payments.length === 1 ? "pago" : "pagos"}`}
                 </span>
               </div>
 
-              <PedidoCobrosList
-                pedido={pedido}
-                cobros={cobros}
-                nombrePerfil={nombrePerfil}
-                editaCobros={editaCobros}
-                verificaCobros={verificaCobros}
-                onEditarCobro={(c) => setCobroParaEditar(c)}
-                onAlternarVerificado={(c) => void alternarVerificacionCobro(c.id, c.verificado)}
-                mostrarTodos={pagosExpandidosPara === id}
-                onToggleMostrarTodos={() =>
-                  setPagosExpandidosPara((prev) => (prev === id ? null : id))
+              <OrderPaymentsList
+                order={order}
+                payments={payments}
+                getProfileName={getProfileName}
+                canEditPayments={canEditPayments}
+                canVerifyPayments={canVerifyPayments}
+                onEditPayment={(c) => setPaymentToEdit(c)}
+                onDeletePayment={(c) => setPaymentToDelete(c)}
+                onToggleVerified={(c) => void togglePaymentVerification(c.id, c.verificado)}
+                onViewReceipt={(c) => setPaymentForReceipt(c)}
+                showAll={expandedPaymentsForOrderId === id}
+                onToggleShowAll={() =>
+                  setExpandedPaymentsForOrderId((prev: string | null) => (prev === id ? null : id))
                 }
               />
             </section>
           ) : null}
 
-          <PedidoHistorialTimeline
-            historial={historial}
-            nombrePerfil={nombrePerfil}
+          <OrderHistoryTimeline
+            history={history}
+            getProfileName={getProfileName}
           />
         </div>
       </div>
 
-      <ModalRechazarPedido
+      <RejectOrderModal
         open={modal === "rechazar"}
-        motivo={motivo}
-        onMotivoChange={setMotivo}
-        onConfirm={() => cambiarEstado("rechazado", { motivo: motivo || null })}
+        reason={reason}
+        onReasonChange={setReason}
+        onConfirm={() => changeStatus("cancelado", { motivo: reason || null })}
         onClose={() => setModal(null)}
-        procesando={procesando}
+        processing={processing}
       />
 
-      <ModalEntregarPedido
+      <DeliverOrderModal
         open={modal === "entregar"}
-        supervisorId={supervisorEntregaId}
-        supervisores={supervisores}
-        error={errorEntrega}
+        supervisorId={deliverySupervisorId}
+        supervisors={supervisors}
+        error={deliveryError}
         onSupervisorChange={(val) => {
-          setSupervisorEntregaId(val);
-          setErrorEntrega(null);
+          setDeliverySupervisorId(val);
+          setDeliveryError(null);
         }}
-        onConfirm={() => void entregar()}
+        onConfirm={() => void handleDeliver()}
         onClose={() => setModal(null)}
-        procesando={procesando}
+        processing={processing}
       />
 
-      <ModalCancelarPedido
+      <CancelOrderModal
         open={modal === "cancelar"}
-        motivo={motivo}
-        onMotivoChange={setMotivo}
-        onConfirm={() => cambiarEstado("cancelado", { motivo: motivo || null })}
+        reason={reason}
+        onReasonChange={setReason}
+        onConfirm={() => changeStatus("cancelado", { motivo: reason || null })}
         onClose={() => setModal(null)}
-        procesando={procesando}
+        processing={processing}
       />
 
-      <ModalEditarDescuento
+      <EditDiscountModal
         open={modal === "descuento"}
-        descuento={nuevoDescuento}
-        descuentoActual={pedido.descuento_usd}
-        onDescuentoChange={setNuevoDescuento}
-        onConfirm={() => void guardarDescuento()}
+        discount={newDiscount}
+        currentDiscount={order.descuento_usd}
+        onDiscountChange={setNewDiscount}
+        onConfirm={() => void saveDiscount()}
         onClose={() => setModal(null)}
-        procesando={procesando}
+        processing={processing}
       />
 
       <Modal open={modal === "cobrar"} titulo="Registrar cobro" onClose={() => setModal(null)}>
-        <CobroForm
-          pedidos={[pedido]}
-          pedidoIdInicial={pedido.id}
-          nombreCliente={() => cliente?.nombre ?? "Cliente"}
-          onGuardado={() => {
+        <PaymentForm
+          orders={[order]}
+          initialOrderId={order.id}
+          getCustomerName={() => customer?.nombre ?? "Cliente"}
+          onSaved={() => {
             setModal(null);
-            void cargar();
+            void reload();
           }}
         />
       </Modal>
 
       <Modal
-        open={Boolean(cobroParaEditar)}
+        open={Boolean(paymentToEdit)}
         titulo="Editar cobro"
-        onClose={() => setCobroParaEditar(null)}
+        onClose={() => setPaymentToEdit(null)}
       >
-        {cobroParaEditar ? (
-          <CobroForm
-            pedidos={[pedido]}
-            cobroInicial={cobroParaEditar}
-            nombreCliente={() => cliente?.nombre ?? "Cliente"}
-            onGuardado={() => {
-              setCobroParaEditar(null);
-              void cargar();
+        {paymentToEdit ? (
+          <PaymentForm
+            orders={[order]}
+            initialPayment={paymentToEdit}
+            getCustomerName={() => customer?.nombre ?? "Cliente"}
+            onSaved={() => {
+              setPaymentToEdit(null);
+              void reload();
             }}
-            onCancelar={() => setCobroParaEditar(null)}
+            onCancel={() => setPaymentToEdit(null)}
           />
         ) : null}
       </Modal>
 
-      <ModalEliminarPedido
-        open={modal === "eliminar_pedido_confirm"}
-        pedidoId={pedido.id}
-        clienteNombre={cliente?.nombre ?? "Cliente"}
-        error={errorEliminar}
-        onConfirm={() => void confirmarEliminarPedido(() => router.push("/pedidos"))}
-        onClose={() => setModal(null)}
-        eliminando={eliminando}
+      <Modal
+        open={Boolean(paymentToDelete)}
+        titulo="Eliminar cobro"
+        onClose={() => setPaymentToDelete(null)}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-foreground">
+            Vas a eliminar el cobro de{" "}
+            <span className="font-semibold">{customer?.nombre ?? "Cliente"}</span> por{" "}
+            <span className="font-semibold">{formatRef(paymentToDelete?.monto_usd ?? 0)}</span>. El saldo del
+            pedido se recalculará.
+          </p>
+          <div className="flex gap-3">
+            <Button
+              variant="secondary"
+              className="flex-1"
+              onClick={() => setPaymentToDelete(null)}
+              disabled={processing}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              className="flex-1"
+              onClick={() => void confirmDeletePayment()}
+              disabled={processing}
+            >
+              {processing ? <Spinner className="h-5 w-5" /> : null}
+              Sí, eliminar
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <ManualCloseOrderModal
+        open={modal === "cerrar_manual"}
+        order={order}
+        reason={reason}
+        onReasonChange={setReason}
+        onConfirm={() => void manualClose(reason)}
+        onClose={() => {
+          setModal(null);
+          setReason("");
+        }}
+        processing={processing}
       />
+
+      <AssignCollectorModal
+        open={modal === "asignar_cobrador"}
+        order={order}
+        customerName={customer?.nombre}
+        collectors={collectors}
+        currentCollectorId={order.cobrador_asignado_id}
+        processing={processing}
+        onConfirm={async (collectorId) => {
+          await saveCollector(collectorId ?? "");
+        }}
+        onClose={() => setModal(null)}
+      />
+
+      <DeleteOrderModal
+        open={modal === "eliminar_pedido_confirm"}
+        orderId={order.id}
+        customerName={customer?.nombre ?? "Cliente"}
+        error={deleteError}
+        onConfirm={() => void confirmDeleteOrder(() => router.push("/pedidos"))}
+        onClose={() => setModal(null)}
+        deleting={deleting}
+      />
+
+      {paymentForReceipt ? (
+        <ReceiptModal
+          isOpen={Boolean(paymentForReceipt)}
+          onClose={() => setPaymentForReceipt(null)}
+          payment={paymentForReceipt}
+          customer={customer}
+          order={order}
+        />
+      ) : null}
     </div>
   );
 }

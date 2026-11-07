@@ -11,28 +11,28 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen, Spinner } from "@/components/ui/spinner";
-import { construirConfig, type AppConfig } from "@/lib/config";
+import { buildConfig, type AppConfig } from "@/lib/domain/config";
 import { getDataProvider } from "@/lib/data";
-import { usd } from "@/lib/format";
+import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import {
   ESTADO_PEDIDO_LABELS,
   ESTADO_PEDIDO_TONE,
   TIPO_VENTA_LABELS,
-} from "@/lib/labels";
-import { esTerminal, idCorto } from "@/lib/pedidos";
-import { puedeEditarPedido, puedeVerPedido } from "@/lib/permisos";
+} from "@/lib/utils/labels";
+import { isTerminalOrder, getShortOrderId } from "@/lib/domain/orders";
+import { canEditOrder, canViewOrder } from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
-import type { Pedido, Profile, TipoVenta } from "@/types";
-import { calcularTotalesPedido } from "@/types";
+import type { Order, Profile, TipoVenta } from "@/types";
+import { calculateOrderTotals } from "@/types";
 
-function aInputFecha(iso: string): string {
+function toDateInputValue(iso: string): string {
   return iso.slice(0, 10);
 }
 
-function sumarDias(iso: string, dias: number): string {
+function addDaysToIso(iso: string, days: number): string {
   const d = new Date(iso);
   d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() + dias);
+  d.setDate(d.getDate() + days);
   return d.toISOString();
 }
 
@@ -41,87 +41,100 @@ export default function EditarPedidoPage() {
   const id = params.id;
   const { user } = useSession();
   const router = useRouter();
+  const { formatRef, formatWithEquivalent } = useCurrencyRef();
 
-  const [pedido, setPedido] = useState<Pedido | null | undefined>(undefined);
-  const [supervisores, setSupervisores] = useState<Profile[]>([]);
-  const [promotores, setPromotores] = useState<Profile[]>([]);
+  const [order, setOrder] = useState<Order | null | undefined>(undefined);
+  const [supervisors, setSupervisors] = useState<Profile[]>([]);
+  const [promoters, setPromoters] = useState<Profile[]>([]);
   const [config, setConfig] = useState<AppConfig | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  const [errores, setErrores] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const [cantidad, setCantidad] = useState("");
-  const [precio, setPrecio] = useState("");
+  const [quantity, setQuantity] = useState("");
+  const [unitPrice, setUnitPrice] = useState("");
   const [ivaPct, setIvaPct] = useState("");
-  const [descuento, setDescuento] = useState("0");
-  const [tipoVenta, setTipoVenta] = useState<TipoVenta>("credito");
+  const [discount, setDiscount] = useState("0");
+  const [saleType, setSaleType] = useState<TipoVenta>("credito");
   const [supervisorId, setSupervisorId] = useState("");
-  const [promotorId, setPromotorId] = useState("");
-  const [diasCredito, setDiasCredito] = useState("15");
-  const [fechaPedido, setFechaPedido] = useState("");
-  const [fechaVencimiento, setFechaVencimiento] = useState("");
+  const [promoterId, setPromoterId] = useState("");
+  const [creditDays, setCreditDays] = useState("15");
+  const [orderDate, setOrderDate] = useState("");
+  const [dueDate, setDueDate] = useState("");
 
-  const cargar = useCallback(() => {
+  const loadData = useCallback(() => {
     const provider = getDataProvider();
     Promise.all([
       provider.listPedidos(),
       provider.listProfiles("supervisor"),
       provider.listProfiles("promotor"),
       provider.getConfig(),
-    ]).then(([pedidos, sups, proms, cfgRows]) => {
-      const encontrado = pedidos.find((p) => p.id === id) ?? null;
-      setPedido(encontrado);
-      setSupervisores(sups);
-      setPromotores(proms);
-      setConfig(construirConfig(cfgRows));
-      if (encontrado) {
-        setCantidad(String(encontrado.cantidad));
-        setPrecio(String(encontrado.precio_unitario_usd));
-        setIvaPct(String(encontrado.iva_pct));
-        setDescuento(String(encontrado.descuento_usd));
-        setTipoVenta(encontrado.tipo_venta);
-        setSupervisorId(encontrado.supervisor_id ?? "");
-        setPromotorId(encontrado.promotor_id);
-        setDiasCredito(String(encontrado.dias_credito));
-        setFechaPedido(aInputFecha(encontrado.fecha_pedido));
-        setFechaVencimiento(aInputFecha(encontrado.fecha_vencimiento));
+    ]).then(([ordersList, sups, proms, cfgRows]) => {
+      const found = ordersList.find((p) => p.id === id) ?? null;
+      setOrder(found);
+      setSupervisors(sups);
+      setPromoters(proms);
+      setConfig(buildConfig(cfgRows));
+      if (found) {
+        setQuantity(String(found.cantidad));
+        setUnitPrice(String(found.precio_unitario_usd));
+        setIvaPct(String(found.iva_pct));
+        setDiscount(String(found.descuento_usd));
+        setSaleType(found.tipo_venta);
+        setSupervisorId(found.supervisor_id ?? "");
+        setPromoterId(found.promotor_id);
+        setCreditDays(String(found.dias_credito));
+        setOrderDate(toDateInputValue(found.fecha_pedido));
+        setDueDate(toDateInputValue(found.fecha_vencimiento));
       }
     });
   }, [id]);
 
   useEffect(() => {
-    cargar();
-  }, [cargar]);
+    loadData();
+  }, [loadData]);
 
-  const totales = useMemo(() => {
-    return calcularTotalesPedido({
-      precioUnitario: Number(precio) || 0,
-      cantidad: Number(cantidad) || 0,
-      descuento: Number(descuento) || 0,
+  const totals = useMemo(() => {
+    return calculateOrderTotals({
+      precioUnitario: Number(unitPrice) || 0,
+      cantidad: Number(quantity) || 0,
+      descuento: Number(discount) || 0,
       ivaPct: Number(ivaPct) || 0,
-      recargoMora: pedido?.recargo_mora_usd ?? 0,
+      recargoMora: order?.recargo_mora_usd ?? 0,
     });
-  }, [precio, cantidad, descuento, ivaPct, pedido]);
+  }, [unitPrice, quantity, discount, ivaPct, order]);
 
-  const cambios = useMemo(() => {
-    if (!pedido) return false;
+  const hasChanges = useMemo(() => {
+    if (!order) return false;
     return (
-      String(pedido.cantidad) !== cantidad ||
-      String(pedido.precio_unitario_usd) !== precio ||
-      String(pedido.iva_pct) !== ivaPct ||
-      String(pedido.descuento_usd) !== descuento ||
-      pedido.tipo_venta !== tipoVenta ||
-      (pedido.supervisor_id ?? "") !== supervisorId ||
-      pedido.promotor_id !== promotorId ||
-      String(pedido.dias_credito) !== diasCredito ||
-      aInputFecha(pedido.fecha_pedido) !== fechaPedido ||
-      aInputFecha(pedido.fecha_vencimiento) !== fechaVencimiento
+      String(order.cantidad) !== quantity ||
+      String(order.precio_unitario_usd) !== unitPrice ||
+      String(order.iva_pct) !== ivaPct ||
+      String(order.descuento_usd) !== discount ||
+      order.tipo_venta !== saleType ||
+      (order.supervisor_id ?? "") !== supervisorId ||
+      order.promotor_id !== promoterId ||
+      String(order.dias_credito) !== creditDays ||
+      toDateInputValue(order.fecha_pedido) !== orderDate ||
+      toDateInputValue(order.fecha_vencimiento) !== dueDate
     );
-  }, [pedido, cantidad, precio, ivaPct, descuento, tipoVenta, supervisorId, promotorId, diasCredito, fechaPedido, fechaVencimiento]);
+  }, [
+    order,
+    quantity,
+    unitPrice,
+    ivaPct,
+    discount,
+    saleType,
+    supervisorId,
+    promoterId,
+    creditDays,
+    orderDate,
+    dueDate,
+  ]);
 
   if (!user) return <LoadingScreen />;
-  if (pedido === undefined) return <LoadingScreen label="Cargando pedido…" />;
+  if (order === undefined) return <LoadingScreen label="Cargando pedido…" />;
 
-  if (pedido === null) {
+  if (order === null) {
     return (
       <div className="flex flex-col gap-4">
         <PageHeader title="Editar pedido" />
@@ -135,10 +148,10 @@ export default function EditarPedidoPage() {
     );
   }
 
-  const terminal = esTerminal(pedido.estado);
-  const esGerencia = user.role === "owner" || user.role === "admin";
+  const isTerminal = isTerminalOrder(order.estado);
+  const isManagement = user.role === "owner" || user.role === "admin";
 
-  if (!puedeVerPedido(user.role, user.id, pedido)) {
+  if (!canViewOrder(user.role, user.id, order)) {
     return (
       <div className="flex flex-col gap-4">
         <PageHeader title="Editar pedido" />
@@ -152,15 +165,15 @@ export default function EditarPedidoPage() {
     );
   }
 
-  if (!puedeEditarPedido(user.role, user.id, pedido) || terminal || !config) {
+  if (!canEditOrder(user.role, user.id, order) || isTerminal || !config) {
     return (
       <div className="flex flex-col gap-4">
-        <PageHeader title="Editar pedido" subtitle={idCorto(pedido.id)} />
+        <PageHeader title="Editar pedido" subtitle={getShortOrderId(order.id)} />
         <EmptyState
           icon={Ban}
-          title={terminal ? "Este pedido ya no se puede editar" : "No puedes editar este pedido"}
+          title={isTerminal ? "Este pedido ya no se puede editar" : "No puedes editar este pedido"}
           description={
-            terminal
+            isTerminal
               ? "Los pedidos rechazados, cancelados o saldados quedan cerrados. Si necesitas corregir algo, consulta a supervisión."
               : "Solo el personal con supervisión o el promotor dueño del pedido pueden editarlo."
           }
@@ -170,61 +183,66 @@ export default function EditarPedidoPage() {
     );
   }
 
-  async function guardar() {
-    const nuevos: Record<string, string> = {};
+  async function handleSave() {
+    const nextErrors: Record<string, string> = {};
 
-    if (esGerencia && !promotorId) {
-      nuevos.captador = "Elige quién captó el pedido.";
+    if (isManagement && !promoterId) {
+      nextErrors.captador = "Elige quién captó el pedido.";
     }
 
-    const cant = Number(cantidad);
-    if (!cantidad.trim() || !Number.isInteger(cant) || cant <= 0) {
-      nuevos.cantidad = "Escribe una cantidad de unidades (número entero mayor a 0).";
+    const parsedQty = Number(quantity);
+    if (!quantity.trim() || !Number.isInteger(parsedQty) || parsedQty <= 0) {
+      nextErrors.cantidad = "Escribe una cantidad de unidades (número entero mayor a 0).";
     }
-    const precioNum = Number(precio);
-    if (!precio.trim() || Number.isNaN(precioNum) || precioNum < 0) {
-      nuevos.precio = "El precio unitario debe ser un número igual o mayor a 0.";
+    const parsedPrice = Number(unitPrice);
+    if (!unitPrice.trim() || Number.isNaN(parsedPrice) || parsedPrice < 0) {
+      nextErrors.precio = "El precio unitario debe ser un número igual o mayor a 0.";
     }
-    const dias = Number(diasCredito);
-    if (tipoVenta === "credito" && (!diasCredito.trim() || !Number.isInteger(dias) || dias <= 0)) {
-      nuevos.diasCredito = "El plazo debe ser un número de días mayor a 0.";
+    const parsedDays = Number(creditDays);
+    if (
+      saleType === "credito" &&
+      (!creditDays.trim() || !Number.isInteger(parsedDays) || parsedDays <= 0)
+    ) {
+      nextErrors.diasCredito = "El plazo debe ser un número de días mayor a 0.";
     }
-    const d = Number(descuento);
-    if (Number.isNaN(d) || d < 0) nuevos.descuento = "El descuento debe ser 0 o mayor.";
-    if (!fechaPedido) nuevos.fechaPedido = "Indica la fecha del pedido.";
-    if (!fechaVencimiento) nuevos.fechaVencimiento = "Indica la fecha de vencimiento.";
-    if (fechaPedido && fechaVencimiento && fechaVencimiento < fechaPedido) {
-      nuevos.fechaVencimiento = "El vencimiento no puede ser antes de la fecha del pedido.";
+    const parsedDiscount = Number(discount);
+    if (Number.isNaN(parsedDiscount) || parsedDiscount < 0) {
+      nextErrors.descuento = "El descuento debe ser 0 o mayor.";
     }
-    setErrores(nuevos);
-    if (Object.keys(nuevos).length > 0) return;
+    if (!orderDate) nextErrors.fechaPedido = "Indica la fecha del pedido.";
+    if (!dueDate) nextErrors.fechaVencimiento = "Indica la fecha de vencimiento.";
+    if (orderDate && dueDate && dueDate < orderDate) {
+      nextErrors.fechaVencimiento = "El vencimiento no puede ser antes de la fecha del pedido.";
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
 
-    setEnviando(true);
+    setSubmitting(true);
     try {
       await getDataProvider().updatePedido(id, {
-        cantidad: cant,
-        precio_unitario_usd: precioNum,
+        cantidad: parsedQty,
+        precio_unitario_usd: parsedPrice,
         iva_pct: Number(ivaPct) || 0,
-        descuento_usd: d,
-        tipo_venta: tipoVenta,
+        descuento_usd: parsedDiscount,
+        tipo_venta: saleType,
         supervisor_id: supervisorId || null,
-        ...(esGerencia ? { promotor_id: promotorId } : {}),
-        dias_credito: dias,
-        fecha_pedido: new Date(`${fechaPedido}T12:00:00`).toISOString(),
-        fecha_vencimiento: new Date(`${fechaVencimiento}T12:00:00`).toISOString(),
+        ...(isManagement ? { promotor_id: promoterId } : {}),
+        dias_credito: parsedDays,
+        fecha_pedido: new Date(`${orderDate}T12:00:00`).toISOString(),
+        fecha_vencimiento: new Date(`${dueDate}T12:00:00`).toISOString(),
       });
       router.push(`/pedidos/${id}`);
     } finally {
-      setEnviando(false);
+      setSubmitting(false);
     }
   }
 
-  function cambiarDias(valor: string) {
-    setDiasCredito(valor);
-    const dias = Number(valor);
-    if (Number.isInteger(dias) && dias > 0 && pedido) {
-      const base = pedido.fecha_entrega ?? `${fechaPedido}T12:00:00`;
-      setFechaVencimiento(aInputFecha(sumarDias(base, dias)));
+  function handleChangeCreditDays(value: string) {
+    setCreditDays(value);
+    const days = Number(value);
+    if (Number.isInteger(days) && days > 0 && order) {
+      const base = order.fecha_entrega ?? `${orderDate}T12:00:00`;
+      setDueDate(toDateInputValue(addDaysToIso(base, days)));
     }
   }
 
@@ -232,8 +250,8 @@ export default function EditarPedidoPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Editar pedido"
-        subtitle={pedido.producto}
-        action={<Badge tone={ESTADO_PEDIDO_TONE[pedido.estado]}>{ESTADO_PEDIDO_LABELS[pedido.estado]}</Badge>}
+        subtitle={order.producto}
+        action={<Badge tone={ESTADO_PEDIDO_TONE[order.estado]}>{ESTADO_PEDIDO_LABELS[order.estado]}</Badge>}
       />
 
       <p className="rounded-xl bg-surface-muted p-3 text-sm text-muted">
@@ -244,22 +262,22 @@ export default function EditarPedidoPage() {
         <h2 className="text-lg font-semibold text-foreground">Venta</h2>
 
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Cantidad de unidades" htmlFor="cantidad" required error={errores.cantidad}>
+          <Field label="Cantidad de unidades" htmlFor="cantidad" required error={errors.cantidad}>
             <Input
               id="cantidad"
               inputMode="numeric"
-              value={cantidad}
-              onChange={(e) => setCantidad(e.target.value)}
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
               placeholder="Ej: 10"
             />
           </Field>
 
-          <Field label="Precio unitario (USD)" htmlFor="precio" required error={errores.precio}>
+          <Field label="Precio unitario (USD)" htmlFor="precio" required error={errors.precio}>
             <Input
               id="precio"
               inputMode="decimal"
-              value={precio}
-              onChange={(e) => setPrecio(e.target.value)}
+              value={unitPrice}
+              onChange={(e) => setUnitPrice(e.target.value)}
             />
           </Field>
 
@@ -270,10 +288,10 @@ export default function EditarPedidoPage() {
                 <button
                   key={t}
                   type="button"
-                  onClick={() => setTipoVenta(t)}
-                  aria-pressed={tipoVenta === t}
+                  onClick={() => setSaleType(t)}
+                  aria-pressed={saleType === t}
                   className={
-                    tipoVenta === t
+                    saleType === t
                       ? "min-h-11 rounded-2xl bg-primary-soft px-3 text-sm font-semibold text-primary"
                       : "min-h-11 rounded-2xl bg-surface-muted px-3 text-sm font-medium text-muted hover:bg-border/70"
                   }
@@ -293,30 +311,30 @@ export default function EditarPedidoPage() {
             />
           </Field>
 
-          <Field label="Descuento (USD)" htmlFor="descuento" error={errores.descuento}>
+          <Field label="Descuento (USD)" htmlFor="descuento" error={errors.descuento}>
             <Input
               id="descuento"
               inputMode="decimal"
-              value={descuento}
-              onChange={(e) => setDescuento(e.target.value)}
+              value={discount}
+              onChange={(e) => setDiscount(e.target.value)}
             />
           </Field>
 
-          {esGerencia ? (
+          {isManagement ? (
             <Field
               label="Captado por"
               htmlFor="captador"
               required
-              error={errores.captador}
+              error={errors.captador}
               hint="Promotor responsable de la venta."
             >
               <Select
                 id="captador"
-                value={promotorId}
-                onChange={(e) => setPromotorId(e.target.value)}
+                value={promoterId}
+                onChange={(e) => setPromoterId(e.target.value)}
               >
                 <option value="">Selecciona quién captó</option>
-                {promotores.map((p) => (
+                {promoters.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
@@ -332,7 +350,7 @@ export default function EditarPedidoPage() {
               onChange={(e) => setSupervisorId(e.target.value)}
             >
               <option value="">Sin asignar</option>
-              {supervisores.map((s) => (
+              {supervisors.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
@@ -346,12 +364,12 @@ export default function EditarPedidoPage() {
         <h2 className="text-lg font-semibold text-foreground">Fechas y plazo</h2>
 
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Fecha del pedido" htmlFor="fecha-pedido" required error={errores.fechaPedido}>
+          <Field label="Fecha del pedido" htmlFor="fecha-pedido" required error={errors.fechaPedido}>
             <Input
               id="fecha-pedido"
               type="date"
-              value={fechaPedido}
-              onChange={(e) => setFechaPedido(e.target.value)}
+              value={orderDate}
+              onChange={(e) => setOrderDate(e.target.value)}
             />
           </Field>
 
@@ -359,28 +377,28 @@ export default function EditarPedidoPage() {
             label="Fecha de vencimiento"
             htmlFor="fecha-vencimiento"
             required
-            error={errores.fechaVencimiento}
+            error={errors.fechaVencimiento}
           >
             <Input
               id="fecha-vencimiento"
               type="date"
-              value={fechaVencimiento}
-              onChange={(e) => setFechaVencimiento(e.target.value)}
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
             />
           </Field>
 
-          {tipoVenta === "credito" ? (
+          {saleType === "credito" ? (
             <Field
               label="Plazo de crédito (días)"
               htmlFor="dias"
-              error={errores.diasCredito}
+              error={errors.diasCredito}
               hint="Al cambiarlo se ajusta la fecha de vencimiento."
             >
               <Input
                 id="dias"
                 inputMode="numeric"
-                value={diasCredito}
-                onChange={(e) => cambiarDias(e.target.value)}
+                value={creditDays}
+                onChange={(e) => handleChangeCreditDays(e.target.value)}
               />
             </Field>
           ) : null}
@@ -391,23 +409,30 @@ export default function EditarPedidoPage() {
         <h2 className="text-lg font-semibold text-foreground">Resumen</h2>
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted">Subtotal</span>
-          <span className="font-medium text-foreground">{usd(totales.subtotal)}</span>
+          <span className="font-medium text-foreground">{formatRef(totals.subtotal)}</span>
         </div>
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted">Descuento</span>
-          <span className="font-medium text-foreground">− {usd(Number(descuento) || 0)}</span>
+          <span className="font-medium text-foreground">− {formatRef(Number(discount) || 0)}</span>
         </div>
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted">IVA incluido ({Number(ivaPct) || 0}%)</span>
-          <span className="font-medium text-foreground">{usd(totales.iva)}</span>
+          <span className="font-medium text-foreground">{formatRef(totals.iva)}</span>
         </div>
         <div className="flex items-center justify-between pt-1">
           <span className="text-base font-semibold text-foreground">Total</span>
-          <span className="text-lg font-bold text-foreground">{usd(totales.total)}</span>
+          <div className="flex items-baseline gap-1.5 text-right">
+            <span className="text-lg font-bold text-foreground">
+              {formatWithEquivalent(totals.total).principal}
+            </span>
+            <span className="text-xs text-muted font-medium">
+              {formatWithEquivalent(totals.total).ves}
+            </span>
+          </div>
         </div>
-        {pedido.monto_pagado_usd > 0 ? (
+        {order.monto_pagado_usd > 0 ? (
           <p className="text-xs text-muted">
-            Ya se han pagado {usd(pedido.monto_pagado_usd)} de este pedido.
+            Ya se han pagado {formatRef(order.monto_pagado_usd)} de este pedido.
           </p>
         ) : null}
       </Card>
@@ -417,13 +442,13 @@ export default function EditarPedidoPage() {
           variant="secondary"
           size="lg"
           onClick={() => router.push(`/pedidos/${id}`)}
-          disabled={enviando}
+          disabled={submitting}
           className="flex-1"
         >
           Cancelar
         </Button>
-        <Button size="lg" onClick={guardar} disabled={enviando || !cambios} className="flex-[2]">
-          {enviando ? <Spinner className="h-5 w-5" /> : null}
+        <Button size="lg" onClick={handleSave} disabled={submitting || !hasChanges} className="flex-[2]">
+          {submitting ? <Spinner className="h-5 w-5" /> : null}
           <Save className="h-4 w-4" aria-hidden />
           Guardar cambios
         </Button>

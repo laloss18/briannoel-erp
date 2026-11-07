@@ -1,10 +1,12 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "@/lib/cn";
-import { navForRole } from "@/lib/navigation";
-import { ROLE_LABELS } from "@/lib/labels";
+import { cn } from "@/lib/utils/cn";
+import { warmUpDataCache } from "@/lib/data";
+import { getNavigationItemsForRole } from "@/lib/utils/navigation";
+import { ROLE_LABELS } from "@/lib/utils/labels";
 import { Avatar } from "@/components/ui/avatar";
 import { useSession } from "@/lib/session/session-provider";
 
@@ -12,8 +14,14 @@ export function SideNav() {
   const { user } = useSession();
   const pathname = usePathname();
 
+  useEffect(() => {
+    if (user) {
+      warmUpDataCache();
+    }
+  }, [user]);
+
   if (!user) return null;
-  const items = navForRole(user.role);
+  const items = getNavigationItemsForRole(user.role);
 
   return (
     <aside className="fixed top-0 left-0 bottom-0 z-30 hidden h-dvh w-64 shrink-0 flex-col border-r border-border bg-surface md:flex">
@@ -37,6 +45,9 @@ export function SideNav() {
               <li key={item.href}>
                 <Link
                   href={item.href}
+                  prefetch
+                  onMouseEnter={warmUpDataCache}
+                  onFocus={warmUpDataCache}
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "flex min-h-12 items-center gap-3.5 rounded-xl px-3.5 text-[15px] font-medium transition-colors duration-200",

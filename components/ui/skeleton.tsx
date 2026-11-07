@@ -1,10 +1,6 @@
 import type { HTMLAttributes } from "react";
-import { cn } from "@/lib/cn";
+import { cn } from "@/lib/utils/cn";
 
-/**
- * Primitiva de carga estructural (Skeleton) según UX_Design_Brief.md §4.9.
- * Evita saltos de layout (CLS) mientras se resuelven datos en frío.
- */
 export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
@@ -15,9 +11,6 @@ export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>
   );
 }
 
-/**
- * Esqueleto de cuadrícula de tarjetas para vistas de listado (Clientes, Pedidos, Cobros).
- */
 export function CardGridSkeleton({ count = 6 }: { count?: number }) {
   return (
     <div

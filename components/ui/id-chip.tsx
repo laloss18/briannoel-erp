@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { cn } from "@/lib/cn";
+import { cn } from "@/lib/utils/cn";
 
 export type IdChipTone = "neutral" | "primary" | "success" | "warning" | "danger";
 
@@ -19,7 +19,7 @@ export function IdChip({ className, tone = "neutral", children, ...props }: IdCh
   return (
     <span
       className={cn(
-        "font-mono text-xs font-semibold px-2 py-0.5 rounded border inline-flex items-center",
+        "font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center leading-normal",
         TONE_CLASSES[tone],
         className,
       )}

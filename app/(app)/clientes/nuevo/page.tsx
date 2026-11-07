@@ -2,19 +2,24 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban } from "lucide-react";
-import { ClienteForm, ZONA_NUEVA, type ClienteFormValues } from "@/components/clientes/cliente-form";
+import { Ban, AlertCircle } from "lucide-react";
+import {
+  CustomerForm,
+  NEW_ZONE_VALUE,
+  type CustomerFormValues,
+} from "@/components/customers/customer-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen } from "@/components/ui/spinner";
-import type { AppConfig } from "@/lib/config";
-import { construirConfig, limiteCreditoInicial } from "@/lib/config";
+import { StatusBanner } from "@/components/ui/status-banner";
+import type { AppConfig } from "@/lib/domain/config";
+import { buildConfig, getInitialCreditLimit } from "@/lib/domain/config";
 import { getDataProvider } from "@/lib/data";
-import { puedeCapturarCliente, puedeGestionarCredito } from "@/lib/permisos";
+import { canCreateCustomer, canManageCredit } from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
 import type { Estado, Municipio, Zona } from "@/types";
 
-function valoresIniciales(limite: string): ClienteFormValues {
+function createInitialValues(creditLimit: string): CustomerFormValues {
   return {
     nombre: "",
     telefono: "",
@@ -24,7 +29,7 @@ function valoresIniciales(limite: string): ClienteFormValues {
     municipio_id: "",
     zona_id: "",
     zona_nueva: "",
-    limite_credito: limite,
+    limite_credito: creditLimit,
     consentimiento: false,
     foto_fachada: null,
     foto_cliente: null,
@@ -36,14 +41,15 @@ function valoresIniciales(limite: string): ClienteFormValues {
 export default function NuevoClientePage() {
   const { user } = useSession();
   const router = useRouter();
-  const [estados, setEstados] = useState<Estado[]>([]);
-  const [municipios, setMunicipios] = useState<Municipio[]>([]);
-  const [zonas, setZonas] = useState<Zona[]>([]);
+  const [states, setStates] = useState<Estado[]>([]);
+  const [municipalities, setMunicipalities] = useState<Municipio[]>([]);
+  const [zones, setZones] = useState<Zona[]>([]);
   const [config, setConfig] = useState<AppConfig | null>(null);
-  const [enviando, setEnviando] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [generalError, setGeneralError] = useState<string | null>(null);
 
   useEffect(() => {
-    let activo = true;
+    let active = true;
     const provider = getDataProvider();
     Promise.all([
       provider.listEstados(),
@@ -51,25 +57,25 @@ export default function NuevoClientePage() {
       provider.listZonas(),
       provider.getConfig(),
     ]).then(([e, m, z, cfg]) => {
-      if (!activo) return;
-      setEstados(e);
-      setMunicipios(m);
-      setZonas(z);
-      setConfig(construirConfig(cfg));
+      if (!active) return;
+      setStates(e);
+      setMunicipalities(m);
+      setZones(z);
+      setConfig(buildConfig(cfg));
     });
     return () => {
-      activo = false;
+      active = false;
     };
   }, []);
 
-  const iniciales = useMemo(
-    () => valoresIniciales(config ? String(limiteCreditoInicial(config)) : ""),
+  const initialValues = useMemo(
+    () => createInitialValues(config ? String(getInitialCreditLimit(config)) : ""),
     [config],
   );
 
   if (!user) return <LoadingScreen />;
 
-  if (!puedeCapturarCliente(user.role)) {
+  if (!canCreateCustomer(user.role)) {
     return (
       <div className="flex flex-col gap-4">
         <PageHeader title="Capturar cliente" />
@@ -84,41 +90,44 @@ export default function NuevoClientePage() {
 
   if (!config) return <LoadingScreen label="Preparando el formulario…" />;
 
-  const gestionaCredito = puedeGestionarCredito(user.role);
+  const managesCredit = canManageCredit(user.role);
 
-  async function guardar(valores: ClienteFormValues) {
-    setEnviando(true);
+  async function handleSave(values: CustomerFormValues) {
+    setSubmitting(true);
+    setGeneralError(null);
     try {
       const provider = getDataProvider();
-      let zonaId = valores.zona_id || null;
-      if (valores.zona_id === ZONA_NUEVA) {
-        const zona = await provider.createZona({
-          municipio_id: valores.municipio_id || null,
-          nombre: valores.zona_nueva.trim(),
+      let zoneId = values.zona_id || null;
+      if (values.zona_id === NEW_ZONE_VALUE) {
+        const zone = await provider.createZona({
+          municipio_id: values.municipio_id || null,
+          nombre: values.zona_nueva.trim(),
         });
-        zonaId = zona.id;
+        zoneId = zone.id;
       }
-      const cliente = await provider.createCliente({
+      const customer = await provider.createCliente({
         user_id: user!.id,
-        nombre: valores.nombre.trim(),
-        telefono: valores.telefono.trim(),
-        cedula_tipo: valores.cedula_tipo,
-        cedula_numero: valores.cedula_numero.trim(),
-        direccion: valores.direccion.trim(),
-        latitud: Number(valores.ubicacion.latitud),
-        longitud: Number(valores.ubicacion.longitud),
-        ubicacion_fuente: valores.ubicacion.fuente ?? "manual",
-        zona_id: zonaId,
-        limite_credito: gestionaCredito ? Number(valores.limite_credito) : 0,
+        nombre: values.nombre.trim(),
+        telefono: values.telefono.trim(),
+        cedula_tipo: values.cedula_tipo,
+        cedula_numero: values.cedula_numero.trim(),
+        direccion: values.direccion.trim(),
+        latitud: Number(values.ubicacion.latitud),
+        longitud: Number(values.ubicacion.longitud),
+        ubicacion_fuente: values.ubicacion.fuente ?? "manual",
+        zona_id: zoneId,
+        limite_credito: managesCredit ? Number(values.limite_credito) : 0,
         score_crediticio: null,
-        consentimiento: valores.consentimiento,
-        foto_fachada: valores.foto_fachada,
-        foto_cliente: valores.foto_cliente,
-        foto_identidad: valores.foto_identidad,
+        consentimiento: values.consentimiento,
+        foto_fachada: values.foto_fachada,
+        foto_cliente: values.foto_cliente,
+        foto_identidad: values.foto_identidad,
       });
-      router.push(`/clientes/${cliente.id}`);
+      router.push(`/clientes/${customer.id}`);
+    } catch (err) {
+      setGeneralError(err instanceof Error ? err.message : "Error al guardar el cliente.");
     } finally {
-      setEnviando(false);
+      setSubmitting(false);
     }
   }
 
@@ -128,16 +137,21 @@ export default function NuevoClientePage() {
         title="Capturar cliente"
         subtitle="Solo el nombre, la cédula, el teléfono y la ubicación son obligatorios."
       />
-      <ClienteForm
-        modo="crear"
-        valoresIniciales={iniciales}
-        estados={estados}
-        municipios={municipios}
-        zonas={zonas}
-        puedeGestionarCredito={gestionaCredito}
-        enviando={enviando}
-        onCancelar={() => router.back()}
-        onSubmit={guardar}
+      {generalError ? (
+        <StatusBanner tone="danger" icon={AlertCircle}>
+          {generalError}
+        </StatusBanner>
+      ) : null}
+      <CustomerForm
+        mode="crear"
+        initialValues={initialValues}
+        states={states}
+        municipalities={municipalities}
+        zones={zones}
+        canManageCredit={managesCredit}
+        submitting={submitting}
+        onCancel={() => router.push("/clientes")}
+        onSubmit={handleSave}
       />
     </div>
   );

@@ -2,45 +2,48 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, Pencil, Plus, Search, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
-import { ClienteCard } from "@/components/clientes/cliente-card";
+import { MapPin, Pencil, Plus, Trash2, Users, X } from "lucide-react";
+import { CustomerCard } from "@/components/customers/customer-card";
 import { Button } from "@/components/ui/button";
+import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
+import { FilterSearchBar } from "@/components/ui/filter-search-bar";
 import { Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen } from "@/components/ui/spinner";
 import { ZoneMultiSelect } from "@/components/ui/zone-multi-select";
-import { cn } from "@/lib/cn";
 import { getDataProvider } from "@/lib/data";
-import { coincideTelefono, numero } from "@/lib/format";
+import { dataCache } from "@/lib/data/cache";
+import { matchesPhone, formatNumber } from "@/lib/utils/format";
+import { useProgressiveList } from "@/lib/hooks/use-progressive-list";
 import {
-  filtrarClientes,
-  puedeCapturarCliente,
-  puedeEditarCliente,
-  puedeEliminarCliente,
-  puedeVerMontos,
-} from "@/lib/permisos";
+  filterCustomersByPermission,
+  canCreateCustomer,
+  canEditCustomer,
+  canDeleteCustomer,
+  canViewAmounts,
+} from "@/lib/domain/permissions";
 import type { CardAction } from "@/components/ui/action-menu";
 import { useSession } from "@/lib/session/session-provider";
-import { resumenCliente } from "@/lib/clientes";
-import { DEUDA_ESTADO_LABELS } from "@/lib/labels";
-import { calcularScore } from "@/lib/score";
-import type { Cliente, DeudaEstado, Estado, Municipio, Pedido, Zona } from "@/types";
+import { buildCustomerSummariesMap } from "@/lib/domain/customers";
+import { DEUDA_ESTADO_LABELS } from "@/lib/utils/labels";
+import { calculateCreditScore } from "@/lib/domain/credit-score";
+import type { Customer, DeudaEstado, Estado, Municipio, Order, Zona } from "@/types";
 
-type Filtro = "todos" | "activos" | "inactivos";
+type StatusFilter = "todos" | "activos" | "inactivos";
 
-const FILTROS: { id: Filtro; label: string }[] = [
+const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
   { id: "todos", label: "Todos" },
   { id: "activos", label: "Activos" },
   { id: "inactivos", label: "Inactivos" },
 ];
 
-type FiltroScore = "" | "alto" | "medio" | "bajo";
-type FiltroNuevos = "" | "nuevos" | "conPedidos";
+type ScoreFilter = "" | "alto" | "medio" | "bajo";
+type OrderHistoryFilter = "" | "nuevos" | "conPedidos";
 
-export type OrdenClientes =
+export type CustomerSortOrder =
   | "nombre_asc"
   | "nombre_desc"
   | "recientes"
@@ -48,18 +51,21 @@ export type OrdenClientes =
   | "score_desc"
   | "credito_desc";
 
-interface FiltrosClientes {
+/** Backwards-compatible alias */
+export type OrdenClientes = CustomerSortOrder;
+
+interface CustomerFilters {
   estadoGeoId: string;
   zonasIds: string[];
   deuda: DeudaEstado | "";
-  score: FiltroScore;
-  nuevos: FiltroNuevos;
+  score: ScoreFilter;
+  nuevos: OrderHistoryFilter;
   desde: string;
   hasta: string;
-  orden: OrdenClientes;
+  orden: CustomerSortOrder;
 }
 
-const FILTROS_INICIALES: FiltrosClientes = {
+const INITIAL_FILTERS: CustomerFilters = {
   estadoGeoId: "",
   zonasIds: [],
   deuda: "",
@@ -70,45 +76,54 @@ const FILTROS_INICIALES: FiltrosClientes = {
   orden: "nombre_asc",
 };
 
-const DEUDAS: DeudaEstado[] = ["pendiente", "pagando", "vencido", "pagado"];
+const DEBT_STATUSES: DeudaEstado[] = ["pendiente", "pagando", "vencido", "pagado"];
 
-function clasificarScore(score: number): FiltroScore {
+function classifyScore(score: number): ScoreFilter {
   if (score >= 70) return "alto";
   if (score >= 40) return "medio";
   return "bajo";
 }
 
-const SCORE_LABELS: Record<Exclude<FiltroScore, "">, string> = {
+const SCORE_LABELS: Record<Exclude<ScoreFilter, "">, string> = {
   alto: "Score alto",
   medio: "Score medio",
   bajo: "Score bajo",
 };
 
-const NUEVOS_LABELS: Record<Exclude<FiltroNuevos, "">, string> = {
+const ORDER_HISTORY_LABELS: Record<Exclude<OrderHistoryFilter, "">, string> = {
   nuevos: "Sin pedidos",
   conPedidos: "Con pedidos",
 };
 
-
 export default function ClientesPage() {
   const { user } = useSession();
   const router = useRouter();
-  const [clientes, setClientes] = useState<Cliente[] | null>(null);
-  const [pedidos, setPedidos] = useState<Pedido[]>([]);
-  const [zonas, setZonas] = useState<Zona[]>([]);
-  const [estados, setEstados] = useState<Estado[]>([]);
-  const [municipios, setMunicipios] = useState<Municipio[]>([]);
-  const [busqueda, setBusqueda] = useState("");
-  const [busquedaQuery, setBusquedaQuery] = useState("");
+  const [customers, setCustomers] = useState<Customer[] | null>(() =>
+    dataCache.get<Customer[]>("clientes"),
+  );
+  const [orders, setOrders] = useState<Order[]>(
+    () => dataCache.get<Order[]>("pedidos") ?? [],
+  );
+  const [zones, setZones] = useState<Zona[]>(
+    () => dataCache.get<Zona[]>("zonas") ?? [],
+  );
+  const [states, setStates] = useState<Estado[]>(
+    () => dataCache.get<Estado[]>("estados") ?? [],
+  );
+  const [municipalities, setMunicipalities] = useState<Municipio[]>(
+    () => dataCache.get<Municipio[]>("municipios") ?? [],
+  );
+  const [searchText, setSearchText] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [, startTransition] = useTransition();
-  const [filtro, setFiltro] = useState<Filtro>("todos");
-  const [modalFiltros, setModalFiltros] = useState(false);
-  const [filtros, setFiltros] = useState<FiltrosClientes>(FILTROS_INICIALES);
-  const [clienteEliminar, setClienteEliminar] = useState<Cliente | null>(null);
-  const [eliminando, setEliminando] = useState(false);
-  const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("todos");
+  const [filtersModalOpen, setFiltersModalOpen] = useState(false);
+  const [filters, setFilters] = useState<CustomerFilters>(INITIAL_FILTERS);
+  const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  async function refrescar() {
+  async function refreshData() {
     const provider = getDataProvider();
     const [c, p, z, e, m] = await Promise.all([
       provider.listClientes(),
@@ -117,30 +132,30 @@ export default function ClientesPage() {
       provider.listEstados(),
       provider.listMunicipios(),
     ]);
-    setClientes(c);
-    setPedidos(p);
-    setZonas(z);
-    setEstados(e);
-    setMunicipios(m);
+    setCustomers(c);
+    setOrders(p);
+    setZones(z);
+    setStates(e);
+    setMunicipalities(m);
   }
 
-  async function confirmarEliminar() {
-    if (!clienteEliminar) return;
-    setEliminando(true);
-    setErrorEliminar(null);
+  async function confirmDelete() {
+    if (!customerToDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      await getDataProvider().deleteCliente(clienteEliminar.id);
-      setClienteEliminar(null);
-      await refrescar();
+      await getDataProvider().deleteCliente(customerToDelete.id);
+      setCustomerToDelete(null);
+      await refreshData();
     } catch (e) {
-      setErrorEliminar(e instanceof Error ? e.message : "No se pudo eliminar el cliente.");
+      setDeleteError(e instanceof Error ? e.message : "No se pudo eliminar el cliente.");
     } finally {
-      setEliminando(false);
+      setDeleting(false);
     }
   }
 
   useEffect(() => {
-    let activo = true;
+    let active = true;
     const provider = getDataProvider();
     Promise.all([
       provider.listClientes(),
@@ -149,122 +164,111 @@ export default function ClientesPage() {
       provider.listEstados(),
       provider.listMunicipios(),
     ]).then(([c, p, z, e, m]) => {
-      if (!activo) return;
-      setClientes(c);
-      setPedidos(p);
-      setZonas(z);
-      setEstados(e);
-      setMunicipios(m);
+      if (!active) return;
+      setCustomers(c);
+      setOrders(p);
+      setZones(z);
+      setStates(e);
+      setMunicipalities(m);
     });
     return () => {
-      activo = false;
+      active = false;
     };
   }, []);
 
-  // Pre-agrupar pedidos por cliente en una pasada: O(P)
-  const pedidosPorCliente = useMemo(() => {
-    const mapa = new Map<string, Pedido[]>();
-    for (const p of pedidos) {
-      if (p.deleted_at === null) {
-        const arr = mapa.get(p.cliente_id);
-        if (arr) arr.push(p);
-        else mapa.set(p.cliente_id, [p]);
+  const ordersByCustomer = useMemo(() => {
+    const map = new Map<string, Order[]>();
+    for (const order of orders) {
+      if (order.deleted_at === null) {
+        const list = map.get(order.cliente_id);
+        if (list) list.push(order);
+        else map.set(order.cliente_id, [order]);
       }
     }
-    return mapa;
-  }, [pedidos]);
+    return map;
+  }, [orders]);
 
-  // Pre-calcular resúmenes de cliente para acceso O(1): O(C)
-  const resumenesPorCliente = useMemo(() => {
-    const mapa = new Map<string, ReturnType<typeof resumenCliente>>();
-    if (!clientes) return mapa;
-    for (const c of clientes) {
-      const propios = pedidosPorCliente.get(c.id) ?? [];
-      mapa.set(c.id, resumenCliente(c.id, propios));
+  const summariesByCustomer = useMemo(() => {
+    return buildCustomerSummariesMap(orders);
+  }, [orders]);
+
+  const scoresByCustomer = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!customers) return map;
+    for (const customer of customers) {
+      const customerOrders = ordersByCustomer.get(customer.id) ?? [];
+      map.set(customer.id, calculateCreditScore(customer.id, customerOrders));
     }
-    return mapa;
-  }, [clientes, pedidosPorCliente]);
+    return map;
+  }, [customers, ordersByCustomer]);
 
-  // Pre-calcular score de cliente para acceso O(1): O(C)
-  const scoresPorCliente = useMemo(() => {
-    const mapa = new Map<string, number>();
-    if (!clientes) return mapa;
-    for (const c of clientes) {
-      const propios = pedidosPorCliente.get(c.id) ?? [];
-      mapa.set(c.id, calcularScore(c.id, propios));
-    }
-    return mapa;
-  }, [clientes, pedidosPorCliente]);
+  const zonesMap = useMemo(() => new Map(zones.map((z) => [z.id, z])), [zones]);
+  const municipalitiesMap = useMemo(
+    () => new Map(municipalities.map((m) => [m.id, m])),
+    [municipalities],
+  );
+  const statesMap = useMemo(() => new Map(states.map((e) => [e.id, e])), [states]);
 
-  // Mapa de municipios, estados y zonas
-  const mapaZonas = useMemo(() => new Map(zonas.map((z) => [z.id, z])), [zonas]);
-  const mapaMunicipios = useMemo(() => new Map(municipios.map((m) => [m.id, m])), [municipios]);
-  const mapaEstados = useMemo(() => new Map(estados.map((e) => [e.id, e])), [estados]);
-
-  // Zonas filtradas dinámicamente según el estado seleccionado (o todas si no hay selección)
-  const zonasFiltradasPorEstado = useMemo(() => {
-    if (!filtros.estadoGeoId) return zonas;
-    return zonas.filter((z) => {
+  const zonesFilteredByState = useMemo(() => {
+    if (!filters.estadoGeoId) return zones;
+    return zones.filter((z) => {
       if (!z.municipio_id) return false;
-      const m = mapaMunicipios.get(z.municipio_id);
-      return m && m.estado_id === filtros.estadoGeoId;
+      const m = municipalitiesMap.get(z.municipio_id);
+      return m && m.estado_id === filters.estadoGeoId;
     });
-  }, [zonas, filtros.estadoGeoId, mapaMunicipios]);
+  }, [zones, filters.estadoGeoId, municipalitiesMap]);
 
-  const resultados = useMemo(() => {
-    if (!user || !clientes) return [];
-    const permitidos = filtrarClientes(user.role, user.id, clientes, pedidos).filter(
+  const results = useMemo(() => {
+    if (!user || !customers) return [];
+    const allowed = filterCustomersByPermission(user.role, user.id, customers, orders).filter(
       (c) => c.deleted_at === null,
     );
-    const porEstado = permitidos.filter((c) =>
-      filtro === "todos" ? true : filtro === "activos" ? c.activo : !c.activo,
+    const byStatus = allowed.filter((c) =>
+      statusFilter === "todos" ? true : statusFilter === "activos" ? c.activo : !c.activo,
     );
-    const porAvanzados = porEstado.filter((c) => {
-      // Filtro por Estado Geográfico
-      if (filtros.estadoGeoId) {
+    const byAdvancedFilters = byStatus.filter((c) => {
+      if (filters.estadoGeoId) {
         if (!c.zona_id) return false;
-        const z = mapaZonas.get(c.zona_id);
+        const z = zonesMap.get(c.zona_id);
         if (!z || !z.municipio_id) return false;
-        const m = mapaMunicipios.get(z.municipio_id);
-        if (!m || m.estado_id !== filtros.estadoGeoId) return false;
+        const m = municipalitiesMap.get(z.municipio_id);
+        if (!m || m.estado_id !== filters.estadoGeoId) return false;
       }
-      // Filtro por Múltiples Zonas
-      if (filtros.zonasIds.length > 0) {
-        if (!c.zona_id || !filtros.zonasIds.includes(c.zona_id)) return false;
+      if (filters.zonasIds.length > 0) {
+        if (!c.zona_id || !filters.zonasIds.includes(c.zona_id)) return false;
       }
-      const res = resumenesPorCliente.get(c.id);
-      if (filtros.deuda && res?.deudaEstado !== filtros.deuda) return false;
-      if (filtros.score) {
-        const sc = scoresPorCliente.get(c.id) ?? 50;
-        if (clasificarScore(sc) !== filtros.score) return false;
+      const summary = summariesByCustomer.get(c.id);
+      if (filters.deuda && (summary?.deudaEstado ?? null) !== filters.deuda) return false;
+      if (filters.score) {
+        const sc = scoresByCustomer.get(c.id) ?? 50;
+        if (classifyScore(sc) !== filters.score) return false;
       }
-      if (filtros.nuevos === "nuevos" && (res?.pedidos ?? 0) > 0) return false;
-      if (filtros.nuevos === "conPedidos" && (res?.pedidos ?? 0) === 0) return false;
-      const creado = c.created_at.slice(0, 10);
-      if (filtros.desde && creado < filtros.desde) return false;
-      if (filtros.hasta && creado > filtros.hasta) return false;
+      if (filters.nuevos === "nuevos" && (summary?.pedidos ?? 0) > 0) return false;
+      if (filters.nuevos === "conPedidos" && (summary?.pedidos ?? 0) === 0) return false;
+      const createdDate = c.created_at.slice(0, 10);
+      if (filters.desde && createdDate < filters.desde) return false;
+      if (filters.hasta && createdDate > filters.hasta) return false;
       return true;
     });
 
-    const q = busquedaQuery.trim().toLowerCase();
-    const filtrados = !q
-      ? porAvanzados
-      : porAvanzados.filter((c) => {
-          const zona = c.zona_id ? (mapaZonas.get(c.zona_id)?.nombre ?? "") : "";
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = !q
+      ? byAdvancedFilters
+      : byAdvancedFilters.filter((c) => {
+          const zoneName = c.zona_id ? (zonesMap.get(c.zona_id)?.nombre ?? "") : "";
           const doc = `${c.cedula_tipo}${c.cedula_numero}`.toLowerCase();
           return (
             c.nombre.toLowerCase().includes(q) ||
             c.direccion.toLowerCase().includes(q) ||
-            coincideTelefono(c.telefono, q) ||
+            matchesPhone(c.telefono, q) ||
             c.cedula_numero.includes(q) ||
             doc.includes(q) ||
-            zona.toLowerCase().includes(q)
+            zoneName.toLowerCase().includes(q)
           );
         });
 
-    // Ordenamiento según filtros.orden
-    return [...filtrados].sort((a, b) => {
-      switch (filtros.orden) {
+    return [...filtered].sort((a, b) => {
+      switch (filters.orden) {
         case "nombre_asc":
           return a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" });
         case "nombre_desc":
@@ -274,8 +278,8 @@ export default function ClientesPage() {
         case "antiguos":
           return a.created_at.localeCompare(b.created_at);
         case "score_desc": {
-          const scA = scoresPorCliente.get(a.id) ?? 50;
-          const scB = scoresPorCliente.get(b.id) ?? 50;
+          const scA = scoresByCustomer.get(a.id) ?? 50;
+          const scB = scoresByCustomer.get(b.id) ?? 50;
           return scB - scA;
         }
         case "credito_desc":
@@ -286,128 +290,145 @@ export default function ClientesPage() {
     });
   }, [
     user,
-    clientes,
-    pedidos,
-    filtro,
-    filtros,
-    busquedaQuery,
-    resumenesPorCliente,
-    scoresPorCliente,
-    mapaZonas,
-    mapaMunicipios,
+    customers,
+    orders,
+    statusFilter,
+    filters,
+    searchQuery,
+    summariesByCustomer,
+    scoresByCustomer,
+    zonesMap,
+    municipalitiesMap,
   ]);
 
-  const zonasDisponibles = useMemo(() => {
-    const lista = clientes ?? [];
+  const availableZones = useMemo(() => {
+    const list = customers ?? [];
     const ids = new Set(
-      lista.filter((c) => c.deleted_at === null && c.zona_id).map((c) => c.zona_id as string),
+      list.filter((c) => c.deleted_at === null && c.zona_id).map((c) => c.zona_id as string),
     );
-    return zonasFiltradasPorEstado.filter((z) => ids.has(z.id));
-  }, [clientes, zonasFiltradasPorEstado]);
+    return zonesFilteredByState.filter((z) => ids.has(z.id));
+  }, [customers, zonesFilteredByState]);
+
+  const {
+    visibleItems: paginatedCustomers,
+    hasMore: hasMoreCustomers,
+    remainingCount: remainingCustomersCount,
+    loadMore: loadMoreCustomers,
+    sentinelRef: customersSentinelRef,
+  } = useProgressiveList(results, 30);
 
   if (!user) return <LoadingScreen />;
-  if (clientes === null) return <LoadingScreen label="Cargando clientes…" />;
+  if (customers === null) return <LoadingScreen label="Cargando clientes…" />;
 
-  const verMontos = puedeVerMontos(user.role);
-  const puedeCapturar = puedeCapturarCliente(user.role);
-  const puedeEliminar = puedeEliminarCliente(user.role);
-  const puedeGestionarZonas = user.role === "owner" || user.role === "admin" || user.role === "supervisor";
+  const showAmounts = canViewAmounts(user.role);
+  const canCreate = canCreateCustomer(user.role);
+  const canDelete = canDeleteCustomer(user.role);
+  const canManageZones =
+    user.role === "owner" || user.role === "admin" || user.role === "supervisor";
 
-  function setFiltroAvanzado<K extends keyof FiltrosClientes>(clave: K, valor: FiltrosClientes[K]) {
-    setFiltros((prev) => ({ ...prev, [clave]: valor }));
+  function setAdvancedFilter<K extends keyof CustomerFilters>(
+    key: K,
+    value: CustomerFilters[K],
+  ) {
+    setFilters((prev) => ({ ...prev, [key]: value }));
   }
 
-  function toggleZona(zonaId: string) {
-    setFiltros((prev) => {
-      const existe = prev.zonasIds.includes(zonaId);
-      const nuevaLista = existe
-        ? prev.zonasIds.filter((id) => id !== zonaId)
-        : [...prev.zonasIds, zonaId];
-      return { ...prev, zonasIds: nuevaLista };
+  function toggleZoneFilter(zoneId: string) {
+    setFilters((prev) => {
+      const exists = prev.zonasIds.includes(zoneId);
+      const nextList = exists
+        ? prev.zonasIds.filter((id) => id !== zoneId)
+        : [...prev.zonasIds, zoneId];
+      return { ...prev, zonasIds: nextList };
     });
   }
 
-  const chips: { clave: keyof FiltrosClientes | `zona-${string}`; etiqueta: string; onRemove: () => void }[] = [];
-  if (filtros.estadoGeoId) {
-    const est = mapaEstados.get(filtros.estadoGeoId);
-    chips.push({
-      clave: "estadoGeoId",
-      etiqueta: est ? `Estado: ${est.nombre}` : "Estado",
-      onRemove: () => setFiltros((prev) => ({ ...prev, estadoGeoId: "", zonasIds: [] })),
+  const activeChips: {
+    key: keyof CustomerFilters | `zona-${string}`;
+    label: string;
+    onRemove: () => void;
+  }[] = [];
+
+  if (filters.estadoGeoId) {
+    const state = statesMap.get(filters.estadoGeoId);
+    activeChips.push({
+      key: "estadoGeoId",
+      label: state ? `Estado: ${state.nombre}` : "Estado",
+      onRemove: () => setFilters((prev) => ({ ...prev, estadoGeoId: "", zonasIds: [] })),
     });
   }
-  if (filtros.zonasIds.length > 0) {
-    filtros.zonasIds.forEach((zid) => {
-      const z = mapaZonas.get(zid);
-      chips.push({
-        clave: `zona-${zid}`,
-        etiqueta: z ? `Zona: ${z.nombre}` : "Zona",
-        onRemove: () => toggleZona(zid),
+  if (filters.zonasIds.length > 0) {
+    filters.zonasIds.forEach((zid) => {
+      const zone = zonesMap.get(zid);
+      activeChips.push({
+        key: `zona-${zid}`,
+        label: zone ? `Zona: ${zone.nombre}` : "Zona",
+        onRemove: () => toggleZoneFilter(zid),
       });
     });
   }
-  if (filtros.deuda) {
-    chips.push({
-      clave: "deuda",
-      etiqueta: `Deuda: ${DEUDA_ESTADO_LABELS[filtros.deuda]}`,
-      onRemove: () => setFiltroAvanzado("deuda", ""),
+  if (filters.deuda) {
+    activeChips.push({
+      key: "deuda",
+      label: `Deuda: ${DEUDA_ESTADO_LABELS[filters.deuda]}`,
+      onRemove: () => setAdvancedFilter("deuda", ""),
     });
   }
-  if (filtros.score) {
-    chips.push({
-      clave: "score",
-      etiqueta: SCORE_LABELS[filtros.score],
-      onRemove: () => setFiltroAvanzado("score", ""),
+  if (filters.score) {
+    activeChips.push({
+      key: "score",
+      label: SCORE_LABELS[filters.score],
+      onRemove: () => setAdvancedFilter("score", ""),
     });
   }
-  if (filtros.nuevos) {
-    chips.push({
-      clave: "nuevos",
-      etiqueta: NUEVOS_LABELS[filtros.nuevos],
-      onRemove: () => setFiltroAvanzado("nuevos", ""),
+  if (filters.nuevos) {
+    activeChips.push({
+      key: "nuevos",
+      label: ORDER_HISTORY_LABELS[filters.nuevos],
+      onRemove: () => setAdvancedFilter("nuevos", ""),
     });
   }
-  if (filtros.desde) {
-    chips.push({
-      clave: "desde",
-      etiqueta: `Desde ${filtros.desde}`,
-      onRemove: () => setFiltroAvanzado("desde", ""),
+  if (filters.desde) {
+    activeChips.push({
+      key: "desde",
+      label: `Desde ${filters.desde}`,
+      onRemove: () => setAdvancedFilter("desde", ""),
     });
   }
-  if (filtros.hasta) {
-    chips.push({
-      clave: "hasta",
-      etiqueta: `Hasta ${filtros.hasta}`,
-      onRemove: () => setFiltroAvanzado("hasta", ""),
+  if (filters.hasta) {
+    activeChips.push({
+      key: "hasta",
+      label: `Hasta ${filters.hasta}`,
+      onRemove: () => setAdvancedFilter("hasta", ""),
     });
   }
-  const hayFiltros = chips.length > 0;
+  const hasActiveFilters = activeChips.length > 0;
 
-  function menuCliente(cliente: Cliente): CardAction[] {
+  function buildCustomerMenu(customer: Customer): CardAction[] {
     const items: CardAction[] = [];
 
-    if (user && puedeEditarCliente(user.role, user.id, cliente)) {
+    if (user && canEditCustomer(user.role, user.id, customer)) {
       items.push({
         key: "editar",
         label: "Editar",
         description: "Modificar datos del cliente",
         icon: Pencil,
-        ariaLabel: `Editar cliente ${cliente.nombre}`,
-        onSelect: () => router.push(`/clientes/${cliente.id}/editar`),
+        ariaLabel: `Editar cliente ${customer.nombre}`,
+        onSelect: () => router.push(`/clientes/${customer.id}/editar`),
       });
     }
 
-    if (puedeEliminar) {
+    if (canDelete) {
       items.push({
         key: "eliminar",
         label: "Eliminar cliente",
         description: "Remover cliente de la cartera",
         icon: Trash2,
         tone: "danger",
-        ariaLabel: `Eliminar cliente ${cliente.nombre}`,
+        ariaLabel: `Eliminar cliente ${customer.nombre}`,
         onSelect: () => {
-          setErrorEliminar(null);
-          setClienteEliminar(cliente);
+          setDeleteError(null);
+          setCustomerToDelete(customer);
         },
       });
     }
@@ -419,16 +440,16 @@ export default function ClientesPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Clientes"
-        subtitle={`${numero(resultados.length)} en tu cartera`}
+        subtitle={`${formatNumber(results.length)} en tu cartera`}
         action={
-          <div className="flex items-center gap-2">
-            {puedeGestionarZonas ? (
+          <div className="hidden md:flex items-center gap-2">
+            {canManageZones ? (
               <Button variant="secondary" size="sm" onClick={() => router.push("/mas/zonas")}>
                 <MapPin className="h-4 w-4" aria-hidden />
                 Zonas
               </Button>
             ) : null}
-            {puedeCapturar ? (
+            {canCreate ? (
               <Button size="sm" onClick={() => router.push("/clientes/nuevo")}>
                 <Plus className="h-4 w-4" aria-hidden />
                 Capturar
@@ -439,88 +460,68 @@ export default function ClientesPage() {
       />
 
       <div className="flex flex-col gap-2">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-            <Input
-              value={busqueda}
-              onChange={(e) => {
-                const val = e.target.value;
-                setBusqueda(val);
-                startTransition(() => {
-                  setBusquedaQuery(val);
-                });
-              }}
-              placeholder="Buscar por nombre, cédula o teléfono"
-              className="pl-9"
-              aria-label="Buscar clientes"
-            />
-          </div>
-          <Button
-            variant={hayFiltros ? "primary" : "secondary"}
-            onClick={() => setModalFiltros(true)}
-            className="shrink-0"
-          >
-            <SlidersHorizontal className="h-4 w-4" aria-hidden />
-            Filtros
-            {hayFiltros ? (
-              <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-bold text-surface">
-                {chips.length}
-              </span>
-            ) : null}
-          </Button>
-        </div>
+        <FilterSearchBar
+          value={searchText}
+          onChange={(val) => {
+            setSearchText(val);
+            startTransition(() => {
+              setSearchQuery(val);
+            });
+          }}
+          placeholder="Buscar por nombre, cédula o teléfono"
+          searchAriaLabel="Buscar clientes"
+          onOpenFilters={() => setFiltersModalOpen(true)}
+          activeFilterCount={activeChips.length}
+        />
 
-        {hayFiltros ? (
+        {hasActiveFilters ? (
           <div className="flex flex-wrap gap-2">
-            {chips.map((c) => (
-              <button
-                key={c.clave}
+            {activeChips.map((chip) => (
+              <Button
+                key={chip.key}
                 type="button"
-                onClick={c.onRemove}
-                aria-label={`Quitar filtro ${c.etiqueta}`}
-                className="inline-flex min-h-9 items-center gap-1 rounded-full bg-primary-soft px-3 py-1 text-xs font-semibold text-primary cursor-pointer hover:bg-primary-soft/80"
+                variant="outline"
+                size="compact"
+                onClick={chip.onRemove}
+                aria-label={`Quitar filtro ${chip.label}`}
+                className="rounded-full px-3 py-1 text-xs font-semibold gap-1 min-h-[36px]"
               >
-                {c.etiqueta}
+                <span>{chip.label}</span>
                 <X className="h-3.5 w-3.5" aria-hidden />
-              </button>
+              </Button>
             ))}
-            <button
+            <Button
               type="button"
-              onClick={() => setFiltros(FILTROS_INICIALES)}
-              className="inline-flex min-h-9 items-center rounded-full bg-surface-muted px-3 py-1 text-xs font-semibold text-muted cursor-pointer hover:bg-surface-muted/80"
+              variant="secondary"
+              size="compact"
+              onClick={() => setFilters(INITIAL_FILTERS)}
+              className="rounded-full px-3 py-1 text-xs font-semibold min-h-[36px]"
             >
               Limpiar todo
-            </button>
+            </Button>
           </div>
         ) : null}
 
-        <div className="flex gap-2">
-          {FILTROS.map((f) => (
-            <Button
-              key={f.id}
-              size="sm"
-              variant={filtro === f.id ? "primary" : "secondary"}
-              onClick={() => setFiltro(f.id)}
-              className={cn("flex-1")}
-            >
-              {f.label}
-            </Button>
-          ))}
-        </div>
+        <CapsuleToggle
+          size="sm"
+          options={STATUS_FILTERS.map((f) => ({ value: f.id, label: f.label }))}
+          value={statusFilter}
+          onChange={(val) => setStatusFilter(val as StatusFilter)}
+          className="w-full justify-center"
+        />
       </div>
 
-      {resultados.length === 0 ? (
+      {results.length === 0 ? (
         <EmptyState
           icon={Users}
-          title={busqueda || hayFiltros ? "Sin resultados" : "No hay clientes capturados aún"}
+          title={searchText || hasActiveFilters ? "Sin resultados" : "No hay clientes capturados aún"}
           description={
-            busqueda || hayFiltros
+            searchText || hasActiveFilters
               ? "Prueba con otra búsqueda o quita alguno de los filtros."
               : "Captura el primer cliente para empezar tu cartera."
           }
           action={
-            !busqueda && !hayFiltros && puedeCapturar ? (
+            !searchText && !hasActiveFilters && canCreate ? (
               <Button onClick={() => router.push("/clientes/nuevo")}>
                 <Plus className="h-4 w-4" aria-hidden />
                 Capturar cliente
@@ -529,35 +530,48 @@ export default function ClientesPage() {
           }
         />
       ) : (
-        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {resultados.map((cliente) => (
-            <li key={cliente.id}>
-              <ClienteCard
-                cliente={cliente}
-                pedidos={pedidosPorCliente.get(cliente.id) ?? []}
-                resumen={resumenesPorCliente.get(cliente.id)}
-                score={scoresPorCliente.get(cliente.id)}
-                zona={cliente.zona_id ? (mapaZonas.get(cliente.zona_id) ?? null) : null}
-                verMontos={verMontos}
-                menuItems={menuCliente(cliente)}
-              />
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {paginatedCustomers.map((customer) => (
+              <li key={customer.id}>
+                <CustomerCard
+                  customer={customer}
+                  orders={ordersByCustomer.get(customer.id) ?? []}
+                  summary={summariesByCustomer.get(customer.id)}
+                  score={scoresByCustomer.get(customer.id)}
+                  zone={customer.zona_id ? (zonesMap.get(customer.zona_id) ?? null) : null}
+                  showAmounts={showAmounts}
+                  menuItems={buildCustomerMenu(customer)}
+                />
+              </li>
+            ))}
+          </ul>
+          {hasMoreCustomers ? (
+            <div ref={customersSentinelRef} className="flex justify-center pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={loadMoreCustomers}
+              >
+                Mostrar más clientes ({formatNumber(remainingCustomersCount)} restantes)
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
 
       <Modal
-        open={modalFiltros}
+        open={filtersModalOpen}
         titulo="Filtros y orden de clientes"
-        onClose={() => setModalFiltros(false)}
+        onClose={() => setFiltersModalOpen(false)}
       >
         <div className="flex flex-col gap-4">
-          {/* Orden de clientes */}
           <Field label="Ordenar lista por" htmlFor="f-orden">
             <Select
               id="f-orden"
-              value={filtros.orden}
-              onChange={(e) => setFiltroAvanzado("orden", e.target.value as OrdenClientes)}
+              value={filters.orden}
+              onChange={(e) => setAdvancedFilter("orden", e.target.value as CustomerSortOrder)}
             >
               <option value="nombre_asc">Alfabético: A → Z</option>
               <option value="nombre_desc">Alfabético: Z → A</option>
@@ -568,22 +582,21 @@ export default function ClientesPage() {
             </Select>
           </Field>
 
-          {/* Filtro por Estado Geográfico */}
           <Field label="Estado geográfico" htmlFor="f-estado-geo">
             <Select
               id="f-estado-geo"
-              value={filtros.estadoGeoId}
+              value={filters.estadoGeoId}
               onChange={(e) => {
                 const val = e.target.value;
-                setFiltros((prev) => ({
+                setFilters((prev) => ({
                   ...prev,
                   estadoGeoId: val,
-                  zonasIds: [], // Reiniciar zonas al cambiar de estado
+                  zonasIds: [],
                 }));
               }}
             >
               <option value="">Todos los estados</option>
-              {estados.map((e) => (
+              {states.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.nombre}
                 </option>
@@ -591,15 +604,14 @@ export default function ClientesPage() {
             </Select>
           </Field>
 
-          {/* Selección Múltiple de Zonas con Selector Escalable */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Zonas {filtros.estadoGeoId ? "(del estado seleccionado)" : ""}
+              Zonas {filters.estadoGeoId ? "(del estado seleccionado)" : ""}
             </label>
             <ZoneMultiSelect
-              zonas={zonasDisponibles}
-              selectedIds={filtros.zonasIds}
-              onChange={(ids) => setFiltros((prev) => ({ ...prev, zonasIds: ids }))}
+              zonas={availableZones}
+              selectedIds={filters.zonasIds}
+              onChange={(ids) => setFilters((prev) => ({ ...prev, zonasIds: ids }))}
               placeholder="Buscar zona por nombre..."
             />
           </div>
@@ -607,11 +619,11 @@ export default function ClientesPage() {
           <Field label="Estado de deuda" htmlFor="f-deuda">
             <Select
               id="f-deuda"
-              value={filtros.deuda}
-              onChange={(e) => setFiltroAvanzado("deuda", e.target.value as DeudaEstado | "")}
+              value={filters.deuda}
+              onChange={(e) => setAdvancedFilter("deuda", e.target.value as DeudaEstado | "")}
             >
               <option value="">Todos</option>
-              {DEUDAS.map((d) => (
+              {DEBT_STATUSES.map((d) => (
                 <option key={d} value={d}>
                   {DEUDA_ESTADO_LABELS[d]}
                 </option>
@@ -622,8 +634,8 @@ export default function ClientesPage() {
           <Field label="Score crediticio" htmlFor="f-score">
             <Select
               id="f-score"
-              value={filtros.score}
-              onChange={(e) => setFiltroAvanzado("score", e.target.value as FiltroScore)}
+              value={filters.score}
+              onChange={(e) => setAdvancedFilter("score", e.target.value as ScoreFilter)}
             >
               <option value="">Todos</option>
               <option value="alto">{SCORE_LABELS.alto}</option>
@@ -635,12 +647,12 @@ export default function ClientesPage() {
           <Field label="Historial de pedidos" htmlFor="f-nuevos">
             <Select
               id="f-nuevos"
-              value={filtros.nuevos}
-              onChange={(e) => setFiltroAvanzado("nuevos", e.target.value as FiltroNuevos)}
+              value={filters.nuevos}
+              onChange={(e) => setAdvancedFilter("nuevos", e.target.value as OrderHistoryFilter)}
             >
               <option value="">Todos</option>
-              <option value="nuevos">{NUEVOS_LABELS.nuevos}</option>
-              <option value="conPedidos">{NUEVOS_LABELS.conPedidos}</option>
+              <option value="nuevos">{ORDER_HISTORY_LABELS.nuevos}</option>
+              <option value="conPedidos">{ORDER_HISTORY_LABELS.conPedidos}</option>
             </Select>
           </Field>
 
@@ -649,16 +661,16 @@ export default function ClientesPage() {
               <Input
                 id="f-desde"
                 type="date"
-                value={filtros.desde}
-                onChange={(e) => setFiltroAvanzado("desde", e.target.value)}
+                value={filters.desde}
+                onChange={(e) => setAdvancedFilter("desde", e.target.value)}
               />
             </Field>
             <Field label="Capturado hasta" htmlFor="f-hasta">
               <Input
                 id="f-hasta"
                 type="date"
-                value={filtros.hasta}
-                onChange={(e) => setFiltroAvanzado("hasta", e.target.value)}
+                value={filters.hasta}
+                onChange={(e) => setAdvancedFilter("hasta", e.target.value)}
               />
             </Field>
           </div>
@@ -667,46 +679,46 @@ export default function ClientesPage() {
             <Button
               variant="secondary"
               className="flex-1"
-              onClick={() => setFiltros(FILTROS_INICIALES)}
-              disabled={!hayFiltros && filtros.orden === "nombre_asc"}
+              onClick={() => setFilters(INITIAL_FILTERS)}
+              disabled={!hasActiveFilters && filters.orden === "nombre_asc"}
             >
               Restablecer
             </Button>
-            <Button className="flex-[2]" onClick={() => setModalFiltros(false)}>
-              Ver {numero(resultados.length)} clientes
+            <Button className="flex-[2]" onClick={() => setFiltersModalOpen(false)}>
+              Ver {formatNumber(results.length)} clientes
             </Button>
           </div>
         </div>
       </Modal>
 
       <Modal
-        open={Boolean(clienteEliminar)}
+        open={Boolean(customerToDelete)}
         titulo="Eliminar cliente"
-        onClose={() => setClienteEliminar(null)}
+        onClose={() => setCustomerToDelete(null)}
       >
         <div className="flex flex-col gap-4">
           <p className="text-sm text-foreground">
             Vas a eliminar a{" "}
-            <span className="font-semibold">{clienteEliminar?.nombre}</span>. Esta acción no se puede
+            <span className="font-semibold">{customerToDelete?.nombre}</span>. Esta acción no se puede
             deshacer.
           </p>
-          {errorEliminar ? (
-            <p className="rounded-xl bg-danger-soft p-3 text-sm text-danger">{errorEliminar}</p>
+          {deleteError ? (
+            <p className="rounded-xl bg-danger-soft p-3 text-sm text-danger">{deleteError}</p>
           ) : null}
           <div className="flex gap-3">
             <Button
               variant="secondary"
               className="flex-1"
-              onClick={() => setClienteEliminar(null)}
-              disabled={eliminando}
+              onClick={() => setCustomerToDelete(null)}
+              disabled={deleting}
             >
               Cancelar
             </Button>
             <Button
               variant="danger"
               className="flex-1"
-              disabled={eliminando}
-              onClick={() => void confirmarEliminar()}
+              disabled={deleting}
+              onClick={() => void confirmDelete()}
             >
               Sí, eliminar
             </Button>

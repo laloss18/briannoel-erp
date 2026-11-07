@@ -1,5 +1,5 @@
-import { cn } from "@/lib/cn";
-import { iniciales } from "@/lib/format";
+import { cn } from "@/lib/utils/cn";
+import { getInitials } from "@/lib/utils/format";
 
 const SIZE_CLASSES = {
   sm: "h-8 w-8 text-xs",
@@ -23,7 +23,7 @@ export function Avatar({ nombre, size = "md", className }: AvatarProps) {
       )}
       aria-hidden
     >
-      {iniciales(nombre)}
+      {getInitials(nombre)}
     </span>
   );
 }

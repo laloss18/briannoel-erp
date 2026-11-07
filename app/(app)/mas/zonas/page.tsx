@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { CardMenu } from "@/components/ui/action-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
@@ -21,41 +22,38 @@ import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen } from "@/components/ui/spinner";
 import { getDataProvider } from "@/lib/data";
-import { numero } from "@/lib/format";
+import { formatNumber } from "@/lib/utils/format";
 import { useSession } from "@/lib/session/session-provider";
-import type { Cliente, Estado, Municipio, Zona } from "@/types";
+import type { Customer, Estado, Municipio, Zona } from "@/types";
 
 export default function GestionZonasPage() {
   const router = useRouter();
   const { user } = useSession();
 
-  const [zonas, setZonas] = useState<Zona[]>([]);
-  const [municipios, setMunicipios] = useState<Municipio[]>([]);
-  const [estados, setEstados] = useState<Estado[]>([]);
-  const [clientes, setClientes] = useState<Cliente[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const [zones, setZones] = useState<Zona[]>([]);
+  const [municipalities, setMunicipalities] = useState<Municipio[]>([]);
+  const [states, setStates] = useState<Estado[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  // Filtros de búsqueda
-  const [busqueda, setBusqueda] = useState("");
-  const [estadoFiltro, setEstadoFiltro] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const [stateFilter, setStateFilter] = useState("");
 
-  // Modal Crear / Editar
-  const [modalAbierto, setModalAbierto] = useState(false);
-  const [zonaEnEdicion, setZonaEnEdicion] = useState<Zona | null>(null);
-  const [formNombre, setFormNombre] = useState("");
-  const [formEstadoId, setFormEstadoId] = useState("");
-  const [formMunicipioId, setFormMunicipioId] = useState("");
-  const [guardando, setGuardando] = useState(false);
-  const [errorForm, setErrorForm] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingZone, setEditingZone] = useState<Zona | null>(null);
+  const [formName, setFormName] = useState("");
+  const [formStateId, setFormStateId] = useState("");
+  const [formMunicipalityId, setFormMunicipalityId] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  // Modal Advertencia / Eliminar
-  const [zonaAEliminar, setZonaAEliminar] = useState<Zona | null>(null);
-  const [eliminando, setEliminando] = useState(false);
+  const [zoneToDelete, setZoneToDelete] = useState<Zona | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const puedeGestionar =
+  const canManage =
     user?.role === "owner" || user?.role === "admin" || user?.role === "supervisor";
 
-  async function cargarDatos() {
+  async function loadData() {
     const provider = getDataProvider();
     const [z, m, e, c] = await Promise.all([
       provider.listZonas(),
@@ -63,15 +61,15 @@ export default function GestionZonasPage() {
       provider.listEstados(),
       provider.listClientes(),
     ]);
-    setZonas(z);
-    setMunicipios(m);
-    setEstados(e);
-    setClientes(c);
-    setCargando(false);
+    setZones(z);
+    setMunicipalities(m);
+    setStates(e);
+    setCustomers(c);
+    setLoading(false);
   }
 
   useEffect(() => {
-    let activo = true;
+    let active = true;
     const provider = getDataProvider();
     Promise.all([
       provider.listZonas(),
@@ -79,141 +77,135 @@ export default function GestionZonasPage() {
       provider.listEstados(),
       provider.listClientes(),
     ]).then(([z, m, e, c]) => {
-      if (!activo) return;
-      setZonas(z);
-      setMunicipios(m);
-      setEstados(e);
-      setClientes(c);
-      setCargando(false);
+      if (!active) return;
+      setZones(z);
+      setMunicipalities(m);
+      setStates(e);
+      setCustomers(c);
+      setLoading(false);
     });
     return () => {
-      activo = false;
+      active = false;
     };
   }, []);
 
-  const mapaMunicipios = useMemo(
-    () => new Map(municipios.map((m) => [m.id, m])),
-    [municipios],
+  const municipalitiesMap = useMemo(
+    () => new Map(municipalities.map((m) => [m.id, m])),
+    [municipalities],
   );
-  const mapaEstados = useMemo(
-    () => new Map(estados.map((e) => [e.id, e])),
-    [estados],
+  const statesMap = useMemo(
+    () => new Map(states.map((e) => [e.id, e])),
+    [states],
   );
 
-  // Conteo de clientes por zona
-  const clientesPorZona = useMemo(() => {
-    const mapa = new Map<string, number>();
-    for (const c of clientes) {
+  const customersPerZone = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of customers) {
       if (c.deleted_at === null && c.zona_id) {
-        mapa.set(c.zona_id, (mapa.get(c.zona_id) ?? 0) + 1);
+        map.set(c.zona_id, (map.get(c.zona_id) ?? 0) + 1);
       }
     }
-    return mapa;
-  }, [clientes]);
+    return map;
+  }, [customers]);
 
-  // Lista ordenada alfabéticamente (A-Z)
-  const zonasOrdenadas = useMemo(() => {
-    return [...zonas].sort((a, b) =>
+  const sortedZones = useMemo(() => {
+    return [...zones].sort((a, b) =>
       a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }),
     );
-  }, [zonas]);
+  }, [zones]);
 
-  // Filtrado dinámico
-  const zonasFiltradas = useMemo(() => {
-    return zonasOrdenadas.filter((z) => {
-      if (estadoFiltro) {
+  const filteredZones = useMemo(() => {
+    return sortedZones.filter((z) => {
+      if (stateFilter) {
         if (!z.municipio_id) return false;
-        const m = mapaMunicipios.get(z.municipio_id);
-        if (!m || m.estado_id !== estadoFiltro) return false;
+        const m = municipalitiesMap.get(z.municipio_id);
+        if (!m || m.estado_id !== stateFilter) return false;
       }
-      if (busqueda.trim()) {
-        const q = busqueda.trim().toLowerCase();
-        const coincideNombre = z.nombre.toLowerCase().includes(q);
-        const m = z.municipio_id ? mapaMunicipios.get(z.municipio_id) : null;
-        const coincideMun = m ? m.nombre.toLowerCase().includes(q) : false;
-        if (!coincideNombre && !coincideMun) return false;
+      if (searchText.trim()) {
+        const q = searchText.trim().toLowerCase();
+        const matchesName = z.nombre.toLowerCase().includes(q);
+        const m = z.municipio_id ? municipalitiesMap.get(z.municipio_id) : null;
+        const matchesMun = m ? m.nombre.toLowerCase().includes(q) : false;
+        if (!matchesName && !matchesMun) return false;
       }
       return true;
     });
-  }, [zonasOrdenadas, estadoFiltro, busqueda, mapaMunicipios]);
+  }, [sortedZones, stateFilter, searchText, municipalitiesMap]);
 
-  // Municipios filtrados según el estado seleccionado en el modal de formulario
-  const municipiosParaForm = useMemo(() => {
-    if (!formEstadoId) return municipios;
-    return municipios.filter((m) => m.estado_id === formEstadoId);
-  }, [municipios, formEstadoId]);
+  const formMunicipalities = useMemo(() => {
+    if (!formStateId) return municipalities;
+    return municipalities.filter((m) => m.estado_id === formStateId);
+  }, [municipalities, formStateId]);
 
-  function abrirCrear() {
-    setZonaEnEdicion(null);
-    setFormNombre("");
-    const primerEstado = estados[0]?.id ?? "";
-    setFormEstadoId(primerEstado);
-    const primerMun = municipios.find((m) => m.estado_id === primerEstado)?.id ?? "";
-    setFormMunicipioId(primerMun);
-    setErrorForm(null);
-    setModalAbierto(true);
+  function openCreateModal() {
+    setEditingZone(null);
+    setFormName("");
+    const firstState = states[0]?.id ?? "";
+    setFormStateId(firstState);
+    const firstMun = municipalities.find((m) => m.estado_id === firstState)?.id ?? "";
+    setFormMunicipalityId(firstMun);
+    setFormError(null);
+    setModalOpen(true);
   }
 
-  function abrirEditar(zona: Zona) {
-    setZonaEnEdicion(zona);
-    setFormNombre(zona.nombre);
-    const m = zona.municipio_id ? mapaMunicipios.get(zona.municipio_id) : null;
-    const estId = m ? m.estado_id : estados[0]?.id ?? "";
-    setFormEstadoId(estId);
-    setFormMunicipioId(zona.municipio_id ?? "");
-    setErrorForm(null);
-    setModalAbierto(true);
+  function openEditModal(zone: Zona) {
+    setEditingZone(zone);
+    setFormName(zone.nombre);
+    const m = zone.municipio_id ? municipalitiesMap.get(zone.municipio_id) : null;
+    const stateId = m ? m.estado_id : states[0]?.id ?? "";
+    setFormStateId(stateId);
+    setFormMunicipalityId(zone.municipio_id ?? "");
+    setFormError(null);
+    setModalOpen(true);
   }
 
-  async function guardarZona(e: React.FormEvent) {
+  async function handleSaveZone(e: React.FormEvent) {
     e.preventDefault();
-    if (!formNombre.trim()) {
-      setErrorForm("El nombre de la zona es obligatorio.");
+    if (!formName.trim()) {
+      setFormError("El nombre de la zona es obligatorio.");
       return;
     }
 
-    setGuardando(true);
-    setErrorForm(null);
+    setSaving(true);
+    setFormError(null);
     try {
       const provider = getDataProvider();
-      if (zonaEnEdicion) {
-        // Actualizar zona existente (corrección de nombre o reasignación)
-        await provider.updateZona(zonaEnEdicion.id, {
-          nombre: formNombre.trim(),
-          municipio_id: formMunicipioId || null,
+      if (editingZone) {
+        await provider.updateZona(editingZone.id, {
+          nombre: formName.trim(),
+          municipio_id: formMunicipalityId || null,
         });
       } else {
-        // Crear nueva zona
         await provider.createZona({
-          nombre: formNombre.trim(),
-          municipio_id: formMunicipioId || null,
+          nombre: formName.trim(),
+          municipio_id: formMunicipalityId || null,
         });
       }
-      await cargarDatos();
-      setModalAbierto(false);
+      await loadData();
+      setModalOpen(false);
     } catch (err) {
-      setErrorForm(err instanceof Error ? err.message : "Error al guardar la zona.");
+      setFormError(err instanceof Error ? err.message : "Error al guardar la zona.");
     } finally {
-      setGuardando(false);
+      setSaving(false);
     }
   }
 
-  async function confirmarEliminar() {
-    if (!zonaAEliminar) return;
-    setEliminando(true);
+  async function handleConfirmDelete() {
+    if (!zoneToDelete) return;
+    setDeleting(true);
     try {
       const provider = getDataProvider();
-      await provider.deleteZona(zonaAEliminar.id);
-      await cargarDatos();
-      setZonaAEliminar(null);
+      await provider.deleteZona(zoneToDelete.id);
+      await loadData();
+      setZoneToDelete(null);
     } finally {
-      setEliminando(false);
+      setDeleting(false);
     }
   }
 
-  if (!user || cargando) return <LoadingScreen label="Cargando zonas..." />;
+  if (!user || loading) return <LoadingScreen label="Cargando zonas..." />;
 
-  if (!puedeGestionar) {
+  if (!canManage) {
     return (
       <div className="flex flex-col gap-4 p-4 text-center">
         <EmptyState
@@ -235,16 +227,15 @@ export default function GestionZonasPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Gestión de Zonas"
-        subtitle={`${numero(zonas.length)} zonas registradas · Organizadas alfabéticamente`}
+        subtitle={`${formatNumber(zones.length)} zonas registradas · Organizadas alfabéticamente`}
         action={
-          <Button size="sm" onClick={abrirCrear}>
+          <Button size="sm" onClick={openCreateModal}>
             <Plus className="h-4 w-4" aria-hidden />
             Nueva Zona
           </Button>
         }
       />
 
-      {/* Barra de Filtros y Búsqueda */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <div className="relative sm:col-span-2">
           <Search
@@ -252,8 +243,8 @@ export default function GestionZonasPage() {
             aria-hidden
           />
           <Input
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
             placeholder="Buscar por nombre de zona o municipio..."
             className="pl-9 text-xs"
             aria-label="Buscar zonas"
@@ -261,13 +252,13 @@ export default function GestionZonasPage() {
         </div>
         <div>
           <Select
-            value={estadoFiltro}
-            onChange={(e) => setEstadoFiltro(e.target.value)}
+            value={stateFilter}
+            onChange={(e) => setStateFilter(e.target.value)}
             className="text-xs"
             aria-label="Filtrar por estado geográfico"
           >
             <option value="">Todos los estados</option>
-            {estados.map((e) => (
+            {states.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.nombre}
               </option>
@@ -276,19 +267,18 @@ export default function GestionZonasPage() {
         </div>
       </div>
 
-      {/* Lista de Zonas */}
-      {zonasFiltradas.length === 0 ? (
+      {filteredZones.length === 0 ? (
         <EmptyState
           icon={MapPin}
-          title={busqueda || estadoFiltro ? "Sin resultados" : "No hay zonas registradas"}
+          title={searchText || stateFilter ? "Sin resultados" : "No hay zonas registradas"}
           description={
-            busqueda || estadoFiltro
+            searchText || stateFilter
               ? "Prueba cambiando el término de búsqueda o el estado seleccionado."
               : "Registra la primera zona para asignar clientes en ruta."
           }
           action={
-            !busqueda && !estadoFiltro ? (
-              <Button onClick={abrirCrear}>
+            !searchText && !stateFilter ? (
+              <Button onClick={openCreateModal}>
                 <Plus className="h-4 w-4" aria-hidden />
                 Registrar primera zona
               </Button>
@@ -297,10 +287,10 @@ export default function GestionZonasPage() {
         />
       ) : (
         <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {zonasFiltradas.map((z) => {
-            const mun = z.municipio_id ? mapaMunicipios.get(z.municipio_id) : null;
-            const est = mun?.estado_id ? mapaEstados.get(mun.estado_id) : null;
-            const cantClientes = clientesPorZona.get(z.id) ?? 0;
+          {filteredZones.map((z) => {
+            const mun = z.municipio_id ? municipalitiesMap.get(z.municipio_id) : null;
+            const est = mun?.estado_id ? statesMap.get(mun.estado_id) : null;
+            const customerCount = customersPerZone.get(z.id) ?? 0;
 
             return (
               <li key={z.id}>
@@ -321,39 +311,34 @@ export default function GestionZonasPage() {
                       <div className="flex items-center gap-1.5 text-xs text-muted mt-1.5">
                         <Users className="h-3.5 w-3.5 text-muted" aria-hidden />
                         <span>
-                          {cantClientes === 0
+                          {customerCount === 0
                             ? "Sin clientes asignados"
-                            : `${numero(cantClientes)} ${cantClientes === 1 ? "cliente" : "clientes"}`}
+                            : `${formatNumber(customerCount)} ${customerCount === 1 ? "cliente" : "clientes"}`}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Acciones con icono + texto visible para claridad en campo */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => abrirEditar(z)}
-                      aria-label={`Editar zona ${z.nombre}`}
-                      title="Editar nombre o municipio"
-                      className="min-h-[44px] px-3 text-xs font-semibold"
-                    >
-                      <Edit2 className="h-3.5 w-3.5 text-primary" aria-hidden />
-                      Editar
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setZonaAEliminar(z)}
-                      aria-label={`Eliminar zona ${z.nombre}`}
-                      title="Eliminar zona"
-                      className="min-h-[44px] px-3 text-xs font-semibold text-danger hover:bg-danger-soft"
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-danger" aria-hidden />
-                      Eliminar
-                    </Button>
-                  </div>
+                  <CardMenu
+                    items={[
+                      {
+                        key: "editar",
+                        label: "Editar",
+                        icon: Edit2,
+                        ariaLabel: `Editar zona ${z.nombre}`,
+                        onSelect: () => openEditModal(z),
+                      },
+                      {
+                        key: "eliminar",
+                        label: "Eliminar",
+                        icon: Trash2,
+                        tone: "danger",
+                        ariaLabel: `Eliminar zona ${z.nombre}`,
+                        onSelect: () => setZoneToDelete(z),
+                      },
+                    ]}
+                    className="-mr-1 -mt-1 shrink-0"
+                  />
                 </Card>
               </li>
             );
@@ -361,24 +346,23 @@ export default function GestionZonasPage() {
         </ul>
       )}
 
-      {/* Modal Crear / Editar Zona */}
       <Modal
-        open={modalAbierto}
-        titulo={zonaEnEdicion ? "Corregir / Editar Zona" : "Nueva Zona"}
-        onClose={() => !guardando && setModalAbierto(false)}
+        open={modalOpen}
+        titulo={editingZone ? "Corregir / Editar Zona" : "Nueva Zona"}
+        onClose={() => !saving && setModalOpen(false)}
       >
-        <form onSubmit={guardarZona} className="flex flex-col gap-4">
+        <form onSubmit={handleSaveZone} className="flex flex-col gap-4">
           <p className="text-xs text-muted">
-            {zonaEnEdicion
+            {editingZone
               ? "Corrige cualquier error ortográfico en el nombre o reasigna el municipio si fue guardada incorrectamente."
               : "Registra una nueva zona territorial para la venta en ruta."}
           </p>
 
-          <Field label="Nombre de la zona" htmlFor="form-zona-nombre" error={errorForm ?? undefined}>
+          <Field label="Nombre de la zona" htmlFor="form-zona-nombre" error={formError ?? undefined}>
             <Input
               id="form-zona-nombre"
-              value={formNombre}
-              onChange={(e) => setFormNombre(e.target.value)}
+              value={formName}
+              onChange={(e) => setFormName(e.target.value)}
               placeholder="Ej: Petare Centro, La Hoyada, Sabana Grande"
               required
               autoFocus
@@ -388,15 +372,15 @@ export default function GestionZonasPage() {
           <Field label="Estado geográfico" htmlFor="form-zona-estado">
             <Select
               id="form-zona-estado"
-              value={formEstadoId}
+              value={formStateId}
               onChange={(e) => {
-                const nuevoEst = e.target.value;
-                setFormEstadoId(nuevoEst);
-                const primerM = municipios.find((m) => m.estado_id === nuevoEst)?.id ?? "";
-                setFormMunicipioId(primerM);
+                const nextState = e.target.value;
+                setFormStateId(nextState);
+                const firstMun = municipalities.find((m) => m.estado_id === nextState)?.id ?? "";
+                setFormMunicipalityId(firstMun);
               }}
             >
-              {estados.map((e) => (
+              {states.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.nombre}
                 </option>
@@ -407,11 +391,11 @@ export default function GestionZonasPage() {
           <Field label="Municipio" htmlFor="form-zona-municipio">
             <Select
               id="form-zona-municipio"
-              value={formMunicipioId}
-              onChange={(e) => setFormMunicipioId(e.target.value)}
+              value={formMunicipalityId}
+              onChange={(e) => setFormMunicipalityId(e.target.value)}
             >
               <option value="">Selecciona un municipio...</option>
-              {municipiosParaForm.map((m) => (
+              {formMunicipalities.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.nombre}
                 </option>
@@ -423,35 +407,34 @@ export default function GestionZonasPage() {
             <Button
               type="button"
               variant="secondary"
-              onClick={() => setModalAbierto(false)}
-              disabled={guardando}
+              onClick={() => setModalOpen(false)}
+              disabled={saving}
             >
               Cancelar
             </Button>
-            <Button type="submit" variant="primary" disabled={guardando}>
-              {guardando ? "Guardando..." : zonaEnEdicion ? "Guardar cambios" : "Crear zona"}
+            <Button type="submit" variant="primary" disabled={saving}>
+              {saving ? "Guardando..." : editingZone ? "Guardar cambios" : "Crear zona"}
             </Button>
           </div>
         </form>
       </Modal>
 
-      {/* Modal Confirmación de Eliminación */}
-      {zonaAEliminar ? (
+      {zoneToDelete ? (
         <Modal
-          open={Boolean(zonaAEliminar)}
+          open={Boolean(zoneToDelete)}
           titulo="Eliminar Zona"
-          onClose={() => !eliminando && setZonaAEliminar(null)}
+          onClose={() => !deleting && setZoneToDelete(null)}
         >
           <div className="flex flex-col gap-4">
-            {(clientesPorZona.get(zonaAEliminar.id) ?? 0) > 0 ? (
+            {(customersPerZone.get(zoneToDelete.id) ?? 0) > 0 ? (
               <div className="flex flex-col gap-3 rounded-2xl bg-danger-soft p-4 text-xs text-danger">
                 <div className="flex items-center gap-2 font-bold text-sm">
                   <AlertTriangle className="h-5 w-5" aria-hidden />
                   Zona en uso activo
                 </div>
                 <p>
-                  La zona <strong>&ldquo;{zonaAEliminar.nombre}&rdquo;</strong> tiene actualmente{" "}
-                  <strong>{clientesPorZona.get(zonaAEliminar.id)} clientes</strong> asociados.
+                  La zona <strong>&ldquo;{zoneToDelete.nombre}&rdquo;</strong> tiene actualmente{" "}
+                  <strong>{customersPerZone.get(zoneToDelete.id)} clientes</strong> asociados.
                 </p>
                 <p>
                   Para proteger la integridad de los datos de cobranza y ruta, reasigna primero
@@ -459,7 +442,7 @@ export default function GestionZonasPage() {
                   utiliza la opción de edición.
                 </p>
                 <div className="flex justify-end pt-2">
-                  <Button variant="secondary" onClick={() => setZonaAEliminar(null)}>
+                  <Button variant="secondary" onClick={() => setZoneToDelete(null)}>
                     Entendido
                   </Button>
                 </div>
@@ -468,7 +451,7 @@ export default function GestionZonasPage() {
               <div className="flex flex-col gap-3 text-sm">
                 <p>
                   ¿Estás seguro de que deseas eliminar la zona{" "}
-                  <strong>&ldquo;{zonaAEliminar.nombre}&rdquo;</strong>?
+                  <strong>&ldquo;{zoneToDelete.nombre}&rdquo;</strong>?
                 </p>
                 <p className="text-xs text-muted">
                   Esta zona no tiene clientes asociados actualmente. Esta acción es segura.
@@ -476,17 +459,17 @@ export default function GestionZonasPage() {
                 <div className="flex justify-end gap-2 pt-2 border-t border-border/40">
                   <Button
                     variant="secondary"
-                    onClick={() => setZonaAEliminar(null)}
-                    disabled={eliminando}
+                    onClick={() => setZoneToDelete(null)}
+                    disabled={deleting}
                   >
                     Cancelar
                   </Button>
                   <Button
                     variant="danger"
-                    onClick={confirmarEliminar}
-                    disabled={eliminando}
+                    onClick={handleConfirmDelete}
+                    disabled={deleting}
                   >
-                    {eliminando ? "Eliminando..." : "Eliminar zona"}
+                    {deleting ? "Eliminando..." : "Eliminar zona"}
                   </Button>
                 </div>
               </div>

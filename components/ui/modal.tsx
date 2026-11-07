@@ -3,19 +3,21 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { cn } from "@/lib/cn";
+import { cn } from "@/lib/utils/cn";
 
 const emptySubscribe = () => () => {};
 
 export interface ModalProps {
   open: boolean;
-  titulo: string;
+  titulo?: string;
+  title?: string;
   onClose: () => void;
   children: ReactNode;
   className?: string;
 }
 
-export function Modal({ open, titulo, onClose, children, className }: ModalProps) {
+export function Modal({ open, titulo, title, onClose, children, className }: ModalProps) {
+  const modalTitle = titulo ?? title ?? "";
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -24,24 +26,24 @@ export function Modal({ open, titulo, onClose, children, className }: ModalProps
 
   useEffect(() => {
     if (!open) return;
-    function alPresionar(event: KeyboardEvent) {
+    function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
       }
     }
-    window.addEventListener("keydown", alPresionar);
-    return () => window.removeEventListener("keydown", alPresionar);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, onClose]);
 
   if (!open || !mounted) return null;
 
   const content = (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/40 backdrop-blur-[2px] sm:items-center sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/40 backdrop-blur-[2px] sm:items-center sm:p-4 animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
-      aria-label={titulo}
+      aria-label={modalTitle}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) {
           e.preventDefault();
@@ -59,7 +61,7 @@ export function Modal({ open, titulo, onClose, children, className }: ModalProps
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border-strong sm:hidden" aria-hidden />
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold tracking-[-0.01em] text-foreground">{titulo}</h2>
+          <h2 className="text-lg font-semibold tracking-[-0.01em] text-foreground">{modalTitle}</h2>
           <button
             type="button"
             onClick={(e) => {

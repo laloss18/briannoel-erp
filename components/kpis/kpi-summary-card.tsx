@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { InfoHint } from "@/components/ui/info-hint";
-import { cn } from "@/lib/cn";
+import { cn } from "@/lib/utils/cn";
 
 export type KpiTone = "neutral" | "success" | "warning" | "danger";
 

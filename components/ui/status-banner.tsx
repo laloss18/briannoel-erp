@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { cn } from "@/lib/cn";
-import type { Tone } from "@/lib/labels";
+import { cn } from "@/lib/utils/cn";
+import type { Tone } from "@/lib/utils/labels";
 
 const BANNER_TONE_CLASSES: Record<Tone, string> = {
   neutral: "bg-surface-muted text-muted border-border/60",
