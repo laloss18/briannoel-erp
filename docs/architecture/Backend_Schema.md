@@ -59,7 +59,7 @@
 | `zona_id` | UUID | ❌ | FK → zonas.id |
 | `limite_credito` | NUMERIC | ✅ | Configurable por admin (por defecto 40 × precio de venta a crédito) |
 | `score_crediticio` | NUMERIC | ❌ | **Automático** derivado del comportamiento (caché para reporting); nullable |
-| `saldo_favor_usd` | NUMERIC(14,2) | ✅ | **Billetera de cliente:** saldo acumulado por sobrepagos para descontar en pedidos futuros (ADR-39) |
+| `saldo_a_favor_usd` | NUMERIC(14,2) | ✅ | **Billetera de cliente:** saldo acumulado por sobrepagos para descontar en pedidos futuros (ADR-39) |
 | `consentimiento` | BOOLEAN | ✅ | Consentimiento de tratamiento de datos (PII) |
 | `activo` | BOOLEAN | ✅ | `false` tras 7 días sin pedidos (pg_cron) |
 | `foto_fachada` | UUID | ❌ | Ruta del archivo en Storage (opcional) |
@@ -82,12 +82,12 @@
 | `convertido_a_credito_at` | TIMESTAMP | ❌ | Momento de la conversión contado→crédito (ADR-30) |
 | `precio_unitario_usd` | NUMERIC(14,2) | ✅ | Del config global según `tipo_venta`; **editable por pedido** |
 | `subtotal_usd` | NUMERIC(14,2) | ✅ | `precio_unitario_usd × cantidad` (server-authority) |
-| `estado` | ENUM | ✅ | **5 estados operativos** (ADR-38): `pendiente`, `en_ruta`, `entregado`, `cancelado`, `devuelto`. La condición financiera se desacopla a `deuda_estado`. |
+| `estado` | ENUM | ✅ | **5 estados racionales** (ADR-38): `captado`, `evaluado`, `entregado`, `cerrado`, `cancelado`. La condición financiera se desacopla a `deuda_estado`. |
 | `motivo_rechazo` | TEXT | ❌ | Motivo del rechazo o cancelación del pedido |
-| `cerrado_manualmente` | BOOLEAN | ✅ | `true` si el pedido fue cerrado formalmente bajo umbral residual (ADR-38) |
-| `motivo_cierre_manual` | TEXT | ❌ | Justificación obligatoria para condonación residual (máx $0.50 USD por defecto) |
+| `saldo_condonado_usd` | NUMERIC(14,2) | ❌ | Saldo residual condonado en cierre manual bajo umbral ($1.00 USD por defecto, ADR-38) |
+| `motivo_cierre` | TEXT | ❌ | Justificación obligatoria para condonación residual (ADR-38) |
 | `cerrado_por` | UUID | ❌ | FK → profiles.id (solo `owner`/`admin`) |
-| `cerrado_en` | TIMESTAMP | ❌ | Fecha y hora del cierre manual |
+| `cerrado_at` | TIMESTAMP | ❌ | Fecha y hora del cierre manual |
 | `supervisor_id` | UUID | ❌ | Sugerido al captar; **confirmado/reasignado** al evaluar. Al entregar identifica a **quien entregó** (ADR-32) |
 | `promotor_id` | UUID | ✅ | Quien captó. Owner/admin deben elegirlo; los demás roles se atribuyen a sí mismos (ADR-32) |
 | `cobrador_asignado_id` | UUID | ❌ | FK → profiles.id (cobrador). **Solo se asigna manualmente cuando `deuda_estado = 'vencido'`** (ADR-25); define la cartera del cobrador |
@@ -95,7 +95,7 @@
 | `descuento_usd` | NUMERIC(14,2) | ✅ | Descuento **manual** por pago en USD (0 si no aplica); se resta del total (ADR-26) |
 | `iva_pct` | NUMERIC(5,2) | ✅ | IVA (%) configurable/editable por pedido (0 = exento); el precio unitario **ya incluye** IVA (ADR-26) |
 | `iva_usd` | NUMERIC(14,2) | ✅ | `max(0, subtotal_usd − descuento_usd) × iva_pct / (100 + iva_pct)` — parte contenida, solo desglose (server-authority, ADR-26) |
-| `recargo_mora_usd` | NUMERIC(14,2) | ✅ | **16% único** al cumplir **15 días vencido** con saldo (`recargo_mora_pct`, `dias_mora`), sobre el total sin recargo (no sobre el saldo); 0 si no aplica (ADR-18) |
+| `recargo_mora_usd` | NUMERIC(14,2) | ✅ | **16% único** al cumplir **6 días vencido** (+21 días desde la entrega, ADR-34) con saldo (`recargo_mora_pct`, `dias_mora`), sobre el total sin recargo (no sobre el saldo); 0 si no aplica (ADR-18, ADR-34) |
 | `monto_total_usd` | NUMERIC(14,2) | ✅ | Total a cancelar: `max(0, subtotal_usd − descuento_usd) + recargo_mora_usd` (server-authority, ADR-26) |
 | `monto_pagado_usd` | NUMERIC(14,2) | ✅ | Derivado: `SUM(cobros.monto_usd)` (recalculado en servidor) |
 | `deuda_estado` | ENUM | ✅ | `pendiente`, `pagando`, `vencido`, `pagado` (server-authority) |
@@ -238,10 +238,10 @@
 |-------|------|-----|-------------------|
 | `id` | UUID | ✅ | PK |
 | `fecha` | DATE | ✅ | Vigencia |
-| `moneda_origen` | ENUM | ✅ | `USD` |
+| `moneda_origen` | ENUM | ✅ | `USD`, `EUR` |
 | `moneda_destino` | ENUM | ✅ | `VES` |
 | `tasa` | NUMERIC(18,6) | ✅ | Valor de conversión |
-| `fuente` | VARCHAR | ✅ | `BCV` |
+| `fuente` | VARCHAR | ✅ | `BCV`, `manual` |
 | `created_at` | TIMESTAMP | ✅ | |
 
 ### configuracion
@@ -377,6 +377,69 @@
 | `flujo_caja_movimiento_id` | UUID | ❌ | FK → flujo_caja_movimientos.id |
 | `created_at` | TIMESTAMP | ✅ | |
 | `updated_at` | TIMESTAMP | ✅ | |
+
+### categorias_flujo (ADR-42)
+| Campo | Tipo | PK | Descripción |
+|-------|------|-----|-------------|
+| `id` | UUID | ✅ | PK |
+| `nombre` | VARCHAR(120) | ✅ | Nombre de la categoría operativa (ej. "Combustible", "Viáticos") |
+| `tipo` | ENUM | ✅ | `ingreso`, `egreso`, `ambos` |
+| `activo` | BOOLEAN | ✅ | Indica si la categoría está activa |
+| `es_sistema` | BOOLEAN | ✅ | `true` si es categoría predeterminada no borrable |
+| `created_at` | TIMESTAMP | ✅ | |
+| `updated_at` | TIMESTAMP | ✅ | |
+
+### proveedores (ADR-42)
+| Campo | Tipo | PK | Descripción |
+|-------|------|-----|-------------|
+| `id` | UUID | ✅ | PK |
+| `nombre` | VARCHAR(180) | ✅ | Razón social o nombre comercial del proveedor |
+| `rif_cedula` | VARCHAR(40) | ❌ | Identificación fiscal (RIF/Cédula) |
+| `telefono` | VARCHAR(40) | ❌ | Teléfono de contacto |
+| `categoria_default_id` | UUID | ❌ | FK → categorias_flujo.id |
+| `notas` | TEXT | ❌ | Observaciones |
+| `activo` | BOOLEAN | ✅ | Estado del proveedor |
+| `created_at` | TIMESTAMP | ✅ | |
+| `updated_at` | TIMESTAMP | ✅ | |
+
+### cuentas_por_pagar (ADR-42)
+| Campo | Tipo | PK | Descripción |
+|-------|------|-----|-------------|
+| `id` | UUID | ✅ | PK |
+| `proveedor_id` | UUID | ✅ | FK → proveedores.id |
+| `numero_factura` | VARCHAR(80) | ❌ | Número de factura o control |
+| `concepto` | TEXT | ✅ | Descripción de la obligación |
+| `categoria` | VARCHAR(100) | ✅ | Categoría contable asociada |
+| `fecha_emision` | DATE | ✅ | Fecha de emisión |
+| `fecha_vencimiento` | DATE | ✅ | Fecha límite de pago |
+| `moneda_original` | ENUM | ✅ | `USD`, `VES` |
+| `monto_original` | NUMERIC(14,2) | ✅ | Monto en moneda de origen |
+| `tasa_emision` | NUMERIC(18,6) | ✅ | Tasa referencial en la fecha de emisión |
+| `monto_total_usd` | NUMERIC(14,2) | ✅ | Monto total exigible en USD |
+| `monto_pagado_usd` | NUMERIC(14,2) | ✅ | Suma de abonos realizados en USD |
+| `saldo_pendiente_usd` | NUMERIC(14,2) | ✅ | Saldo por pagar en USD |
+| `estado` | ENUM | ✅ | `pendiente`, `parcial`, `pagada`, `vencida`, `anulada` |
+| `registrado_por` | UUID | ✅ | FK → profiles.id |
+| `notas` | TEXT | ❌ | Observaciones |
+| `created_at` | TIMESTAMP | ✅ | |
+| `updated_at` | TIMESTAMP | ✅ | |
+
+### pagos_proveedores (ADR-42)
+| Campo | Tipo | PK | Descripción |
+|-------|------|-----|-------------|
+| `id` | UUID | ✅ | PK |
+| `cuenta_por_pagar_id` | UUID | ✅ | FK → cuentas_por_pagar.id |
+| `caja_origen_id` | UUID | ✅ | FK → cajas_cuentas.id |
+| `flujo_caja_movimiento_id` | UUID | ❌ | FK → flujo_caja_movimientos.id |
+| `moneda_pago` | ENUM | ✅ | `USD`, `VES` |
+| `monto_pagado` | NUMERIC(14,2) | ✅ | Monto desembolsado en moneda de pago |
+| `tasa_aplicada` | NUMERIC(18,6) | ✅ | Tasa aplicada al abono |
+| `equivalente_usd` | NUMERIC(14,2) | ✅ | Equivalente acreditado en USD |
+| `referencia` | VARCHAR(100) | ❌ | Nro de referencia bancaria o recibo |
+| `fecha_pago` | TIMESTAMP | ✅ | Fecha del abono |
+| `registrado_por` | UUID | ✅ | FK → profiles.id |
+| `notas` | TEXT | ❌ | Observaciones |
+| `created_at` | TIMESTAMP | ✅ | |
 
 ## Relaciones
 
@@ -803,7 +866,7 @@ WITH CHECK (colaborador_id = auth.uid() AND estado = 'pendiente');
 - **Campos**: `pedidos.tasa_bcv` (referencia) y `cobros.moneda`/`tasa_aplicada`/`monto_usd` guardan la moneda original y la tasa vigente al momento de la operación (histórico por transacción).
 - **Tasas**: histórico en `tasas_cambio` (fuente BCV); la tasa vigente es la fila con mayor `fecha`.
 - **IVA**: tasa global configurable (`configuracion.iva_pct`) y **por pedido** (`pedidos.iva_pct`), editable/exonerable. El precio unitario **ya incluye** el IVA; `iva_usd` es la parte contenida (desglose).
-- **Recargo por mora**: **16% único** al cumplir **15 días vencido** con saldo (job `pg_cron`), sobre el **total sin recargo** (no sobre el saldo) según `configuracion.recargo_mora_pct` + `configuracion.dias_mora` → `pedidos.recargo_mora_usd`. No se repite.
+- **Recargo por mora**: **16% único** al cumplir **6 días vencido** (+21 días desde la entrega, ADR-34) con saldo (job `pg_cron`), sobre el **total sin recargo** (no sobre el saldo) según `configuracion.recargo_mora_pct` + `configuracion.dias_mora` → `pedidos.recargo_mora_usd`. No se repite.
 - **Contado → crédito**: al vencer la ventana de **3 días** (`configuracion.ventana_contado_dias`) un contado con saldo se convierte a crédito con `fecha_vencimiento = fecha_entrega + 15`, guardando `tipo_venta_original = 'contado'` y `convertido_a_credito_at` (ADR-30).
 - **Precio unitario**: config global `precio_unitario_credito`/`precio_unitario_contado` según `tipo_venta`; editable por pedido.
 - **BPP / índice de recaudación (ADR-31)**: cohorte por `fecha_entrega`; **índice = cobros con `fecha_cobro <= corte` ÷ facturado × 100**; corte default `inicio + 15`; no verificados suman y se reporta % verificado. **Ticket promedio = facturado ÷ pedidos** y **tasa de cobro a tiempo = cobrado al vencer ÷ factura base × 100** son métricas separadas. Modos `base` (sin recargo, default) y `total` (con recargo). Atribución por cartera (`cobrador_asignado_id`/`supervisor_id`) con `% Cumplimiento`; el promotor no es dimensión BPP. “Cobros registrados” usa `registrado_por` solo como KPI operativo/auditoría, no como cobranza BPP.
@@ -823,7 +886,7 @@ WITH CHECK (colaborador_id = auth.uid() AND estado = 'pendiente');
 |-----|-----------|--------|
 | `marcar_vencidos` | diario | `pedidos.deuda_estado = 'vencido'` cuando `fecha_vencimiento < now()` y saldo > 0 |
 | `convertir_contado_vencido` | diario | al vencer la ventana de 3 días, contados con saldo → `tipo_venta = 'credito'`, vencimiento entrega + 15, guarda `tipo_venta_original`/`convertido_a_credito_at` (ADR-30) |
-| `aplicar_recargo_mora` | diario | al cumplir 15 días vencido, `recargo_mora_usd` = **total sin recargo × 16%** una sola vez; recalcula `monto_total_usd` (ADR-18) |
+| `aplicar_recargo_mora` | diario | al cumplir 6 días vencido (+21 días desde la entrega, ADR-34), `recargo_mora_usd` = **total sin recargo × 16%** una sola vez; recalcula `monto_total_usd` (ADR-18, ADR-34) |
 | `inactivar_clientes` | diario | `clientes.activo = false` tras 7 días sin pedidos (excepto con deuda pendiente) |
 | `recomputar_kpis` | diario | consolida `kpis_diarios` de cierre (los triggers cubren el tiempo real); incluye snapshot de BPP por cohorte (ADR-31) |
 
@@ -892,7 +955,7 @@ WITH CHECK (colaborador_id = auth.uid() AND estado = 'pendiente');
 10. **Asignación de cartera**: `pedidos.cobrador_asignado_id` sobre deudas `vencido` (ADR-25); la RLS del cobrador filtra `pedidos.cobrador_asignado_id = auth.uid()` y los clientes con `is_my_client()`. `clientes.cobrador_asignado_id` **se eliminó**.
 11. **Auditoría de estados**: cada transición inserta una fila en `pedidos_historial`.
 12. **Escalabilidad**: Supabase soporta la carga concurrente de múltiples dispositivos móviles.
-13. **Recargo único (ADR-18)**: 16% a los 15 días vencido sobre el total sin recargo, no sobre el saldo; requiere `recargo_mora_usd = 0` para aplicar.
+13. **Recargo único (ADR-18, ADR-34)**: 16% a los 6 días vencido (+21 días desde la entrega) sobre el total sin recargo, no sobre el saldo; requiere `recargo_mora_usd = 0` para aplicar.
 14. **Contado → crédito (ADR-30)**: al vencer la ventana de 3 días con saldo se cambia `tipo_venta` y se fija vencimiento entrega + 15, preservando `tipo_venta_original`.
 15. **BPP (ADR-31)**: índice porcentual = cobros al corte ÷ facturado de pedidos entregados de la cohorte; ticket promedio y tasa de cobro a tiempo separados; modos base/total; no verificados suman; snapshot en `kpis_diarios.detalle`.
 16. **Atribución (ADR-32)**: `registrado_por` es auditoría; la cobranza real usa `cobrador_id` → `supervisor_id` → `registrado_por`. Owner/admin eligen captador, supervisor de entrega y cobrador; los demás roles se atribuyen implícitamente.

@@ -67,15 +67,21 @@ framework: Next.js 16.3
 - Badge de estado de conexión (online/offline) a la derecha
 - Avatar del usuario (acceso a perfil)
 
-### 4.2 Navigation (Bottom Tab Bar)
-| Tab | Icono | Roles que lo ven |
-|-----|-------|-----------------|
+### 4.2 Navigation (Mobile Drawer + Contextual FAB / Desktop Sidebar)
+- **Móvil (`< 768px`):** Menú lateral deslizable (`MobileDrawerNav`) invocado desde el botón hamburguesa superior izquierdo + botón de acción flotante contextual (`FloatingActionButton` / Speed Dial en esquina inferior derecha) para la acción primaria de cada ruta. Se eliminó la barra inferior (`BottomNav`) para maximizar el área vertical útil en campo.
+- **Desktop (`>= 768px`):** Barra lateral fija (`Sidebar`) con todas las secciones operativas y administrativas.
+
+| Sección | Icono | Roles que la ven |
+|---------|-------|------------------|
 | Home | 🏠 | Todos |
 | Clientes | 👤 | Promotor, Supervisor, Cobrador, Admin, Owner |
 | Pedidos | 📦 | Promotor (solo los suyos), Supervisor, Cobrador, Admin, Owner |
 | Cobros | 💰 | Supervisor, Cobrador, Admin, Owner |
+| Stock | 🚚 | Supervisor, Admin, Owner |
 | KPIs | 📊 | Supervisor, Cobrador, Admin, Owner |
-| Más | ⋯ | Todos (perfil, **Ajustes**, cerrar sesión) |
+| Flujo de Efectivo | 🏦 | Supervisor, Admin, Owner |
+| Nóminas | 💵 | Supervisor, Admin, Owner |
+| Más / Ajustes | ⚙️ | Todos (perfil, **Ajustes**, Zonas, Productos, cerrar sesión) |
 
 > **Promotor:** no ve tabs de Cobros ni KPIs. En Pedidos solo ve/registra los suyos. Ve el **estado de deuda sin montos** en sus pedidos. Su asistencia (US-5.3) se muestra en Más → Mi perfil.
 > **Agenda/Visitas:** funcionalidad de fase 2 (PRD-09); se integrará desde Home y Más. Para el cobrador será el punto de entrada principal del día.

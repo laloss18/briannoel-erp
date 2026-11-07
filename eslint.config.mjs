@@ -24,6 +24,22 @@ const eslintConfig = defineConfig([
     "public/sw.js",
     "public/sw.js.map",
   ]),
+  {
+    files: ["lib/domain/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@/components/*", "@/app/*", "../components/*", "../app/*", "../../components/*", "../../app/*"],
+              message: "Domain layer (lib/domain/) must remain pure and cannot import from UI layers (components/ or app/).",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);
 
 export default eslintConfig;

@@ -193,18 +193,27 @@ Puntos clave de diseño:
 - `PUT /v1/nominas/adelantos/:id/aprobar` - Aprobar y descontar en próxima nómina
 - `GET /v1/nominas/recibo/:colaborador_id` - Consulta y descarga de recibo digital personal
 
-### 4.15 Flujo de Efectivo y Tesorería (ADR-42)
+### 4.15 Flujo de Efectivo, Tesorería y Cuentas por Pagar (ADR-42)
 - `GET /v1/cajas` - Consulta de saldos por caja (`Caja USD`, `Caja Bs`, `Bancos Bs`, `Cuentas USD`)
 - `POST /v1/cajas` - Creación de nueva cuenta/caja (admin/owner)
+- `PUT /v1/cajas/:id` - Edición auditada de cuenta/caja (admin/owner)
+- `GET /v1/flujo-caja/categorias` - Listado de categorías operativas (`categorias_flujo`)
+- `POST /v1/flujo-caja/categorias` - Crear categoría (admin/owner)
+- `PUT /v1/flujo-caja/categorias/:id` - Actualizar/activar categoría (admin/owner)
 - `GET /v1/flujo-caja/movimientos` - Listado filtrable de movimientos de tesorería
 - `POST /v1/flujo-caja/movimientos` - Registro de egreso o traspaso (supervisores registran con foto)
 - `PUT /v1/flujo-caja/movimientos/:id/aprobar` - Aprobación de gasto de ruta por administración
 - `GET /v1/flujo-caja/arqueo-diario` - Balance y consolidación de jornada
+- `GET /v1/proveedores` - Listar proveedores (`proveedores`)
+- `POST /v1/proveedores` - Registrar proveedor (admin/owner)
+- `GET /v1/cuentas-por-pagar` - Listar facturas y obligaciones (`cuentas_por_pagar`)
+- `POST /v1/cuentas-por-pagar` - Registrar obligación con proveedor (admin/owner)
+- `POST /v1/cuentas-por-pagar/:id/abonar` - Registrar abono a proveedor (`pagos_proveedores`)
 
 ### 4.16 Hoja de Ruta / PDF de Cartera de Cobro (ADR-41)
 - **Generación:** 100% Client-side en el dispositivo a partir del store IndexedDB.
-- **Acceso:** Botón de 1-tap en `/cobros` con selector de Cobrador, Zona y Rango de Fechas.
-- **Salida:** Vista previa en pantalla, descarga directa en PDF y optimización para impresión (`@media print`) en papel A4/Carta.
+- **Acceso:** Botón de 1-tap en `/cobros` con selector de Cobrador, Zona y filtro de Solo Vencidos.
+- **Salida:** Vista previa en pantalla, vista limpia en pestaña independiente y optimización para impresión/PDF (`@media print`) en papel A4/Carta.
 
 ### 4.17 Contrato de respuestas
 - **Éxito:** `{ "data": ..., "meta": { "page", "limit", "total" } }`
@@ -218,10 +227,10 @@ Puntos clave de diseño:
 
 ### 5.1 Almacenamiento Local (IndexedDB)
 ```javascript
-const db = await idb.openDB('erp-field-sales', 1, {
+const db = await idb.openDB('briannoel-erp-v1', 1, {
   upgrade(db) {
     db.createObjectStore('pending');   // cola de cambios por sincronizar
-    db.createObjectStore('synced');    // datos locales vigentes
+    db.createObjectStore('synced');    // datos locales vigentes (20 colecciones)
     db.createObjectStore('blobs');     // fotos pendientes de subir (binarios)
   }
 });

@@ -31,9 +31,9 @@ La app Next.js ya existe y funciona con **datos mock** (provider local, sin Supa
 - **UI y Rutas en Español:** Las rutas de la aplicación (`/pedidos`, `/cobros`, `/clientes`, `/kpis`, `/stock`, `/mas`) y todos los textos visibles al usuario final en la interfaz se mantienen siempre en **español** para el personal de campo en Venezuela.
 - **Roles (ENUM):** `promotor`, `supervisor`, `cobrador`, `admin`, `owner` — **siempre en español, snake_case** per `docs/Backend_Schema.md`
 - **Campos DB:** snake_case (`metodo_pago`, no `metodoPago`) per `docs/Backend_Schema.md`
-- **Estados de pedido:** 5 estados racionales (ADR-38): `pendiente`, `en_ruta`, `entregado`, `cancelado`, `devuelto` (la condición financiera se desacopla a `deuda_estado`)
+- **Estados de pedido:** 5 estados racionales (ADR-38): `captado`, `evaluado`, `entregado`, `cerrado`, `cancelado` (la condición financiera se desacopla a `deuda_estado`)
 - **Estados de deuda:** `pendiente`, `pagando`, `vencido`, `pagado`
-- **Moneda:** **USD referencial** (`monto_total_usd`, `cobros.monto_usd`); VES se muestra con tasa de cambio (label sin sigla "BCV", aunque puede ser manual — ADR-27); descuento USD **manual**, aplica al pedido, no al cobro. **IVA** configurable y por pedido, **incluido en el precio unitario** (ADR-26); **recargo por mora 16% único a los 15 días vencido** sobre el total sin recargo (ADR-18); **precio unitario** por producto y tipo de venta (`credito`/`contado`) editable por pedido (ADR-36). **Cierre manual con umbral residual:** hasta $0.50 USD para condonar centavos irrelevantes (ADR-38). **Billetera de cliente:** saldo a favor por sobrepago reutilizable (ADR-39). **Contado:** 3 días para pagar; impago convierte a crédito a 15 días desde la entrega (ADR-30). **BPP:** índice de recaudación por cohorte (cobrado al corte ÷ facturado × 100), no promedio por pedido; ticket promedio y tasa de cobro a tiempo separados; modos sin recargos (default) / con recargos; atribución cobrador/supervisor, no promotor (ADR-31, ADR-32).
+- **Moneda:** **USD referencial** (`monto_total_usd`, `cobros.monto_usd`); VES se muestra con tasa de cambio (label sin sigla "BCV", aunque puede ser manual — ADR-27); descuento USD **manual**, aplica al pedido, no al cobro. **IVA** configurable y por pedido, **incluido en el precio unitario** (ADR-26); **recargo por mora 16% único a los 6 días vencido (+21 días desde la entrega, ADR-34)** sobre el total sin recargo (ADR-18); **precio unitario** por producto y tipo de venta (`credito`/`contado`) editable por pedido (ADR-36). **Cierre manual con umbral residual:** hasta $1.00 USD por defecto para condonar centavos irrelevantes (`saldo_condonado_usd`, `cerrado_por`, `cerrado_at`, `motivo_cierre` — ADR-38). **Billetera de cliente:** saldo a favor por sobrepago reutilizable (`saldo_a_favor_usd` — ADR-39). **Contado:** 3 días para pagar; impago convierte a crédito a 15 días desde la entrega (ADR-30). **BPP:** índice de recaudación por cohorte (cobrado al corte ÷ facturado × 100), no promedio por pedido; ticket promedio y tasa de cobro a tiempo separados; modos sin recargos (default) / con recargos; atribución cobrador/supervisor, no promotor (ADR-31, ADR-32).
 - **Nuevos Módulos Integrados:** Hoja de Ruta / PDF Cartera Offline en `/cobros` (ADR-41), Flujo de Efectivo Multi-Caja (ADR-42), y Nóminas Híbridas con comisiones y adelantos (ADR-43).
 - **Sync:** offline-first con IndexedDB (`briannoel-erp-v1`: `synced`, `pending`, `blobs`); **LWW con `version` primario** (no confiar en `updated_at`); conflicto → `409` con registro ganador (ADR-40)
 - **Cobros:** edición solo por `owner`/`admin` (auditada + invalida verificación); los demás roles nunca editan ni borran
@@ -140,18 +140,18 @@ npm run start:lan    # Servidor de producción rápido en red Wi-Fi (0.0.0.0:300
 npm run lan          # Build + servidor de producción en red Wi-Fi ✅
 npm run lint         # ESLint ✅
 npm run typecheck    # TypeScript --noEmit ✅ (requiere `npm run build` previo: genera .next/types)
-npm test             # Vitest (89 suites, 368 tests passing) ✅
+npm test             # Vitest (91 suites, 375 tests passing) ✅
 npm run test:e2e     # Playwright E2E completo (59 tests: Vistas, Componentes, Journeys y Offline) ✅
 npm run test:e2e:journeys # Playwright User Journeys (UJ-01 al UJ-06 + 18 Casos Borde) ✅
 npm run test:e2e:views    # Playwright Vistas y Componentes (34 tests en 8 suites) ✅
-npm run db:migrate   # ⏳ Supabase migrations — pendiente
+npm run db:migrate   # Supabase CLI migrations (`supabase/migrations/0001_schema.sql`, `0002_rls.sql`, `0003_cron.sql`) ✅
 ```
 
 ## Estado actual
 
 - [x] docs/product/PRD.md (actualizado a versión 2.1 con 5 estados, cierre residual, billetera, Flujo de Efectivo, Nóminas, PDF Cartera y Sección 13 de Estándares Visuales Apple-Fintech PWA)
 - [x] docs/architecture/TRD.md (actualizado a Next.js 16.4.3, React 19.3.1, Serwist, IndexedDB y endpoints v1)
-- [x] docs/architecture/Backend_Schema.md (21 tablas, RLS completo, índices y mapeo de historias)
+- [x] docs/architecture/Backend_Schema.md (26 tablas incluyendo tesorería/CxP, RLS completo, índices y mapeo de historias)
 - [x] docs/product/UX_Design_Brief.md
 - [x] docs/decisions/DECISIONES.md (43 ADRs — incorporados ADR-41, ADR-42 y ADR-43)
 - [x] docs/product/User_Journeys.md (Catálogo maestro de 8 User Journeys + 24 Casos Borde + Roadmap)
@@ -164,14 +164,14 @@ npm run db:migrate   # ⏳ Supabase migrations — pendiente
 - [x] 5 Estados de Pedidos, Cierre Manual con Umbral Residual (ADR-38) y Billetera de Cliente (ADR-39)
 - [x] Filtrado flexible por períodos en Conciliación de Cobros (`/cobros`)
 - [x] Optimización de rendimiento, acceso Wi-Fi/LAN (`0.0.0.0`), actualización de stack (`Next.js 16.4.3`, `React 19.3.1`), 0 vulnerabilidades `npm audit` y cabeceras de seguridad HTTP/CSP
-- [x] PWA offline real (Serwist + cola de mutaciones IndexedDB)
-- [x] Refactorización integral de arquitectura a inglés (código interno en inglés, 64 suites / 257 unit tests en `tests/unit/`, 21 Playwright E2E pasando, 0 advertencias ESLint, README corporativo)
+- [x] PWA offline real (Serwist + cola de mutaciones IndexedDB completa para las 20 colecciones)
+- [x] Refactorización integral de arquitectura a inglés y modularización v2 (`lib/domain/kpis/*`, `lib/data/mock/*`, `lib/hooks/*`, lazy-loading de modales con `next/dynamic`, 91 suites / 375 unit tests en `tests/unit/`, 59 Playwright E2E pasando, 0 advertencias ESLint, CI/CD en `.github/workflows/ci.yml`)
 - [x] Fase 2: Implementación de Hoja de Ruta / PDF Cartera de Cobro Offline (ADR-41, UJ-03)
 - [x] Fase 2: Implementación de Módulo de Flujo de Efectivo Multi-Caja (ADR-42, UJ-07) y optimización ergonómica responsive móvil (Drawer hamburguesa + FAB contextual + edición auditada de cuentas)
 - [x] Fase 2: Implementación de Módulo de Nóminas Híbridas (ADR-43, UJ-08)
 - [x] DESIGN.md (Documento Soberano: Sistema de diseño Apple-Fintech, tokens, componentes atómicos y doctrina no-monolítica)
-- [x] Refactorización integral UI/UX Apple-Fintech y Atomización: suite de primitivas atómicas en `components/ui/` (`<Pill>`, `<HeroAmountDisplay>`, `<Stepper>`, `<CapsuleToggle>`, `<CompactFieldRow>`, `<AttributeChipRow>`), cero botones/inputs sueltos en tarjetas y modales, cero formularios monolíticos en Cobros, Pedidos y Clientes. 89 suites / 368 tests unitarios pasando al 100%.
-- [ ] Configurar Supabase (proyecto + 21 tablas + RLS + pg_cron)
+- [x] Refactorización integral UI/UX Apple-Fintech y Atomización: suite de primitivas atómicas en `components/ui/` (`<Pill>`, `<HeroAmountDisplay>`, `<Stepper>`, `<CapsuleToggle>`, `<CompactFieldRow>`, `<AttributeChipRow>`), cero botones/inputs sueltos en tarjetas y modales, cero formularios monolíticos en Cobros, Pedidos y Clientes. 91 suites / 375 tests unitarios pasando al 100%.
+- [x] Configurar Supabase CLI + migraciones SQL declarativas (`supabase/migrations/0001_schema.sql`, `0002_rls.sql`, `0003_cron.sql`, `supabase/seed.sql`, `.env.example`)
 
 <!-- BEGIN:nextjs-agent-rules -->
 
