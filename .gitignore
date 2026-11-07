@@ -13,7 +13,9 @@
 /test-results/
 /playwright-report/
 /blob-report/
+/.playwright/
 /playwright/.cache/
+/.playwright-cli/
 .vitest/
 
 # Next.js
@@ -56,11 +58,20 @@ __pycache__/
 .venv/
 venv/
 
-# Agent & AI IDE temporary folders
+# Agent & AI IDE temporary folders and scratch files
 .superpowers/
 .opencode/
 .claude/
 .gemini/
+.cursor/
+.windsurf/
+.cline/
+.roo/
+.antigravity/
+.agents/.cache/
+.agents/temp/
+.agents/sessions/
+*.agent.log
 
 # Temporary screenshots & debug outputs
 /screenshots/
@@ -68,6 +79,8 @@ venv/
 *.tmp
 *.bak
 output.txt
+*.trace
+trace.zip
 
 # PWA / Service Worker generated files (Serwist / Workbox)
 public/sw.js
@@ -76,9 +89,14 @@ public/workbox-*.js
 public/workbox-*.js.map
 public/swe-worker-*.js
 public/swe-worker-*.js.map
+public/fallback-*.js
+public/fallback-*.js.map
+public/*.LICENSE.txt
 
 # IDEs & Editors
 .idea/
+.fleet/
+.history/
 .vscode/*
 !.vscode/settings.json
 !.vscode/tasks.json
@@ -105,3 +123,7 @@ $RECYCLE.BIN/
 
 # Supabase local files
 .supabase/local/
+.supabase/.temp/
+.supabase/.branches/
+supabase/.branches/
+supabase/.temp/

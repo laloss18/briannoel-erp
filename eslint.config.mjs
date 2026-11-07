@@ -14,6 +14,15 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Installed agent skills (not app code):
     ".agents/**",
+    // Dev tooling scripts:
+    "scripts/**",
+    // Test artifacts:
+    "test-results/**",
+    "playwright-report/**",
+    "blob-report/**",
+    // Compiled PWA service worker:
+    "public/sw.js",
+    "public/sw.js.map",
   ]),
 ]);
 
