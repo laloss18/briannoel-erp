@@ -9,7 +9,7 @@
 | Campo | Tipo | PK |
 |-------|------|-----|
 | `id` | UUID | ✅ |
-| `role` | ENUM | ✅ (`promotor`, `supervisor`, `cobrador`, `admin`, `owner`) |
+| `role` | ENUM | ✅ (`promotor`, `supervisor`, `cobrador`, `almacen`, `admin`, `owner`) |
 | `name` | VARCHAR | ✅ |
 | `phone` | VARCHAR | ✅ |
 | `email` | VARCHAR | ✅ | Correo de acceso del usuario |
@@ -61,7 +61,7 @@
 | `score_crediticio` | NUMERIC | ❌ | **Automático** derivado del comportamiento (caché para reporting); nullable |
 | `saldo_a_favor_usd` | NUMERIC(14,2) | ✅ | **Billetera de cliente:** saldo acumulado por sobrepagos para descontar en pedidos futuros (ADR-39) |
 | `consentimiento` | BOOLEAN | ✅ | Consentimiento de tratamiento de datos (PII) |
-| `activo` | BOOLEAN | ✅ | `false` tras 7 días sin pedidos (pg_cron) |
+| `activo` | BOOLEAN | ✅ | `false` tras **15 días** sin pedidos en `0003_cron.sql` (ver Drift Report) |
 | `foto_fachada` | UUID | ❌ | Ruta del archivo en Storage (opcional) |
 | `foto_cliente` | UUID | ❌ | Ruta del archivo en Storage (opcional) |
 | `foto_identidad` | UUID | ❌ | Doc ID **frontal** en Storage (opcional) |
@@ -231,7 +231,7 @@
 | `created_at` | TIMESTAMP | ✅ | |
 | `updated_at` | TIMESTAMP | ✅ | |
 
-> Una devolución **parcial** solo genera el registro y los ajustes; `estado` pasa a `devuelto` únicamente cuando la devolución es **total**.
+> Una devolución **parcial** solo genera el registro y los ajustes; la devolución **total** transiciona `estado` a `cancelado` (ADR-38; ver Drift Report sobre comportamiento actual en `stock.ts`).
 
 ### tasas_cambio
 | Campo | Tipo | PK | Valores permitidos |
@@ -512,11 +512,15 @@ CREATE INDEX idx_tasas_fecha ON tasas_cambio(fecha DESC);
 > En Supabase el rol Postgres para usuarios autenticados es `authenticated`. El rol de negocio se resuelve con `app_current_role()` (evita colisión con la palabra reservada SQL `CURRENT_ROLE`).
 
 ```sql
--- Habilitar RLS en todas las tablas (21 tablas)
+-- Habilitar RLS en las 30 tablas (0001_schema.sql + 0005 premios + 0006 arqueos_almacen)
+-- Endurecimiento productivo en 0011_unique_customer_document.sql y 0012_production_hardening.sql:
+-- (SELECT auth.uid()) y (SELECT app_current_role()), políticas consolidadas, 14 índices FK y search_path=''
 ALTER TABLE profiles, estados, municipios, zonas, clientes, productos, pedidos, pedido_detalles,
   pedidos_historial, cobros, visitas_programadas, recompensas, kpis_diarios, stock_vehiculo,
   devoluciones, tasas_cambio, configuracion, cajas_cuentas, flujo_caja_movimientos,
-  nominas_periodos, nominas_detalles, nominas_adelantos
+  categorias_flujo, proveedores, cuentas_por_pagar, pagos_proveedores,
+  nominas_periodos, nominas_detalles, nominas_adelantos,
+  premios, premios_stock_movimientos, canjes_premios, arqueos_almacen
   ENABLE ROW LEVEL SECURITY;
 
 -- Helper: rol de negocio del usuario autenticado
@@ -887,8 +891,8 @@ WITH CHECK (colaborador_id = auth.uid() AND estado = 'pendiente');
 | `marcar_vencidos` | diario | `pedidos.deuda_estado = 'vencido'` cuando `fecha_vencimiento < now()` y saldo > 0 |
 | `convertir_contado_vencido` | diario | al vencer la ventana de 3 días, contados con saldo → `tipo_venta = 'credito'`, vencimiento entrega + 15, guarda `tipo_venta_original`/`convertido_a_credito_at` (ADR-30) |
 | `aplicar_recargo_mora` | diario | al cumplir 6 días vencido (+21 días desde la entrega, ADR-34), `recargo_mora_usd` = **total sin recargo × 16%** una sola vez; recalcula `monto_total_usd` (ADR-18, ADR-34) |
-| `inactivar_clientes` | diario | `clientes.activo = false` tras 7 días sin pedidos (excepto con deuda pendiente) |
-| `recomputar_kpis` | diario | consolida `kpis_diarios` de cierre (los triggers cubren el tiempo real); incluye snapshot de BPP por cohorte (ADR-31) |
+| `inactivar_clientes` | diario | `clientes.activo = false` tras **15 días** sin pedidos en `0003_cron.sql` (excepto con deuda pendiente; la spec previa de 7 días quedó en el Drift Report) |
+| `recomputar_kpis` | diario | consolida `kpis_diarios` de cierre (pendiente de implementar en `0003_cron.sql` junto con `cron.schedule`) |
 
 ## Mapeo de Historias de Usuario a Endpoints
 
@@ -899,7 +903,7 @@ WITH CHECK (colaborador_id = auth.uid() AND estado = 'pendiente');
 | US-1.3 | `GET /v1/clientes`, `GET /v1/cobros/historial/{cliente_id}` | SELECT clientes, cobros |
 | US-1.4 | `PUT /v1/clientes/{id}` | UPDATE clientes (`limite_credito`); `score_crediticio` se recalcula por comportamiento |
 | US-2.1 | `POST /v1/pedidos` | INSERT pedidos (`estado=captado`) |
-| US-2.2 | `PUT /v1/pedidos/{id}/evaluar` | UPDATE pedidos (`evaluado`/`rechazado`, `supervisor_id`) |
+| US-2.2 | `PUT /v1/pedidos/{id}/evaluar` | UPDATE pedidos (`evaluado`/`cancelado`, `supervisor_id`) |
 | US-2.3 | `PUT /v1/pedidos/{id}/entregar` | UPDATE pedidos (`entregado`), INSERT stock_vehiculo `entrega` |
 | US-2.4 | `POST /v1/cobros` | INSERT cobros; servidor recalcula `monto_pagado_usd`/`deuda_estado` |
 | US-2.5 | `GET /v1/cobros`, `POST /v1/cobros` | SELECT/INSERT cobros (cartera del cobrador) |
@@ -949,7 +953,7 @@ WITH CHECK (colaborador_id = auth.uid() AND estado = 'pendiente');
 4. **Plazo de crédito**: 15 días por defecto (`pedidos.dias_credito`), configurable por supervisor/admin. `fecha_vencimiento = fecha_entrega + dias_credito`.
 5. **Cambio a `vencido`**: job `pg_cron` revisa `fecha_vencimiento` y actualiza `deuda_estado`.
 6. **Relación `estado` ↔ `deuda_estado`**: `estado` es el ciclo del pedido; `deuda_estado` la deuda derivada. Ambos se recalculan/validan en el servidor.
-7. **`clientes.activo`**: `false` tras 7 días sin pedidos (pg_cron); los inactivos no aparecen en ruta salvo deuda pendiente.
+7. **`clientes.activo`**: `false` tras **15 días** sin pedidos en `0003_cron.sql` / `lib/domain/customers.ts` (la meta original de 7 días y las diferencias entre `0001_schema.sql`, `0002_rls.sql` y `types/index.ts` se detallan en [`2026-11-28_DRIFT_REPORT.md`](../decisions/2026-11-28_DRIFT_REPORT.md)).
 8. **Quién cierra la deuda**: supervisor o cobrador; el admin puede corregir. Un único flujo de cierre en la API.
 9. **KPIs en tiempo real**: triggers + Realtime (ADR-14).
 10. **Asignación de cartera**: `pedidos.cobrador_asignado_id` sobre deudas `vencido` (ADR-25); la RLS del cobrador filtra `pedidos.cobrador_asignado_id = auth.uid()` y los clientes con `is_my_client()`. `clientes.cobrador_asignado_id` **se eliminó**.
@@ -959,3 +963,4 @@ WITH CHECK (colaborador_id = auth.uid() AND estado = 'pendiente');
 14. **Contado → crédito (ADR-30)**: al vencer la ventana de 3 días con saldo se cambia `tipo_venta` y se fija vencimiento entrega + 15, preservando `tipo_venta_original`.
 15. **BPP (ADR-31)**: índice porcentual = cobros al corte ÷ facturado de pedidos entregados de la cohorte; ticket promedio y tasa de cobro a tiempo separados; modos base/total; no verificados suman; snapshot en `kpis_diarios.detalle`.
 16. **Atribución (ADR-32)**: `registrado_por` es auditoría; la cobranza real usa `cobrador_id` → `supervisor_id` → `registrado_por`. Owner/admin eligen captador, supervisor de entrega y cobrador; los demás roles se atribuyen implícitamente.
+17. **Premios en stock y concesiones (ADR-44, `0005_prizes_and_concessions.sql`)**: 3 tablas nuevas (`premios`, `premios_stock_movimientos`, `canjes_premios`, total 29 tablas), columnas `con_premio` y `premio_concesion*` en `pedidos`, `concesion_premio_habitual` en `clientes`, `precio_base_credito_premio` en `productos`, precisión `NUMERIC(14,4)` en precios unitarios, triggers `BEFORE UPDATE` de protección de columnas privilegiadas y trigger `SECURITY DEFINER` para descuento/reversión atómica de stock de premios.

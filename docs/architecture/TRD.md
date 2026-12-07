@@ -1,9 +1,9 @@
 ---
 title: TRD — Technical Requirements Document
-status: Draft
-backend: Node.js + Express
-database: PostgreSQL + Supabase
-frontend: Next.js + PWA
+status: Active (Production Ready)
+backend: Supabase (PostgreSQL + Auth + Storage) + Modular Providers (lib/data/supabase/* & offline/*)
+database: PostgreSQL + Supabase (30 tablas en migraciones 0001–0012)
+frontend: Next.js 16.4.6 + React 19.3.1 + PWA (Serwist)
 ---
 
 # TRD — Technical Requirements Document
@@ -19,9 +19,10 @@ La arquitectura sigue un patrón **client-server** con enfoque **offline-first**
 
 | Componente | Tecnología | Descripción |
 |------------|------------|-------------|
-| **Frontend** | **Next.js 16.4.3** + React 19.3.1 + PWA | Web progresiva responsive mobile-first con Serwist |
-| **Backend** | Node.js 20.x + Express 4.18 | API REST para lógica de negocio y autorización |
-| **Base de Datos** | PostgreSQL (via Supabase) | Relacional (21 tablas) + Realtime. Esquema en `Backend_Schema.md` |
+| **Frontend** | **Next.js 16.4.6** + React 19.3.1 + TypeScript `^6.0.3` | Web progresiva responsive mobile-first con Serwist (`@serwist/next`) |
+| **Provider Producción (Supabase)** | `SupabaseOfflineProvider` (`lib/data/supabase/*`) | Persistencia en Supabase + caché SWR `MemoryCache` + IndexedDB; `@/data/mocks` excluido vía Webpack (`lib/data/empty-provider.ts`) |
+| **Provider Local / Tests** | `IndexedDbDataProvider` sobre `MockDataProvider` | Persistencia local en `lib/data/` para demos, Vitest y Playwright E2E |
+| **Base de Datos** | PostgreSQL (vía Supabase) | Relacional (**30 tablas** en `supabase/migrations/0001`–`0012`) + RLS endurecida + Realtime. Esquema en `Backend_Schema.md` |
 | **Storage** | Supabase Storage | Fotos (clientes y comprobantes) cifradas en reposo |
 | **Auth** | Supabase Auth | JWT con refresh tokens |
 | **Sincronización** | IndexedDB (`idb`) + Serwist Service Worker | Almacenamiento local offline-first con auto-sync LWW |
@@ -45,15 +46,15 @@ Dispositivo Móvil (PWA)
 
 ## 2. Stack Tecnológico
 
-### 2.1 Frontend (Next.js 16.4.3 + React 19.3.1)
-- **Framework:** Next.js 16.4.3 + React 19.3.1 + TypeScript (App Router)
+### 2.1 Frontend (Next.js 16.4.6 + React 19.3.1)
+- **Framework:** Next.js 16.4.6 (`--webpack` en build) + React 19.3.1 + TypeScript `^6.0.3` (App Router)
 - **PWA Support:** **Serwist** (`@serwist/next`) con Webpack worker en `app/sw.ts` y manifest PWA (ADR-40)
-- **Offline Storage:** `idb` (IndexedDB wrapper) con `IndexedDbDataProvider` para latencia 0ms y persistencia local completa
-- **State Management:** SWR / React Context API (`SessionProvider`, `ConnectivityProvider`, `DomainStores`)
-- **PDF Generation:** Motor client-side con optimización para impresión (`@media print` + renderizado PDF offline)
-- **UI Library:** Tailwind CSS v4 + Radix UI / shadcn patterns accesibles
+- **Offline Storage & Cache:** `idb` (IndexedDB wrapper, **28 colecciones**), `MemoryCache` SWR (`lib/data/cache.ts`, LRU max 150) + warmup por rol, y Serwist diferenciado (`app/sw.ts`)
+- **State Management:** React Context API (`SessionProvider`, `ConnectivityProvider`, `SyncContext`) + hooks por vista en `lib/hooks/*`
+- **PDF Generation:** Motor client-side (`lib/domain/portfolio-pdf.ts`) con `@media print`
+- **UI Library:** Tailwind CSS `v4.3.5` + primitivos propios en `components/ui/` (`DESIGN.md`)
 - **Geolocation:** Browser Geolocation API (`navigator.geolocation`) con fallback de ingreso manual
-- **Formularios:** React Hook Form + Zod (validación estricta de tipos)
+- **Validación:** Funciones puras en `lib/domain/*` (sin dependencia de React Hook Form en formularios Fintech)
 
 ### 2.2 Backend (Escogido)
 - **Runtime:** Node.js 20.x (LTS)
@@ -70,23 +71,23 @@ Dispositivo Móvil (PWA)
 - **Migrations:** Supabase Migration Tool
 - **RLS:** políticas estrictas por rol (fuente de verdad: `Backend_Schema.md`)
 - **Realtime:** suscripciones para KPIs
-- **Jobs:** `pg_cron` (vencidos, conversión contado→crédito a los 3 días, recargo único a los 15 días vencido, inactivación de clientes, consolidación de KPIs/BPP)
+- **Jobs:** `pg_cron` (vencidos, conversión contado→crédito a los 3 días, recargo único a los **6 días vencido / +21d desde entrega**, inactivación de clientes, consolidación de KPIs/BPP)
 
 ---
 
 ## 3. Modelo de Datos
 
-El esquema completo (21 tablas), relaciones, índices y políticas RLS vive en **`Backend_Schema.md`**. Resumen:
+El esquema completo (**30 tablas** en `supabase/migrations/0001`–`0012`), relaciones, índices y políticas RLS vive en **`Backend_Schema.md`**. Resumen:
 
-`profiles`, `estados`, `municipios`, `zonas`, `clientes`, `productos`, `pedidos`, `pedido_detalles`, `pedidos_historial`, `cobros`, `visitas_programadas`, `recompensas`, `kpis_diarios`, `stock_vehiculo`, `devoluciones`, `tasas_cambio`, `configuracion`, `cajas_cuentas`, `flujo_caja_movimientos`, `nominas_periodos`, `nominas_detalles`, `nominas_adelantos`.
+`profiles`, `estados`, `municipios`, `zonas`, `clientes`, `productos`, `pedidos`, `pedido_detalles`, `pedidos_historial`, `cobros`, `visitas_programadas`, `recompensas`, `kpis_diarios`, `stock_vehiculo`, `devoluciones`, `tasas_cambio`, `configuracion`, `cajas_cuentas`, `flujo_caja_movimientos`, `categorias_flujo`, `proveedores`, `cuentas_por_pagar`, `pagos_proveedores`, `nominas_periodos`, `nominas_detalles`, `nominas_adelantos`, `premios`, `premios_stock_movimientos`, `canjes_premios`, `arqueos_almacen`.
 
 Puntos clave de diseño:
 - **USD referencial**: `pedidos.monto_total_usd`, `cobros.monto_usd` (ADR-03).
 - **Desglose del pedido**: `tipo_venta`, `tipo_venta_original`, `convertido_a_credito_at`, `precio_unitario_usd`, `subtotal_usd`, `descuento_usd`, `iva_pct`, `iva_usd`, `recargo_mora_usd` (ADR-03/17/18/19/30).
-- **5 Estados Operativos de Pedidos (ADR-38):** `pendiente`, `en_ruta`, `entregado`, `cancelado`, `devuelto`.
-- **Cierre Manual con Umbral Residual (ADR-38):** tolerancia configurable de hasta $0.50 USD para condonar centavos y saldar deudas irrelevantes.
-- **Billetera de Cliente / Saldo a Favor (ADR-39):** `clientes.saldo_favor_usd` acumula excedentes de pago para amortizar pedidos futuros.
-- **Recargo único**: 16% al cumplir 15 días vencido, sobre el total sin recargo; no sobre el saldo (ADR-18).
+- **5 Estados Operativos de Pedidos (ADR-38):** `captado`, `evaluado`, `entregado`, `cerrado`, `cancelado` (la deuda corre en `deuda_estado`).
+- **Cierre Manual con Umbral Residual (ADR-38):** tolerancia configurable de hasta **$1.00 USD** por defecto para condonar centavos (`saldo_condonado_usd`), con override autorizado (`asumir_perdida`).
+- **Billetera de Cliente / Saldo a Favor (ADR-39):** `clientes.saldo_a_favor_usd` acumula excedentes de pago para amortizar pedidos futuros.
+- **Recargo único**: 16% al cumplir **6 días vencido** (+21 días desde la entrega, ADR-34), sobre el total sin recargo; no sobre el saldo (ADR-18).
 - **Contado → crédito**: ventana de 3 días; impago total convierte a crédito con vencimiento entrega + 15 (ADR-30).
 - **Dinero server-authority**: `subtotal_usd`, `iva_usd`, `monto_total_usd`, `monto_pagado_usd`, `deuda_estado` se calculan en servidor.
 - **Cobros append-only** salvo edición y borrado lógico `owner`/`admin` auditada (ADR-24, ADR-27).
@@ -173,7 +174,7 @@ Puntos clave de diseño:
 - `GET /v1/devoluciones/historial/:pedido_id` - Devoluciones por pedido
 
 ### 4.12 Tasas de Cambio
-- `GET /v1/tasas/actual` - Tasa BCV vigente
+- `GET /v1/tasas/actual` - Tasa referencial vigente
 - `GET /v1/tasas/historial` - Histórico
 - `POST /v1/tasas` - Registra/actualiza tasa (admin/owner)
 
@@ -230,11 +231,13 @@ Puntos clave de diseño:
 const db = await idb.openDB('briannoel-erp-v1', 1, {
   upgrade(db) {
     db.createObjectStore('pending');   // cola de cambios por sincronizar
-    db.createObjectStore('synced');    // datos locales vigentes (20 colecciones)
+    db.createObjectStore('synced');    // datos locales vigentes (28 colecciones MutationEntity)
     db.createObjectStore('blobs');     // fotos pendientes de subir (binarios)
   }
 });
 ```
+
+*(Nota técnica: `SyncEngine` en `lib/sync/sync-engine.ts` actualmente simula la confirmación local sin conectar todavía con un endpoint remoto `POST /v1/sync`; ver brechas pendientes en [`2026-11-28_DRIFT_REPORT.md`](../decisions/2026-11-28_DRIFT_REPORT.md)).*
 
 ### 5.2 Flujo de Sincronización
 1. **Usuario opera offline:** los cambios se guardan en IndexedDB (`pending`), con `version` local incrementada.
@@ -294,7 +297,7 @@ El conjunto completo de políticas está en `Backend_Schema.md`. Notas de implem
 ### 7.1 Entorno de Desarrollo
 - Node.js 20.x
 - PostgreSQL via Supabase
-- Next.js 16.3 (frontend)
+- Next.js 16.4.6 (frontend)
 - Supabase Dashboard para gestión de BD
 
 ### 7.2 Entorno de Producción
@@ -371,4 +374,4 @@ jobs:
 5. Express Best Practices: https://expressjs.com/en/guide/basic-routing.html
 
 ---
-*Documento para la fase de implementación técnica. Versión: 2.0. Última actualización: Octubre 2026.*
+*Documento para la fase de implementación técnica. Versión: 2.1. Última actualización: Diciembre 2026.*

@@ -24,20 +24,20 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 | **N-4** | **Fotos de cliente opcionales**; la venta se enlaza al cliente ya guardado. **Rechazado** (motivo cliente) ≠ **Cancelado** (decisión admin/empresa). No se exige foto de evidencia de rechazo. |
 | **N-5** | **1 pedido = 1 venta con unidades variables** (producto único, cantidad variable). |
 | **N-6** | Una **misma visita puede incluir cobro, cambio y/o devolución**. |
-| **N-7** | El pedido muestra **desglose de dinero**: subtotal, descuento, IVA (configurable/editable, **incluido en el precio** — ADR-26), recargo por mora (**16% único al cumplir 15 días vencido**, sobre el total sin recargo) y **total a cancelar**. Ver ADR-03, ADR-17, ADR-18, ADR-26. |
+| **N-7** | El pedido muestra **desglose de dinero**: subtotal, descuento, IVA (configurable/editable, **incluido en el precio** — ADR-26), recargo por mora (**16% único al cumplir 6 días vencido / +21d desde entrega**, sobre el total sin recargo — ADR-34) y **total a cancelar**. Ver ADR-03, ADR-17, ADR-18, ADR-26, ADR-34. |
 | **N-8** | **Tipo de venta** `credito`/`contado` con **precio unitario configurable y editable por pedido**. **Contado:** 3 días para pagar; si al vencer esa ventana no está pago completo, se convierte a crédito con 15 días desde la entrega. Ver ADR-19, ADR-30. |
 | **N-9** | Geografía **estado → municipio → zona**; solo **Carabobo** y **Aragua**. Ver ADR-20. |
 | **N-10** | **Ajustes** edita el perfil propio (sin rol); **admin/owner** crean usuarios. **Cédula** con tipo (V/E/J/P). Ver ADR-21, ADR-22. |
-| **N-11** | **No se registran cobros sin entrega**: solo los pedidos `entregado` o `pagado_parcial` admiten cobro. Ver ADR-23. |
+| **N-11** | **No se registran cobros sin entrega**: solo los pedidos en estado `entregado` (con deuda pendiente/pagando/vencida) admiten cobro (ADR-23, enmendado por ADR-38). |
 | **N-12** | **Banco emisor solo aplica a pagos en VES**; en USD no se pide ni se guarda banco. Todo pago muestra su **equivalente en la otra moneda** con la tasa usada. Ver ADR-23. |
-| **N-13** | **Búsqueda y filtros ampliados**: pedidos por fecha de entrega/vencimiento (hasta), estado, tipo de venta, deuda, promotor, supervisor, zona, teléfono y cédula; cobros por fecha, banco, método, referencia y verificación; clientes por nombre, cédula o teléfono (normalizando `+58`/`0`). |
+| **N-13** | **Búsqueda y filtros ampliados**: pedidos por fecha de entrega/vencimiento (hasta), estado, tipo de venta, deuda, promotor, supervisor, zona, teléfono y cédula; cobros por fecha, banco, método, referencia y verificación; clientes por nombre, cédula o teléfono (validación nacional 11 dígitos iniciando en `0` en `validateVenezuelanPhone`). |
 | **N-14** | **Editar, verificar y borrar pagos solo el dueño y administradores**, con auditoría (`editado_por`/`editado_en`) y soft-delete (`deleted_at`); editar invalida la verificación. Ver ADR-24, ADR-27. |
 | **N-15** | **La cartera del cobrador son deudas vencidas asignadas al pedido** (`pedidos.cobrador_asignado_id`); el cliente **no** se asigna a un cobrador. Ver ADR-25. |
 | **N-16** | **Anti-duplicados de pago**: mismo número de transacción + banco + fecha + monto + moneda ⇒ rechazado. Nro de transacción **solo números, mínimo 6 dígitos**; banco emisor **obligatorio** en pago móvil/transferencia; efectivo sin banco ni número. Ver ADR-24. |
 | **N-17** | **Stock con transferencia entre vehículos** (movimientos ± con notas obligatorias) y etiqueta unificada **"Descarga"**. |
 | **N-18** | **KPIs de negocio (lote 11):** *cliente reactivado* = ya había pedido antes y volvió a pedir en el período (sin considerar el tiempo entre pedidos); *unidades despachadas* = unidades de pedidos entregados en el período (independiente del pago); *cartera vencida por zona/estado* con toggle; *eficiencia de ruta* = cobrado/cartera disponible (supervisores: hoy vs vencía hoy; cobradores: total asignada sin fechas). Ayuda contextual **ⓘ** táctil y **tarjetas compactas** en todas las listas. Ver ADR-28, ADR-29. |
 | **N-19** | **BPP se presenta como Índice de Recaudación por Cohorte (%): cobrado al corte ÷ facturado × 100.** Cohorte por `fecha_entrega`, solo pedidos entregados. **Ticket promedio = facturado ÷ pedidos** y **tasa de cobro a tiempo = cobrado al vencer ÷ factura base × 100** son métricas separadas. Corte por defecto `inicio + 15 días`. Dos modos: **sin recargos** (base, por defecto) y **con recargos**. Se atribuye a cobrador/supervisor; el promotor no ve BPP. Cobros no verificados suman; % verificado aparte. Ver ADR-31. |
-| **N-20** | **Recargo por mora:** 16% **una sola vez**, sobre el **total de la factura sin recargo** (no sobre el saldo), al cumplir **15 días vencido**. Con crédito de 15 días ocurre a los 30 días desde la entrega. Ver ADR-18. |
+| **N-20** | **Recargo por mora:** 16% **una sola vez**, sobre el **total de la factura sin recargo** (no sobre el saldo), al cumplir **6 días vencido** (+21 días desde la entrega). Enmendado por ADR-34. |
 
 ---
 
@@ -74,9 +74,10 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 - **Consecuencia:** Nunca se bloquea al usuario en pleno corte eléctrico. La cola de sync tolera antigüedad de horas.
 - **Resuelve:** H2 (crítico), N-2.
 
-### ADR-06 — Estados de pedido
+### ADR-06 — Estados de pedido *(Enmendado por ADR-38)*
 - **Decisión:** Se añade el estado **`rechazado`**. `cancelado` queda reservado a decisión administrativa/empresarial. Campo `motivo_rechazo` (TEXT) opcional; **sin foto de evidencia**.
-- **Enum final:** `captado`, `evaluado`, `rechazado`, `entregado`, `cancelado`, `pagado_parcial`, `pagado_total`, `devuelto`.
+- **Enum histórico:** `captado`, `evaluado`, `rechazado`, `entregado`, `cancelado`, `pagado_parcial`, `pagado_total`, `devuelto`.
+- **Estado vigente (ADR-38):** Racionalizado a 5 estados (`captado`, `evaluado`, `entregado`, `cerrado`, `cancelado`) con `deuda_estado` desacoplada.
 - **Resuelve:** H6, N-4.
 
 ### ADR-07 — Fotos de cliente
@@ -108,7 +109,7 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 - **Resuelve:** M5.
 
 ### ADR-13 — Jobs programados
-- **Decisión:** Se ejecutan con **`pg_cron` en Supabase**: marcar `vencido`, inactivar clientes a 7 días, recomputar agregados.
+- **Decisión:** Se ejecutan con **`pg_cron` en Supabase**: marcar `vencido`, inactivar clientes sin pedidos (**15 días** en código actual `CUSTOMER_INACTIVITY_DAYS` y `0003_cron.sql`; la meta previa de 7 días quedó en el Drift Report), recomputar agregados.
 - **Resuelve:** H12.
 
 ### ADR-14 — KPIs en tiempo real
@@ -127,9 +128,9 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 - **Decisión:** El IVA tiene una **tasa global configurable** (`configuracion.iva_pct`, default 16%) y **cada pedido guarda su propia `iva_pct`**, editable/exonerable al momento de la venta. El `iva_usd` se calcula server-authority sobre `base_gravada = subtotal − descuento` como **parte contenida** en el precio (ver ADR-26).
 - **Resuelve:** requisito del dueño (IVA en el desglose del pedido).
 
-### ADR-18 — Recargo por mora único (16% a los 15 días vencido)
-- **Decisión:** El recargo se aplica **una sola vez**, cuando el pedido cumple **15 días vencido** con saldo pendiente (`configuracion.dias_mora`, default 15). La tasa es `configuracion.recargo_mora_pct` (default **16%**) y se calcula sobre el **total de la factura sin recargo**, no sobre el saldo. Se registra en `pedidos.recargo_mora_usd` y se suma a `monto_total_usd`. No se repite ni se ingresa manualmente.
-- **Consecuencia:** Con crédito de 15 días, el recargo ocurre a los **30 días desde la entrega**. Un corte de BPP a los 15 días normalmente no incluye recargo. Los pagos se aplican primero a la base y luego al recargo.
+### ADR-18 — Recargo por mora único (16% — *Enmendado por ADR-34 a 6 días vencido*)
+- **Decisión:** El recargo se aplica **una sola vez**, cuando el pedido cumple **6 días vencido** (+21 días desde la entrega, `configuracion.dias_mora` default `6` per ADR-34; originalmente 15 días) con saldo pendiente. La tasa es `configuracion.recargo_mora_pct` (default **16%**) y se calcula sobre el **total de la factura sin recargo**, no sobre el saldo. Se registra en `pedidos.recargo_mora_usd` y se suma a `monto_total_usd`. No se repite ni se ingresa manualmente.
+- **Consecuencia:** Con crédito de 15 días, el recargo ocurre a los **21 días desde la entrega**. Un corte de BPP a los 15 días normalmente no incluye recargo. Los pagos se aplican primero a la base y luego al recargo.
 - **Resuelve:** requisito del dueño (recargo por mora) y alineación con BPP.
 
 ### ADR-19 — Tipo de venta y precio unitario
@@ -151,7 +152,7 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 
 ### ADR-23 — Cobro post-entrega, banco emisor solo VES y equivalencias de moneda
 - **Decisión:**
-  1. **Cobros solo tras la entrega:** `esCobrable(estado)` ∈ {`entregado`, `pagado_parcial`}. El detalle del pedido, las tarjetas, la cartera `/cobros` y el formulario `CobroForm` usan el mismo criterio (`lib/pedidos.ts`).
+  1. **Cobros solo tras la entrega:** `esCobrable(estado)` aplica a pedidos en estado `entregado` con saldo pendiente (ver ADR-38). El detalle del pedido, las tarjetas, la cartera `/cobros` y el formulario `CobroForm` usan el mismo criterio (`lib/domain/orders.ts`).
   2. **Banco emisor es solo VES:** el campo se muestra/valida únicamente en moneda VES; al cambiar a USD se limpia el valor y se guarda `cobros.banco_emisor = null`.
   3. **Equivalencia visible:** todo pago en USD muestra "Equivale a Bs … · tasa N Bs/USD" y todo pago en VES muestra "Equivale a $ …". La tasa se obtiene de internet (dolarapi → pydolarve) y, sin internet, se usa la **tasa guardada** (localStorage) o la **manual** (el usuario la escribe); la fuente se indica en el hint.
   4. **Catálogo de bancos:** solo entidades vigentes y verificadas ante SUDEBAN (incluye `R4 Banco (antes Mi Banco)` y `N58 Banco Digital`); se excluyen absorbidas/integradas (Delsur, Guayana) o sin evidencia (Olímpico, Rionuestro, Trujillo). `lib/bancos.ts`.
@@ -193,7 +194,7 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 
 ### ADR-28 — Definiciones de KPIs de negocio (lote 11)
 - **Decisión:**
-  1. **Cliente reactivado / recuperado:** cliente que **ya había pedido antes** y **volvió a pedir dentro del período**, **sin considerar el tiempo transcurrido** entre un pedido y otro. Se cuenta una vez por período (pedidos no terminales).
+  1. **Cliente reactivado / recuperado:** cliente que **ya había pedido antes** y **volvió a pedir dentro del período**, **sin considerar el tiempo transcurrido** entre un pedido y otro. Se cuenta una vez por período (pedidos no terminales). *(Nota: en código actual `lib/domain/kpis/executive.ts` exige `inactiveDays > 15`; ver Drift Report).*
   2. **Unidades despachadas:** suma de las unidades de los pedidos **entregados en el período** (`fecha_entrega` dentro del rango), **independiente de si el cliente ya pagó**. Es la medida de producto que salió al cliente; **no** se muestra "unidades vendidas" como KPI distinto.
   3. **Cartera vencida por zona / estado:** el saldo `vencido` se agrupa por **zona** (por defecto) o por **estado geográfico** (derivado zona → municipio → estado) con un **toggle** Zona/Estado; se muestra en gráfico de barras, ordenado de mayor a menor saldo.
   4. **Eficiencia de ruta (definición):** cobro efectivo sobre la **cartera disponible para cobrar**. Para **supervisores**: lo cobrado hoy frente a la cartera que **vencía ese día** (nota: ese volumen puede haber bajado antes por abonos previos). Para **cobradores**: lo cobrado frente al **total de su cartera asignada, sin importar fechas**, porque su cartera se renueva al cerrar cuentas.
@@ -216,8 +217,8 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 - **Decisión:**
   1. **Ventana de contado:** un pedido `contado` tiene **3 días** para pagarse completo (`configuracion.ventana_contado_dias`, default 3).
   2. **Conversión automática:** si al tercer día conserva saldo, un job `pg_cron` lo convierte a `tipo_venta = 'credito'`, fija `fecha_vencimiento = fecha_entrega + 15 días` y guarda `tipo_venta_original = 'contado'` + `convertido_a_credito_at`.
-  3. **Trazabilidad:** la conversión no altera el precio unitario ni el desglose; el pedido pasa a computar como crédito para recargo y cobranza.
-- **Consecuencia:** un contado impago no genera recargo al vencer la ventana de 3 días; el recargo aplica recién a los 15 días vencido como crédito (30 días desde la entrega). La UI debe mostrar que el pedido nació como contado y fue convertido.
+  3. **Trazabilidad *(Enmendado por ADR-33)*:** Al convertirse a crédito, su **precio unitario se actualiza al precio vigente de crédito** (`precioUnitarioCredito`) y el pedido pasa a computar como crédito para recargo y cobranza.
+- **Consecuencia:** un contado impago no genera recargo al vencer la ventana de 3 días; el recargo aplica recién a los **6 días vencido** como crédito (21 días desde la entrega, ADR-34). La UI debe mostrar que el pedido nació como contado y fue convertido.
 - **Resuelve:** requisito del dueño (contado con plazo corto y conversión a crédito).
 
 ### ADR-31 — Índice de recaudación por cohorte (BPP)
@@ -226,7 +227,7 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
   2. **Cohorte:** por `fecha_entrega` dentro del rango; el corte por defecto es `inicio + 15 días`. Si el corte es futuro, se calcula hasta hoy y se marca **parcial**. Los pedidos se cuentan **una vez** aunque repitan cliente.
   3. **Numerador:** `SUM(cobros.monto_usd)` de esos pedidos con `fecha_cobro <= corte`. Los cobros **no verificados suman**; se muestra el % verificado como indicador aparte. Lo cobrado después del corte se informa como **recuperación posterior**.
   4. **Tasa de cobro a tiempo:** pagos recibidos hasta la fecha de vencimiento ÷ factura base × 100. Es una métrica distinta del índice y siempre se calcula sobre la base, sin recargos.
-  5. **Exclusiones:** `rechazado`, `cancelado` y pedidos no entregados quedan fuera; los devueltos totalmente se reportan aparte. El índice no se castiga por un pedido que aún no ha vencido.
+  5. **Exclusiones:** `cancelado` y pedidos no entregados quedan fuera; los devueltos totalmente se reportan aparte. El índice no se castiga por un pedido que aún no ha vencido. *(Nota: ver en Drift Report la diferencia actual en `lib/domain/kpis/bpp.ts`).*
   6. **Atribución por persona:** índice y **% Cumplimiento** (`cobrado ÷ facturado × 100`) por cartera (`cobrador_asignado_id` y `supervisor_id`); “sin asignar” se muestra con advertencia y acción de reasignación. El **promotor no es dimensión BPP**. El recaudado real en Bs y USD se conserva como dato de detalle.
   7. **Dos modos de cálculo:** `base` (por defecto) usa el total sin recargo; `total` usa el total vigente con recargo aplicado. Ambos comparten cohorte y corte; el pendiente y el índice se recalculan según el modo. Los contados impagos se tratan como crédito desde su conversión.
   8. **Visibilidad:** promotor no ve BPP ni montos; cobrador ve el agregado de sus pedidos asignados y supervisor el de los pedidos que entregó. Owner/admin ven todo y eligen la dimensión.
@@ -275,7 +276,7 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 - **Resuelve:** Requerimiento del dueño para modificar precios de productos con miras a ventas multi-producto.
 
 ### ADR-37 — Cierre de Caja y Conciliación Masiva en Ruta
-- **Decisión:** Los roles con facultad de verificación (`owner`, `admin`, `supervisor`) disponen de un panel de arqueo de caja diario en vivo (`CierreCajaResumen`) en `/cobros` con desglose por método de pago (`efectivo_usd`, `efectivo_bs`, `pago_movil`, `transferencia`, `zelle`) e indicador de avance porcentual. Se incorpora un modo de selección múltiple con barra flotante inferior (`BarraConciliacionLote`) y modal de confirmación auditada (`ModalVerificacionLote`) para verificar cobros por lote en 1 toque.
+- **Decisión:** Los roles con facultad de verificación (**`owner` y `admin`**, según ADR-24) disponen de un panel de arqueo de caja diario en vivo (`CierreCajaResumen`) en `/cobros` con desglose por método de pago (`efectivo_usd`, `efectivo_bs`, `pago_movil`, `transferencia`, `zelle`) e indicador de avance porcentual. Se incorpora un modo de selección múltiple con barra flotante inferior (`BarraConciliacionLote`) y modal de confirmación auditada (`ModalVerificacionLote`) para verificar cobros por lote en 1 toque. (`supervisor` visualiza el resumen de caja sin facultad de verificación bancaria).
   1. **Moneda y equivalencias:** Moneda referencial en USD (`monto_usd`), desglosando los montos en bolívares (`VES`) usando el monto exacto registrado o la tasa de cambio aplicada (`monto_usd * tasa_aplicada`).
   2. **Control de acceso y roles:** Solo los roles verificadores pueden activar el modo de selección, ver los checkboxes en las tarjetas de cobro y disparar la conciliación en lote. Los promotores no acceden a cobros y los cobradores ven únicamente sus cobros asignados sin herramientas de cierre masivo.
   3. **Auditoría e invalidación atómica:** La verificación en lote actualiza los campos `verificado`, `verificado_por`, `verificado_at` y `updated_at` de todos los registros seleccionados en una única operación atómica que invalida la clave reactiva `"cobros"` del `dataCache`, evitando múltiples re-renderizados innecesarios.
@@ -338,7 +339,7 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 ### ADR-41 — Generación Offline de Hoja de Ruta y Cartera de Cobro en PDF
 - **Decisión:** Implementar un generador de documentos PDF que opera íntegramente en el cliente (Browser-side / Offline) para emitir la **Hoja de Ruta Operativa de Cartera de Cobro**.
   1. **Contenido Operativo de Campo:**
-     - Encabezado: Fecha de emisión, cobrador asignado, zonas incluidas, total de clientes asignados, tasa oficial BCV del día y tasa personalizada si aplica.
+     - Encabezado: Fecha de emisión, cobrador asignado, zonas incluidas, total de clientes asignados, tasa referencial vigente del día y tasa personalizada si aplica (sin sigla "BCV", ADR-27).
      - Bloque Resumen: Cartera total exigible ($ y Bs), monto vencido ($ y Bs), monto por vencer ($ y Bs).
      - Tabla / Tarjetas de Ruta: Agrupadas por zona o secuencia de cobro con Nombre del Comercio/Titular, Cédula/RIF, Teléfono de contacto, Dirección completa con punto de referencia, Nro de Pedido, Fecha de Entrega, Días de crédito transcurridos y Días de mora.
      - Casillas de Anotación Física en Calle: Casilla de verificación `[ ]`, espacio en blanco para registrar: Monto Recibido ($ / Bs), Método de Pago, Nro de Comprobante / Referencia, y Línea de Firma del Cliente / Cobrador.
@@ -391,7 +392,7 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 | D-1 | `clientes.zona_id` referenciando catálogo `zonas`. |
 | D-2 | `pedidos.moneda` se sustituye por `monto_total_usd` (USD fijo). |
 | D-3 | `supervisor_id` es un campo único (sugerido → confirmado; el histórico queda en `pedidos_historial`). |
-| D-4 | Devolución **parcial** no cambia `estado`; solo `devuelto` si es total. |
+| D-4 | Devolución **parcial** no cambia `estado`; devolución **total** transiciona a `cancelado` (enmendado por ADR-38). |
 | D-5 | Renombrar `current_role()` → `app_current_role()` para no colisionar con la palabra reservada SQL `CURRENT_ROLE`. |
 | D-6 | Reemplazar `next-pwa` por **Serwist** (`@serwist/next`) por compatibilidad con Next 16. |
 | D-7 | Endpoints API bajo prefijo `/v1`, con paginación y contrato de errores uniforme. |
@@ -466,6 +467,41 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
 | Mej-8 | Migración de derivados | Documentado (TRD §9) |
 | Mej-9 | Sin contrato de API | Resuelto (D-7) |
 | Mej-10 | Pérdida de dispositivo sin sync | Documentado (Appflow riesgos) |
+
+### ADR-44: Canje de Ganancia por Premio en Stock y Concesiones Discrecionales (2026-12)
+
+- **Contexto:** Los clientes a crédito tienen dos modalidades comerciales para pedidos de 42+ unidades: (1) tarifa crédito normal (`$1.4285/u` → `$60.00` por 42 u) donde conservan su margen (`$24.00`) en efectivo, o (2) tarifa crédito full (`$2.00/u` → `$84.00` por 42 u) para canjear su margen por un premio físico en stock si pagan al 100% dentro de los 15 días de crédito. Adicionalmente, gerencia otorga concesiones discrecionales a ciertos clientes aunque paguen fuera de plazo.
+- **Decisión:**
+  1. Ampliar precisión de precios unitarios a 4 decimales (`NUMERIC(14,4)` y `roundUnitPrice`) para soportar `$1.4285 × 42 = $60.00` exactos.
+  2. Agregar `productos.precio_base_credito_premio`, `pedidos.con_premio`, `pedidos.premio_concesion*`, `clientes.concesion_premio_habitual` y 3 tablas dedicadas (`premios`, `premios_stock_movimientos`, `canjes_premios`) en `0005_prizes_and_concessions.sql` (26 → 29 tablas, 25 colecciones IndexedDB).
+  3. Elegibilidad automática evaluada en zona horaria Venezuela (`America/Caracas`, UTC-4): `tipo_venta = 'credito'`, `con_premio = true`, entregado/cerrado, 100% pagado sin saldo condonado, sin descuento ni mora, unidades netas (descontando devoluciones en dinero) `>= unidades_minimas_premio` (42), y último pago `<= fecha_vencimiento`. Cupo: `floor(netUnits / 42)` premios.
+  4. Sin recálculo automático al vencer los 15 días: `owner`/`admin` elige entre (a) otorgar concesión auditada (exime condiciones automáticas pero siempre exige 100% pagado) o (b) revertir manualmente `con_premio: true → false` recalculando a `$1.4285/u` y acreditando excedente a `saldo_a_favor_usd` (ADR-39).
+  5. Canje en `/pedidos/[id]` con descuento atómico de stock vía trigger `SECURITY DEFINER` (`FOR UPDATE`), sin egresos automáticos en Flujo de Efectivo. `promotor` puede activar `con_premio` y ver estado sin montos USD ni costos de premios.
+
+### ADR-45: Rol Almacén (`almacen`) y Arqueos de Inventario en Vehículos (2026-12)
+
+- **Contexto:** La conciliación física entre salidas de almacén externo y las cargas/retornos registrados en ERP por cada supervisor requería un rol dedicado sin acceso financiero y una tabla auditable de actas de arqueo.
+- **Decisión:**
+  1. Incorporar el sexto rol `almacen` al enum `user_role` (`0006_warehouse_audits.sql`), elevando el RBAC a 6 roles (`promotor`, `supervisor`, `cobrador`, `almacen`, `admin`, `owner`).
+  2. Crear la tabla `arqueos_almacen` (**30 tablas PostgreSQL**, **28 entidades IndexedDB**) en `0006` + `0007_stock_prizes_and_gifts.sql` para registrar arqueos por rango de fechas, unidades despachadas/retornadas/deterioradas, premios por tipo y clasificación de diferencias, con exportación CSV/PDF desde `/stock`.
+  3. Otorgar a `almacen` permisos exclusivos de lectura sobre `stock_vehiculo`, `premios` y `canjes_premios`, además de CRUD de arqueos (borrado físico/lógico restringido a `owner`), manteniendo aislamiento total de dinero, cobros y nóminas.
+
+### ADR-46: Endurecimiento Productivo de Base de Datos y Limpieza Operacional (2026-12)
+
+- **Contexto:** Antes del lanzamiento a producción en Supabase (`lrqohmawirjksgtwsfdz`), coexistían tablas/RPCs prototipo heredadas (`demo_clients`, `server_records`, RPCs `0004` sin uso), advertencias de rendimiento RLS (`auth_rls_initplan` y `multiple_permissive_policies`), claves foráneas sin índices y datos de prueba en tablas operativas y Storage.
+- **Decisión (`0011_unique_customer_document.sql` + `0012_production_hardening.sql`):**
+  1. Imponer índice único parcial en documento de cliente (`cedula_tipo`, `cedula_numero`) para clientes activos (`deleted_at IS NULL`).
+  2. Eliminar tablas y funciones prototipo obsoletas, fijar `SET search_path = ''` en funciones trigger y revocar `EXECUTE` directo a roles cliente sobre funciones trigger internas.
+  3. Reescribir todas las políticas RLS evaluando `(SELECT auth.uid())` y `(SELECT public.app_current_role())` (eliminando `auth_rls_initplan`) y consolidar políticas permisivas múltiples por rol/acción en todas las tablas.
+  4. Añadir 14 índices B-tree cubrientes en FKs de alto tráfico y limpiar completamente registros operativos de prueba y archivos temporales del bucket `evidencias`, conservando únicamente cuentas reales, catálogos geo Venezuela, configuración, cajas en `$0.00`, 1 producto activo y tasas de cambio vigentes.
+
+### ADR-47: Caché Multi-Capa SWR, Warmup Consciente de Rol y Bundles Sin Mocks (2026-12)
+
+- **Contexto:** El provider offline anterior mezclaba mutaciones en estado de `@/data/mocks`, arrastrando el dataset seed de pruebas al bundle cliente en producción, mientras cada cambio de pestaña reconsultaba entidades completas y el Service Worker carecía de reglas diferenciadas por tipo de tráfico.
+- **Decisión:**
+  1. Extraer `lib/domain/runtime-store.ts` para `Configuracion[]` y `TasaCambio[]` desacoplando `lib/data/mock/state.ts` y modularizando `SupabaseOfflineProvider` (`lib/data/supabase/*`) y los mappers (`lib/sync/mappers/*`).
+  2. Configurar alias de Webpack en `next.config.ts` hacia `lib/data/empty-provider.ts` cuando `NEXT_PUBLIC_DATA_MODE=supabase` y regla ESLint `no-restricted-imports` en `eslint.config.mjs` para garantizar 0 bytes de `@/data/mocks` en producción.
+  3. Actualizar `MemoryCache` (`lib/data/cache.ts`) con patrón Stale-While-Revalidate (`staleMs`/`ttlMs`, LRU max 150 entradas y deduplicación de revalidaciones en vuelo), `warmUpDataCache(role)` en idle callback según rol, lazy-loading (`next/dynamic`) de paneles/modales pesados y estrategias diferenciadas en Serwist (`app/sw.ts`: `NetworkOnly` para Supabase/Auth/API, `CacheFirst` para `/_next/static/*`, `NetworkFirst` 3s para navegación).
 
 ---
 

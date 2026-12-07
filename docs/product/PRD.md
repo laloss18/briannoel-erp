@@ -2,13 +2,13 @@
 title: PRD — Documento de Requisitos de Producto y Lógica de Negocio Canónica
 product: Briannoel ERP — Venta de Campo en Ruta
 status: Approved / Canonical Business Truth
-version: 2.1
-last_updated: 2026-11-06
+version: 2.2
+last_updated: 2026-12-07
 owner: Project Owner & Product Management
 domain: Pure Business Logic & Domain Specifications
 references:
-  - docs/decisions/DECISIONES.md (ADR-01 a ADR-43)
-  - DESIGN.md (Sistema de Diseño Apple-Fintech y Componentes Atómicos)
+  - docs/decisions/DECISIONES.md (ADR-01 a ADR-47)
+  - DESIGN.md (Sistema de Diseño Neo-Fintech Editorial Cálido y Componentes Atómicos)
   - docs/architecture/Backend_Schema.md (Esquema y Seguridad)
   - docs/architecture/TRD.md (Arquitectura Técnica)
   - docs/product/User_Journeys.md (User Journeys y Roadmap)
@@ -41,7 +41,7 @@ Debido a las particularidades socioeconómicas del entorno operativo (alta volat
 
 ## 2. Matriz de Roles, Responsabilidades y Permisos de Negocio
 
-El sistema opera bajo un esquema de 5 roles jerárquicos en español (`snake_case`):
+El sistema opera bajo un esquema de **6 roles jerárquicos** en español (`snake_case`): `owner`, `admin`, `almacen`, `supervisor`, `cobrador` y `promotor`:
 
 ```
        ┌────────────────────────┐
@@ -71,7 +71,8 @@ El sistema opera bajo un esquema de 5 roles jerárquicos en español (`snake_cas
 | **`owner`** (Dueño) | Dirección general y salvaguarda patrimonial | Acceso global irrestricto; fijación de precios y políticas de crédito; edición/anulación y verificación de cobros; alta de usuarios; selección manual de atribuciones. | Ninguna. |
 | **`admin`** (Administrador) | Gestión operativa y contable central | CRUD de usuarios; aprobación de pedidos; edición y soft-delete de cobros; verificación bancaria; liquidación de nóminas; reportes gerenciales. | No puede alterar las políticas estructurales reservadas al Owner salvo delegación. |
 | **`supervisor`** (Supervisor de Ruta) | Líder de despacho, evaluación de clientes y custodia de stock | Aprueba o rechaza pedidos en calle; despacha mercadería desde su vehículo; cobra pedidos en plazo y vencidos tempranos (días 1 a 21); transfiere stock; reasigna pedidos. | No edita ni anula cobros ya asentados; no visualiza nóminas generales de otros supervisores. |
-| **`cobrador`** (Especialista en Mora) | Recuperación de cartera vencida de alto riesgo | Cobranza exclusiva de pedidos con más de 21 días de antigüedad asignados a su persona; registro de devoluciones totales o parciales por incobrabilidad. | **No ve pedidos no asignados ni deudas al día**; no ve clientes fuera de su cartera morosa; no altera precios ni descuentos; no edita cobros. |
+| **`almacen`** (Almacenista) | Custodia y arqueo de inventario físico | Registra cargas/descargas, gestiona catálogo de premios y emite actas de arqueo (`arqueos_almacen`) por supervisor y período con exportación CSV/PDF. | **Sin acceso a dinero, pedidos, cobros, clientes ni nóminas.** |
+| **`cobrador`** (Especialista en Mora) | Recuperación de cartera vencida de alto riesgo | Cobranza exclusiva de pedidos con más de 21 días de antigüedad asignados a su persona; registro de devoluciones totales o parciales por incobrabilidad. *(Nota: en código actual `canDeliverOrder` también permite confirmar entregas; ver Drift Report).* | **No ve pedidos no asignados ni deudas al día**; no ve clientes fuera de su cartera morosa; no altera precios ni descuentos; no edita cobros. |
 | **`promotor`** (Fuerza de Venta / Captador) | Prospección y colocación comercial | Registro de nuevos clientes; captura de pedidos en estado inicial; consulta de estado cualitativo de entrega y mora de sus clientes. | **Ceguera monetaria absoluta**: no ve montos en USD/Bs, no ve historiales de pago, no cobra dinero bajo ninguna circunstancia. |
 
 ### 2.2 Reglas de Atribución Explícita (ADR-32)
@@ -112,7 +113,7 @@ La operación comercial se circunscribe a la región centro-norte de Venezuela, 
 
 ### 4.1 Captación y Expediente del Cliente
 El registro de un cliente puede ser efectuado por Promotores, Supervisores, Administradores o Dueño. Requiere:
-* **Datos de Identificación:** Nombre o razón social, número de teléfono (normalización con formato local o internacional +58) y Cédula/RIF con selector de tipo obligatorio:
+* **Datos de Identificación:** Nombre o razón social, número de teléfono (formato nacional venezolano de 11 dígitos iniciando en `0`, ej. `0412...`, `0212...`; rechaza prefijos `+58`/`0058` en `validateVenezuelanPhone`) y Cédula/RIF con selector de tipo obligatorio:
   * `V`: Venezolano natural
   * `E`: Extranjero
   * `J`: Jurídico / Empresa
@@ -138,8 +139,8 @@ $$\text{Score Final} = \text{clamp}_{0}^{100}\left( 50 + \left[ \frac{\text{Cré
   * **Regular (50 - 64):** Cliente nuevo o con demoras esporádicas.
   * **Riesgo / Crítico (< 50):** Bloqueo sugerido de nuevos créditos; solo venta al contado riguroso.
 
-### 4.3 Política de Inactivación Automática (7 Días)
-* Un cliente que acumule **7 días continuos sin registrar nuevos pedidos** pasa automáticamente a estado inactivo (`activo = false`).
+### 4.3 Política de Inactivación Automática (15 Días en Código Actual)
+* Un cliente que acumule **15 días continuos sin registrar nuevos pedidos** (`CUSTOMER_INACTIVITY_DAYS = 15` en `lib/domain/customers.ts` y `0003_cron.sql`) pasa a estado inactivo (`activo = false`). *(El diseño original de 7 días quedó registrado como deriva en [`2026-11-28_DRIFT_REPORT.md`](../decisions/2026-11-28_DRIFT_REPORT.md)).*
 * **Efecto operativo:** El cliente desaparece de las rutas diarias de captación para mantener la agilidad del promotor.
 * **Excepción de Cobranza:** Si el cliente inactivo posee saldos de deuda pendientes, **permanece plenamente visible** en las consolas de supervisores y cobradores hasta su extinción.
 * **Reactivación:** El registro de un nuevo pedido exitoso restaura automáticamente al cliente al estado activo (`activo = true`), contabilizando en los KPIs del período como "Cliente Reactivado".
@@ -161,7 +162,7 @@ $$\text{Score Final} = \text{clamp}_{0}^{100}\left( 50 + \left[ \frac{\text{Cré
 El sistema contempla dos listas de precio unitario en USD:
 1. **Precio Contado (`precio_unitario_contado`):** Precio preferencial para liquidación inmediata o en ventana máxima de 3 días.
 2. **Precio Crédito (`precio_unitario_credito`):** Precio de lista que incorpora el costo de financiamiento a 15 días.
-* **Gobierno de Precios:** Solo `owner` y `admin` pueden modificar los precios base globales en la configuración (`/mas/ajustes`).
+* **Gobierno de Precios:** Solo `owner` y `admin` pueden modificar precios por producto en `/productos` y parámetros globales en `/ajustes`.
 * **Flexibilidad en Ruta:** Al capturar un pedido, el precio unitario base se carga por defecto según el tipo de venta, pero puede ser editado excepcionalmente en el pedido si el usuario cuenta con los permisos de delegación comercial.
 
 ---
@@ -214,9 +215,9 @@ El pedido representa el compromiso comercial y operativo de venta física. Se go
 
 ### 6.3 Cierre Manual de Cuentas por Saldo Residual Menor (ADR-38)
 * **Facultad Exclusiva:** Solo roles con autoridad de gobierno (`owner` y `admin`) pueden ejecutar el cierre manual.
-* **Umbral de Tolerancia Configurable:** Parámetro `configuracion.umbral_cierre_manual_usd` (valor por defecto: **$1.00 USD**, modificable en `/mas/ajustes`).
+* **Umbral de Tolerancia Configurable:** Parámetro `configuracion.umbral_cierre_manual_usd` (valor por defecto: **$1.00 USD**, modificable en `/ajustes`).
 * **Regla de Negocio:**
-  * Si $\text{saldo\_pendiente\_usd} \le \text{umbral}$, se habilita la acción "Cerrar cuenta / condonar saldo".
+  * Si $\text{saldo\_pendiente\_usd} \le \text{umbral}$, se habilita la acción "Cerrar cuenta / condonar saldo". Si el saldo supera el umbral, la UI y el dominio permiten el cierre excepcional marcando **`asumir_perdida`** con motivo obligatorio.
   * El sistema no altera los campos históricos `monto_total_usd` ni `monto_pagado_usd` para preservar la integridad de la auditoría.
   * Se asientan formalmente los campos de condonación:
     * `saldo_condonado_usd = saldo_pendiente_usd`
@@ -243,7 +244,7 @@ Todos los cálculos se gobiernan bajo el estándar **Server-Authority** en USD c
 5. **Monto Total a Cancelar:**
    $$\text{monto\_total\_usd} = \text{base\_gravada} + \text{recargo\_mora\_usd}$$
 6. **Saldo Pendiente de Cobro:**
-   $$\text{saldo\_pendiente\_usd} = \max\left(0, \text{monto\_total\_usd} - \sum \text{cobros.monto\_usd}\right)$$
+   $$\text{saldo\_pendiente\_usd} = \max\left(0, \text{monto\_total\_usd} - \sum \text{cobros.monto\_usd} - (\text{saldo\_condonado\_usd} \parallel 0)\right)$$
 
 ### 7.2 Conversión de Contado a Crédito con Penalización de Precio (ADR-30, ADR-33)
 * **Ventana de Contado:** Un pedido pactado bajo la modalidad `contado` goza de una ventana de **3 días continuos** desde su entrega física para ser pagado íntegramente.
@@ -359,7 +360,7 @@ $$\text{BPP \% (Índice de Recaudación)} = \frac{\sum \text{Cobros aplicados a 
   * **Ticket Promedio:** $\frac{\text{Total Facturado}}{\text{Cantidad de Pedidos Entregados}}$ (expresado en USD/pedido).
   * **Tasa de Cobro a Tiempo:** % cobrado exactamente al día del vencimiento original sobre la factura base.
   * **Recuperación Posterior:** Montos recaudados después de superada la fecha de corte de la cohorte.
-* **Atribución de BPP:** Se imputa al **Supervisor** (gestión de entrega y cobranza inicial) y al **Cobrador** (cartera morosa asignada). **El Promotor no interviene en la dimensión de BPP.**
+* **Atribución de BPP:** Se imputa al **Supervisor** (gestión de entrega y cobranza inicial) y al **Cobrador** (cartera morosa asignada). **El Promotor no interviene en la dimensión de BPP.** *(Nota técnica: la implementación actual en `lib/domain/kpis/bpp.ts` y `cohort-analysis-table.tsx` calcula `cobrado / pedidos` bajo etiqueta `BPP ($/ped.)`; la brecha respecto al índice porcentual de ADR-31 está registrada en el Drift Report).*
 
 ### 10.2 Métricas de Salud de Cartera y Supervisión Preventiva (ADR-28, ADR-35)
 1. **Calidad de Cartera por Promotor:** Mide el porcentaje de pedidos captados por cada promotor que terminan superando los 21 días de antigüedad (morosidad crítica):
@@ -373,9 +374,11 @@ $$\text{BPP \% (Índice de Recaudación)} = \frac{\sum \text{Cobros aplicados a 
 
 ---
 
-## 11. Módulos de Expansión (Especificación para Desarrollo Futuro)
+## 11. Módulos de Fase 2 (Implementados y Pendientes)
 
-### 11.1 Módulo de Visitas Programadas
+> **Estado actual:** Los módulos 11.2 (PDF Cartera), 11.3 (Flujo de Efectivo Multi-Caja) y 11.4 (Nóminas Híbridas) **ya están implementados** en la aplicación. El módulo 11.1 (Visitas Programadas) permanece como especificación futura.
+
+### 11.1 Módulo de Visitas Programadas (Pendiente)
 * **Objetivo:** Planificación y ruteo estructurado de visitas a clientes en calle con propósitos definidos.
 * **Tipología de Visita:** Una misma parada programada puede contener una o varias intenciones de negocio:
   * `incluye_cobro`: Gestión de cobranza preventiva o morosa.
@@ -389,7 +392,7 @@ $$\text{BPP \% (Índice de Recaudación)} = \frac{\sum \text{Cobros aplicados a 
 ### 11.2 Módulo de Generación Offline de Hoja de Ruta / PDF de Cartera de Cobro (ADR-41)
 * **Objetivo:** Proveer al personal de campo (cobradores y supervisores) un instrumento táctico visual de alta densidad informativa, exportable a PDF o imprimible en físico sin requerir conexión a internet.
 * **Componentes del Documento:**
-  1. **Encabezado y Metadatos:** Cobrador asignado, zonas cubiertas, fecha de emisión, total de clientes e indicador de tasa referencial (BCV / Personalizada en VES/USD).
+  1. **Encabezado y Metadatos:** Cobrador asignado, zonas cubiertas, fecha de emisión, total de clientes e indicador de tasa referencial vigente o personalizada en VES/USD.
   2. **Bloque Resumen Financiero:** Saldo total exigible de la cartera ($ y Bs), monto vencido ($ y Bs) y monto por vencer.
   3. **Tarjetas de Ruta por Comercio:** Nombre comercial, razón social, Cédula/RIF, números de teléfono para contacto directo, dirección exacta con punto de referencia y geocódigo.
   4. **Detalle Financiero del Pedido:** Nro de pedido, fecha de entrega, días de crédito transcurridos, días de mora, total de la factura, abonos recibidos y saldo pendiente en USD y Bs.
@@ -429,7 +432,7 @@ $$\text{BPP \% (Índice de Recaudación)} = \frac{\sum \text{Cobros aplicados a 
 * **Criterio 1.1 (Validación de Identidad):**
   * *Dado* que el promotor ingresa la cédula o RIF,
   * *Cuando* selecciona el tipo (`V`, `E`, `J`, `P`),
-  * *Entonces* el sistema solo admite números en el documento y normaliza el teléfono a formato internacional.
+  * *Entonces* el sistema solo admite números en el documento y valida el teléfono en formato nacional venezolano de 11 dígitos iniciando en `0` (`validateVenezuelanPhone`).
 * **Criterio 1.2 (Geolocalización Resiliente):**
   * *Dado* que el GPS no tiene cobertura o precisión suficiente,
   * *Cuando* falla la lectura satelital,
@@ -462,8 +465,8 @@ $$\text{BPP \% (Índice de Recaudación)} = \frac{\sum \text{Cobros aplicados a 
   * *Dado* un pedido entregado que tiene entre 16 y 21 días de antigüedad (días 1 a 6 de vencido),
   * *Cuando* el supervisor gestiona el cobro,
   * *Entonces* el sistema muestra la deuda como vencida pero con `recargo_mora_usd = 0`.
-* **Criterio 3.2 (Detonación de Recargo a los 21 Días):**
-  * *Dado* un pedido que cumple 22 días desde su entrega sin cancelarse,
+* **Criterio 3.2 (Detonación de Recargo tras 6 Días Vencido / +21d):**
+  * *Dado* un pedido que cumple 6 días vencido (+21 días desde su entrega) sin cancelarse,
   * *Cuando* el motor de deuda evalúa el saldo,
   * *Entonces* aplica el 16% sobre la base gravada del pedido, sumándolo a `monto_total_usd` y permitiendo la asignación a un cobrador.
 
@@ -497,7 +500,7 @@ $$\text{BPP \% (Índice de Recaudación)} = \frac{\sum \text{Cobros aplicados a 
 * **Criterio 5.2 (Efecto Contable del Cierre):**
   * *Dado* que el cierre es confirmado,
   * *Cuando* el servidor procesa la solicitud,
-  * *Entonces* marca `cerrado_manualmente = true`, cambia `deuda_estado` a `pagado` y registra la auditoría con `cerrado_por` y `cerrado_en`.
+  * *Entonces* asienta `saldo_condonado_usd`, `cerrado_por`, `cerrado_at` y `motivo_cierre`, cambia `deuda_estado` a `pagado` y transiciona el pedido a `cerrado`.
 
 ### US-06: Gestión de Billetera de Cliente por Sobrepago (ADR-39)
 **Como** Cobrador o Cajero,  
@@ -507,7 +510,7 @@ $$\text{BPP \% (Índice de Recaudación)} = \frac{\sum \text{Cobros aplicados a 
 * **Criterio 6.1 (Detección de Sobrepago y Generación de Saldo a Favor):**
   * *Dado* un pedido con saldo de \$20.00 USD y un cobro registrado por \$25.00 USD,
   * *Cuando* el usuario confirma el cobro sin marcar entrega de vuelto en efectivo,
-  * *Entonces* el pedido queda saldado en \$20.00 y la diferencia de \$5.00 USD se acredita automáticamente en `clientes.saldo_favor_usd`.
+  * *Entonces* el pedido queda saldado en \$20.00 y la diferencia de \$5.00 USD se acredita automáticamente en `clientes.saldo_a_favor_usd`.
 * **Criterio 6.2 (Consumo de Saldo a Favor en Nuevos Cobros):**
   * *Dado* un cliente con \$5.00 USD en su billetera y un nuevo pedido con saldo adeudado,
   * *Cuando* se registra un cobro,
@@ -557,70 +560,12 @@ $$\text{BPP \% (Índice de Recaudación)} = \frac{\sum \text{Cobros aplicados a 
 
 ---
 
-## 13. Estándares Visuales y Criterios Ergonómicos de Interfaz (Apple-Fintech PWA)
+## 13. Estándares Visuales y Criterios Ergonómicos de Interfaz
 
-Para garantizar la máxima velocidad, adopción y precisión del personal de ruta bajo condiciones adversas de campo (luz solar intensa, vehículos en movimiento, dispositivos móviles de gama media y fatiga visual), la experiencia de usuario (UX) y el diseño de interfaz (UI) de Briannoel ERP se rigen bajo los estándares soberanos definidos en [`DESIGN.md`](../../DESIGN.md).
-
-### 13.1 Principios Ergonómicos Fundamentales
-
-1. **Doctrina Anti-Monolítica (Cero Formularios Verticales Tradicionales):**
-   * Queda terminantemente prohibido el diseño de pantallas o modales con más de tres (3) campos de texto apilados verticalmente de forma tradicional.
-   * La captura de datos se estructura mediante la jerarquía Fintech: **Monto/Dato Hero Principal (`HeroAmountDisplay`) → Conmutador de Moneda en Cápsula (`CapsuleToggle`) → Selector de Entidad en Pastilla (`Pill`) → Carrusel Horizontal de Chips de Atributos (`AttributeChipRow`) → Filas Compactas Clave-Valor (`CompactFieldRow`)**.
-
-2. **Ergonomía de la Zona del Pulgar (Thumb Zone):**
-   * El tercio inferior de la pantalla se reserva exclusivamente para los elementos de interacción más frecuentes y críticos: teclado numérico integrado (`NumericKeypad`), botones de confirmación de acción directa (`[ ✓ ]`) y navegación principal.
-   * Todas las operaciones numéricas de alta frecuencia (cobros, pagos, egresos de caja, arqueos, cantidades de pedidos) disponen de teclado numérico táctil embebido en la zona natural del pulgar, eliminando la dependencia del teclado virtual flotante del sistema operativo que oscurece el contenido.
-
-3. **Piso de Accesibilidad Táctil ($\ge 44 \times 44\text{px}$):**
-   * Todo elemento interactivo (botones, pastillas, chips, teclas del teclado táctil y filas de entrada) posee una superficie de toque mínima garantizada de $44 \times 44$ píxeles, con un objetivo preferencial de 48px para teclas numéricas, evitando pulsaciones accidentales en movimiento.
-
-4. **Doctrina No-Hover y Micro-Interacciones Táctiles:**
-   * La interfaz está diseñada exclusivamente para pantallas táctiles. No se admiten estados ni datos ocultos dependientes de eventos `:hover`.
-   * Todo control interactivo ofrece respuesta inmediata de micro-escalado visual (`active:scale-[0.98]`) y retroalimentación háptica visual de alto contraste.
-
-5. **Legibilidad Solar y Contraste Extremo:**
-   * Se exige cumplimiento estricto del estándar de contraste WCAG AA+ sobre paleta clara (`#F8FAFC` base y `#FFFFFF` en superficies elevadas), con tipografía en tonalidades Slate profundo (`#0F172A`) y cifras tabulares con espaciado monoespaciado (`Geist Mono`) para asegurar lectura nítida bajo sol directo.
-
----
-
-### 13.2 Especificación Ergonómica y Criterios UX por Flujo Operativo
-
-#### 1. Panel de Control y Resumen Ejecutivo (`/`)
-* **Hero de Indicadores Clave:** Métricas de facturación, recaudación y pedidos en curso presentadas en tarjetas compactas con jerarquía contundente, separadas por pastillas de período (`Hoy`, `Semana`, `Mes`).
-* **Acceso Operativo Directo:** Rejilla ergonómica de botones de acción rápida para iniciar pedido, registrar cobro o consultar clientes en un solo toque.
-
-#### 2. Gestión y Emisión de Pedidos (`/pedidos`, `/pedidos/nuevo`)
-* **Selector Rápido de Condición y Cliente:** Conmutador en cápsula para tipo de venta (`Contado` / `Crédito`) y selector de cliente en pastilla modal con búsqueda instantánea.
-* **Control de Cantidades con Stepper Táctil:** Operación de bultos y unidades mediante `<Stepper />` ergonómico con botones táctiles de 44px o teclado directo, erradicando inputs de texto manuales propensos a error.
-* **Resumen Financiero Vivo:** Desglose transparente e inmutable de subtotal, descuento manual, IVA contenido e importe total en USD referencial y bolívares a la tasa vigente.
-
-#### 3. Cobranzas, Conciliación y Cierre de Caja (`/cobros`)
-* **Navegación Segmentada en Pestañas:** Transición instantánea entre *Por Cobrar*, *Historial*, *Conciliación Masiva* y *Cierre de Caja* mediante pestañas fluidas.
-* **Modal de Registro de Cobro Estilo Fintech:**
-  * Importe dominante en display Hero con conmutador USD / VES en cápsula superior.
-  * Selector de cuenta receptora o caja física en pastilla interactiva.
-  * Fila de chips táctiles para selección de método de pago (`Efectivo`, `Transferencia`, `Pago Móvil`, `Billetera`) y fecha de abono.
-  * Teclado numérico táctil de 4 columnas en el tercio inferior con tecla de confirmación directa `[ ✓ ]`.
-* **Conciliación en Lote y Arqueo:** Selección rápida de cobros mediante casillas de verificación táctiles y panel de cuadre con botón de verificación en un toque.
-
-#### 4. Directorio y Alta de Clientes (`/clientes`, `/clientes/nuevo`)
-* **Tarjetas de Cliente Compactas:** Estado financiero visible en pastillas de color semántico (`Al día`, `Por Vencer`, `Vencido`, `Billetera a Favor`), teléfono táctil con acceso directo a llamada o WhatsApp.
-* **Alta Ergonómica Anti-Monolítica:** Captura de datos en filas compactas clave-valor (`CompactFieldRow`), chips horizontales para asignación de zona comercial y pastillas para límites de crédito predefinidos.
-
-#### 5. Flujo de Efectivo Multi-Caja (`/mas/flujo-efectivo`)
-* **Selector Horizontal de Cuentas:** Carrusel de pastillas para conmutar entre cajas físicas (USD/VES) y cuentas bancarias, con visualización de saldo en tiempo real.
-* **Modal de Movimiento de Tesorería:** Estructura Fintech de un toque con teclado numérico para registrar ingresos y egresos, asignando categorías operativas mediante carrusel de chips (`AttributeChipRow`).
-
-#### 6. Nóminas Híbridas y Comisiones (`/mas/nominas`)
-* **Selector de Ciclo Quincenal:** Pastillas de selección rápida de período activo e histórico.
-* **Desglose Transparente de Liquidación:** Tarjetas resumen organizadas en filas clave-valor horizontales con desglose de salario base, comisiones por cobranza y ventas, y retención automática de anticipos.
-* **Dispersión y Asiento Automático:** Confirmación de pago con retroalimentación inmediata y generación sincronizada del comprobante de egreso en el Flujo de Efectivo.
-
----
-
-### 13.3 Gobernanza y Adherencia Técnica al Sistema de Diseño
-
-Toda implementación visual en el frontend debe ceñirse estrictamente a las especificaciones y APIs de componentes detalladas en [`DESIGN.md`](../../DESIGN.md). Ningún componente visual nuevo puede crearse sin cumplir los estándares de atomización, tokens semánticos y reglas de composición aquí descritos.
+Para evitar duplicación y asegurar una única fuente de verdad visual, todos los estándares de paleta (**Neo-Fintech Editorial Cálido**, solo modo claro), tipografía (`Geist` / `Geist Mono`), tokens CSS, catálogo de primitivos (`components/ui/`), doctrina no-monolítica, zona del pulgar y targets táctiles $\ge 44 \times 44\text{px}$ se gobiernan exclusivamente en:
+- [`DESIGN.md`](../../DESIGN.md) — Sistema visual, tokens y primitivos atómicos.
+- [`docs/product/UX_Design_Brief.md`](UX_Design_Brief.md) — Flujos ergonómicos en ruta, navegación y breakpoints.
+- [`.antigravity/rules.md`](../../.antigravity/rules.md) — Guardrails técnicos verificados por `tests/unit/style-guard.test.ts`.
 
 ---
 

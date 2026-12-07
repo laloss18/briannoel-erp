@@ -13,10 +13,10 @@
 | **UJ-02** | Ciclo de Vida del Pedido (Venta Crédito / Contado) | Promotor / Supervisor | Owner, Admin | `/pedidos`, `/pedidos/nuevo`, `/pedidos/[id]` |
 | **UJ-03** | Gestión de Cobranza, Mora y Arqueo de Jornada | Cobrador | Owner, Admin, Supervisor | `/cobros`, `/pedidos/[id]` |
 | **UJ-04** | Billetera de Cliente y Cierre Residual de Cuentas | Cobrador / Owner | Admin, Supervisor | `/cobros`, `/pedidos/[id]`, `/clientes/[id]` |
-| **UJ-05** | Control de Stock de Vehículo y Logística en Ruta | Supervisor | Owner, Admin | `/stock`, `/pedidos/[id]` |
-| **UJ-06** | Seguridad, Restricciones de Visibilidad y Handoffs | Todos los roles | Owner, Admin | `/kpis`, `/pedidos`, `/cobros`, `/mas` |
-| **UJ-07** | Gestión y Control de Flujo de Efectivo Multi-Caja | Supervisor / Owner | Admin | `/mas/flujo-efectivo`, `/cobros` |
-| **UJ-08** | Cálculo y Liquidación de Nómina Híbrida | Admin / Owner | Todos los colaboradores | `/mas/nominas`, `/mas/perfil` |
+| **UJ-05** | Control de Stock de Vehículo, Premios y Arqueos de Almacén | Supervisor / Almacén | Owner, Admin | `/stock`, `/pedidos/[id]` |
+| **UJ-06** | Seguridad, Restricciones de Visibilidad y Handoffs | Todos los roles (6) | Owner, Admin | `/kpis`, `/pedidos`, `/cobros`, `/usuarios` |
+| **UJ-07** | Gestión y Control de Flujo de Efectivo Multi-Caja | Supervisor / Owner | Admin | `/flujo-efectivo`, `/cobros` |
+| **UJ-08** | Cálculo y Liquidación de Nómina Híbrida | Admin / Owner | Todos los colaboradores | `/nominas`, `/perfil` |
 
 ---
 
@@ -79,10 +79,10 @@
   - *Comportamiento UI:* La aplicación no bloquea el flujo; muestra una advertencia en amarillo *"No se pudo obtener señal satelital"* y activa el conmutador de entrada manual (`ubicacion_fuente = 'manual'`).
   - *Validación:* Permite ingresar latitud/longitud manual o un punto de referencia sin detener el alta del cliente.
 - **CB-01.2: Validación de Teléfono y Cédula Venezolana:**
-  - *Condición:* El usuario intenta ingresar un teléfono incompleto (menos de 10 dígitos) o caracteres no numéricos en cédula.
-  - *Comportamiento UI:* Validación reactiva en formulario con bordes en rojo, mensaje accesible `"Ingrese un número telefónico válido"` y botón de guardar deshabilitado.
-- **CB-01.3: Detección e Inactivación Automática a 7 días sin pedidos:**
-  - *Condición:* Cliente registrado que cumple 7 días corridos sin generar pedidos (ADR-13).
+  - *Condición:* El usuario intenta ingresar un teléfono con prefijo `+58`/`0058`, longitud distinta a 11 dígitos o que no inicie en `0`, o caracteres no numéricos en cédula.
+  - *Comportamiento UI:* Validación reactiva en formulario (`validateVenezuelanPhone`) con bordes en rojo, mensaje accesible `"Ingrese un número telefónico válido"` y botón de guardar deshabilitado.
+- **CB-01.3: Detección e Inactivación Automática sin pedidos (15 días en código actual):**
+  - *Condición:* Cliente registrado que cumple 15 días corridos sin generar pedidos (`CUSTOMER_INACTIVITY_DAYS = 15`). *(La especificación previa de 7 días quedó en el Drift Report).*
   - *Comportamiento UI:* El badge de estado en la tarjeta del cliente cambia de `Activo` (verde) a `Inactivo` (gris/ámbar). Se ofrece el botón de acción rápida *"Reactivar con Pedido"*.
 
 ---
@@ -115,7 +115,7 @@
 #### 4. Casos Borde y Escenarios Críticos (Edge Cases)
 - **CB-02.1: Rechazo de Pedido por Supervisor:**
   - *Condición:* El cliente tiene facturas vencidas o riesgo crediticio.
-  - *Comportamiento UI:* Al presionar *"Rechazar"*, la interfaz abre modal exigiendo seleccionar un `motivo_rechazo` (mora previa, sobregiro, local cerrado). El pedido cambia a `rechazado`, se deshabilitan las acciones de despacho y se notifica al captador.
+  - *Comportamiento UI:* Al presionar *"Rechazar"*, la interfaz abre modal exigiendo seleccionar un `motivo_rechazo` (mora previa, sobregiro, local cerrado). El pedido cambia a `cancelado` (ADR-38), se deshabilitan las acciones de despacho y se notifica al captador.
 - **CB-02.2: Venta a Contado y Conversión a Crédito a los 3 días (ADR-30):**
   - *Condición:* Pedido registrado como `contado`.
   - *Regla de Negocio:* El cliente dispone de 3 días de gracia para saldar.
@@ -158,8 +158,8 @@
    - El sistema compila y abre instantáneamente en el cliente una vista imprimible y descargable en PDF con los comercios ordenados por parada, sus direcciones completas, teléfonos de contacto, saldo adeudado en USD y Bs a la tasa del día, y casillas en blanco para registrar a mano el monto cobrado, banco, referencia y firma del cliente.
 
 #### 4. Casos Borde y Escenarios Críticos (Edge Cases)
-- **CB-03.1: Aplicación de Recargo por Mora 16% a los 15 días (ADR-18):**
-  - *Condición:* Un pedido a crédito cumple 15 días continuos en estado de deuda `vencido`.
+- **CB-03.1: Aplicación de Recargo por Mora 16% a los 6 días vencido (+21d desde entrega, ADR-34):**
+  - *Condición:* Un pedido a crédito cumple 6 días continuos en estado de deuda `vencido` (21 días desde su entrega).
   - *Regla de Negocio:* Se calcula un recargo único del 16% sobre el monto total sin recargo:
     $$\text{recargo\_mora\_usd} = \text{monto\_total\_usd} \times 0.16$$
   - *Comportamiento UI:* La tarjeta del pedido muestra una etiqueta destacada en rojo *"Mora 16% aplicada (+ $X.XX USD)"* y el saldo a cobrar se actualiza automáticamente.
@@ -204,12 +204,12 @@
    - Un pedido queda con saldo pendiente residual de `$0.35 USD` tras fluctuaciones de cambio en Bs.
 2. **Acción de Cierre:**
    - El `owner` o `admin` abre el menú contextual del pedido y presiona *"Cerrar Saldo Residual"*.
-   - El sistema valida que $\text{saldo\_pendiente} < \$1.00\text{ USD}$, registra un movimiento de ajuste y cambia el pedido a `cerrado`.
+   - El sistema valida que $\text{saldo\_pendiente} \le \$1.00\text{ USD}$ (o permite excepción marcando `asumir_perdida` con motivo obligatorio), registra `saldo_condonado_usd` y cambia el pedido a `cerrado`.
 
 #### 5. Casos Borde y Escenarios Críticos (Edge Cases)
-- **CB-04.1: Intento de Cierre Manual con Deuda $\ge \$1.00\text{ USD}$:**
-  - *Condición:* Un usuario intenta forzar el cierre residual de un pedido que aún adeuda `$5.00 USD` o `$1.00 USD`.
-  - *Comportamiento UI:* El botón de cierre residual permanece deshabilitado o, si se invoca la acción, la UI muestra un modal de error estricto: *"No se puede cerrar manualmente: el saldo pendiente ($X.XX) supera el umbral residual máximo permitido de $1.00 USD"*.
+- **CB-04.1: Cierre Manual con Deuda $> \$1.00\text{ USD}$:**
+  - *Condición:* Un usuario intenta cerrar un pedido que adeuda más del umbral (`$1.00 USD`).
+  - *Comportamiento UI:* Se exige marcar explícitamente la casilla *"Asumir pérdida"* e ingresar un motivo obligatorio; sin ello, la confirmación permanece bloqueada.
 - **CB-04.2: Intento de Aplicar Más Saldo a Favor del Disponible:**
   - *Condición:* El cliente tiene `$3.00 USD` en saldo a favor y se intenta aplicar `$5.00 USD`.
   - *Comportamiento UI:* El input limita automáticamente el valor al tope disponible (`max = cliente.saldo_a_favor_usd`).
@@ -290,7 +290,7 @@ Garantizar el principio de menor privilegio y la confidencialidad financiera de 
 #### 1. Objetivo y Actores
 - **Actor Primario:** `supervisor` (reporte de gastos de combustible y viáticos en ruta), `owner` y `admin` (tesorería central, arqueo, traspasos y aprobación).
 - **Actores Secundarios:** `cobrador`
-- **Pantallas Clave:** `/mas/flujo-efectivo`, `/cobros`
+- **Pantallas Clave:** `/flujo-efectivo`, `/cobros`
 - **Propósito:** Registrar ingresos y egresos operativos, clasificar movimientos en cuentas y cajas segregadas (USD, Bs, Bancos, Cuentas Digitales), auditar gastos de ruta y garantizar el balance en tiempo real de tesorería.
 
 #### 2. Precondiciones
@@ -301,7 +301,7 @@ Garantizar el principio de menor privilegio y la confidencialidad financiera de 
 1. **Ingreso Automático por Cobranza:**
    - Los cobros registrados y verificados en `/cobros` alimentan automáticamente los saldos de la caja correspondiente según el método de pago (`efectivo_usd`, `efectivo_bs`, `pago_movil`, etc.).
 2. **Reporte de Egreso Operativo en Ruta:**
-   - El supervisor en ruta accede a `/mas/flujo-efectivo` (o acceso directo de 1-tap en el Home) y pulsa *"Registrar Gasto"*.
+   - El supervisor en ruta accede a `/flujo-efectivo` (o acceso directo de 1-tap en el Home) y pulsa *"Registrar Gasto"*.
    - Selecciona la categoría (`combustible`, `viaticos`, `mantenimiento`, `flete`), la caja de donde salieron los fondos (`Caja Efectivo USD` o `Bs`), ingresa el monto, número de factura y adjunta una fotografía del comprobante.
    - El gasto queda registrado en estado `pendiente_aprobacion`.
 3. **Auditoría y Aprobación Central:**
@@ -330,7 +330,7 @@ Garantizar el principio de menor privilegio y la confidencialidad financiera de 
 #### 1. Objetivo y Actores
 - **Actor Primario:** `admin`, `owner`
 - **Actores Secundarios:** `promotor`, `cobrador`, `supervisor`
-- **Pantallas Clave:** `/mas/nominas`, `/mas/perfil`
+- **Pantallas Clave:** `/nominas`, `/perfil`
 - **Propósito:** Liquidar compensaciones periódicas (semanales o quincenales) integrando salario base, comisiones automáticas por pedidos entregados y cobranzas verificadas, descontar anticipos y dispersar los pagos contra el flujo de caja.
 
 #### 2. Precondiciones
@@ -339,7 +339,7 @@ Garantizar el principio de menor privilegio y la confidencialidad financiera de 
 
 #### 3. Flujo Principal (Happy Path)
 1. **Apertura de Ciclo de Nómina:**
-   - El administrador entra a `/mas/nominas` y presiona *"Nuevo Período de Nómina"*.
+   - El administrador entra a `/nominas` y presiona *"Nuevo Período de Nómina"*.
    - Selecciona la periodicidad (`semanal` o `quincenal`) y las fechas de corte (ej. 01 al 15 del mes).
 2. **Cálculo Automático de Comisiones e Incentivos:**
    - Al pulsar *"Calcular Liquidación"*, el motor de nóminas analiza la base de datos:
@@ -353,7 +353,7 @@ Garantizar el principio de menor privilegio y la confidencialidad financiera de 
    - Selecciona la caja pagadora (`Caja Efectivo USD`, `Bancos Nacionales Bs`, etc.).
    - El sistema crea de forma automática los egresos en `flujo_caja_movimientos` bajo la categoría `nomina`, cambia el estado del período a `pagada` y genera los recibos digitales individuales.
 5. **Consulta de Recibo Digital por el Colaborador:**
-   - Cada empleado accede a su sección `/mas/perfil` y visualiza su recibo con el desglose exacto (base, comisiones detalladas por pedido/cobro, adelantos descontados y neto cobrado).
+   - Cada empleado accede a su sección `/perfil` o `/nominas` y visualiza su recibo con el desglose exacto (base, comisiones detalladas por pedido/cobro, adelantos descontados y neto cobrado).
 
 #### 4. Casos Borde y Escenarios Críticos (Edge Cases)
 - **CB-08.1: Adelantos que Superan la Compensación Devengada:**
@@ -374,7 +374,7 @@ Para validar cada User Journey y sus casos borde de manera automática, el repos
 
 1. `01-captacion-clientes.spec.ts` ➔ Valida UJ-01, CB-01.1 (GPS override), CB-01.2 (validaciones).
 2. `02-gestion-pedidos.spec.ts` ➔ Valida UJ-02, CB-02.1 (rechazo con motivo), CB-02.2 (contado 3d -> crédito).
-3. `03-cobros-billetera.spec.ts` ➔ Valida UJ-03, UJ-04, CB-03.1 (mora 16%), CB-04.1 (sobrepago billetera), CB-04.2 (cierre residual <$1 vs >=$1), ADR-37 (arqueo y verificación masiva).
+3. `03-cobros-billetera.spec.ts` ➔ Valida UJ-03, UJ-04 (sobrepago billetera), CB-03.1 (cartera vencida), CB-04.1 (cierre residual <=$1 vs >$1), ADR-37 (arqueo y verificación masiva).
 4. `04-stock-vehiculo.spec.ts` ➔ Valida UJ-05, CB-05.1 (stock insuficiente), CB-05.2 (devolución y ajuste).
 5. `05-roles-seguridad-permisos.spec.ts` ➔ Valida UJ-06, CB-06.1 (ocultamiento a promotor), CB-06.2 (cartera cobrador), CB-06.3 (auditoría owner/admin).
 
@@ -457,14 +457,9 @@ npx playwright test e2e/journeys/
 
 ### Herramientas y Tecnologías
 
-- **Frontend:** Next.js 16.4.3 + React 19.3.1 + TypeScript + PWA (Serwist)
-- **Backend:** Node.js 20.x + Express + Supabase (PostgreSQL + Auth + Storage)
-- **Autenticación:** Supabase Auth (JWT + Refresh Tokens)
-- **Sincronización:** IndexedDB + Service Workers + Auto-sync (LWW + 409)
-- **Notificaciones:** Push notifications (Web Push, Fase 2); badge in-app en Fase 1
-- **Jobs:** pg_cron (vencidos, conversión contado→crédito, recargo único, inactivación, KPIs/BPP)
-- **Hosting:** Vercel / Netlify (frontend) + Node.js/Express (Render/Railway/Fly.io) + Supabase (BD/Auth/Storage)
-- **Testing:** Vitest + Playwright (offline simulation)
+- **Frontend:** Next.js `16.4.6` + React `19.3.1` + TypeScript `^6.0.3` + PWA (`@serwist/next`)
+- **Persistencia Producción / Local:** `SupabaseOfflineProvider` (`lib/data/supabase/*`) conectado a PostgreSQL/Supabase (`0001`–`0012`) con SWR `MemoryCache` + IndexedDB offline; modo local/pruebas sobre `IndexedDbDataProvider` + `MockDataProvider`
+- **Testing:** Vitest (118 archivos / 640 tests) + Playwright (18 specs E2E)
 
 ### Riesgos y Mitigaciones Operativas
 
