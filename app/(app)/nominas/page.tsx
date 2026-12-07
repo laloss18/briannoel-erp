@@ -20,6 +20,7 @@ import {
   type DataLedgerColumn,
 } from "@/components/ui/data-ledger-table";
 import { FilterSearchBar } from "@/components/ui/filter-search-bar";
+import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -38,11 +39,6 @@ import { usePayrollPage, type PayrollTabType } from "@/lib/hooks/use-payroll-pag
 import type { PayrollAdvance, PayrollDetail, PayrollPeriod, Profile, Role } from "@/types";
 
 export type { PayrollTabType };
-
-const Modal = dynamic(
-  () => import("@/components/ui/modal").then((m) => m.Modal),
-  { ssr: false },
-);
 
 const NewPeriodModal = dynamic(
   () => import("@/components/payroll/new-period-modal").then((m) => m.NewPeriodModal),
