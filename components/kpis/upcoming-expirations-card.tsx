@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { InfoHint } from "@/components/ui/info-hint";
+import { Select } from "@/components/ui/input";
 import { formatDate } from "@/lib/utils/format";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import type { PreventiveAlert } from "@/lib/domain/kpis";
@@ -81,25 +82,25 @@ export function UpcomingExpirationsCard({
         </div>
 
         <div className="flex items-center gap-2 text-xs">
-          <span className="text-muted flex items-center gap-1">
+          <span className="text-muted flex items-center gap-1 shrink-0">
             <ArrowUpDown className="h-3 w-3" aria-hidden />
             Ordenar:
           </span>
-          <select
+          <Select
             value={sortOrder}
             onChange={(e) => setSortOrder(e.target.value as ExpirationSortOrder)}
             aria-label="Ordenar vencimientos por"
-            className="rounded-lg border border-border bg-surface px-2 py-1 text-xs font-semibold text-foreground cursor-pointer"
+            className="w-auto min-h-[44px] h-11 text-xs font-semibold"
           >
             <option value="urgencia_asc">Más urgentes (días)</option>
             <option value="saldo_desc">Mayor saldo pendiente</option>
             <option value="factura_desc">Mayor factura total</option>
-          </select>
+          </Select>
         </div>
       </div>
 
       <div className="flex items-center justify-between text-xs text-muted">
-        <span>
+        <span className="tabular-nums">
           Mostrando {visibleItems.length} de {alerts.length} por vencer
         </span>
       </div>
@@ -116,7 +117,7 @@ export function UpcomingExpirationsCard({
             >
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-foreground text-sm sm:text-base tracking-[-0.01em] truncate max-w-[200px] sm:max-w-xs">
+                  <span className="font-bold text-foreground text-sm sm:text-base tracking-[-0.01em] break-words">
                     {customerName}
                   </span>
                   <Badge tone={isUrgent ? "danger" : "warning"} size="sm" className="font-semibold">
@@ -130,24 +131,24 @@ export function UpcomingExpirationsCard({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                  <span className="font-medium text-foreground/80">
+                  <span className="font-medium font-mono tabular-nums text-foreground/80">
                     Fecha límite: {formatDate(alert.fechaVencimiento)}
                   </span>
                   <span>·</span>
-                  <span>Factura {formatRef(alert.montoTotalUsd)}</span>
+                  <span className="font-mono tabular-nums">Factura {formatRef(alert.montoTotalUsd)}</span>
                 </div>
               </div>
 
               <div className="flex items-center gap-2.5 shrink-0 pl-2">
                 <div className="flex flex-col text-right">
-                  <span className="text-[11px] font-medium text-muted">Por cobrar</span>
-                  <span className="font-bold text-danger text-sm sm:text-base">
+                  <span className="text-xs font-medium text-muted">Por cobrar</span>
+                  <span className="font-bold font-mono tabular-nums text-danger text-sm sm:text-base whitespace-nowrap">
                     {formatRef(alert.saldoPendienteUsd)}
                   </span>
                 </div>
                 <Link
                   href={`/pedidos/${alert.pedidoId}`}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface border border-border/80 text-foreground shadow-xs transition-all hover:bg-primary hover:text-white active:scale-95"
+                  className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-surface border border-border text-foreground transition-colors hover:border-border-strong hover:bg-primary hover:text-primary-foreground active:scale-95"
                   aria-label={`Ver pedido de ${customerName}`}
                 >
                   <ArrowUpRight className="h-4 w-4" aria-hidden />
@@ -164,7 +165,7 @@ export function UpcomingExpirationsCard({
           size="sm"
           fullWidth
           onClick={() => setIsExpanded((v) => !v)}
-          className="mt-1 min-h-[38px] text-xs font-semibold gap-1.5"
+          className="mt-1 min-h-11 text-xs font-semibold gap-1.5"
         >
           {isExpanded ? (
             <>

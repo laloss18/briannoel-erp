@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { Eye } from "lucide-react";
 import { CardMenu, type CardAction } from "@/components/ui/action-menu";
 import { buildOrderMenuItems } from "@/components/orders/build-order-menu";
-import { formatShortId } from "@/lib/domain/orders";
+import { formatOrderNumber } from "@/lib/domain/orders";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
+import { cn } from "@/lib/utils/cn";
 import type { useOrderActions } from "@/lib/hooks/use-order-actions";
 import type { Order, Profile } from "@/types";
 
@@ -17,6 +18,7 @@ export interface OrderCardMenuProps {
   orderActions?: ReturnType<typeof useOrderActions>;
   className?: string;
   ariaLabel?: string;
+  excludeDirectActions?: boolean;
 }
 
 /**
@@ -31,6 +33,7 @@ export function OrderCardMenu({
   orderActions,
   className,
   ariaLabel,
+  excludeDirectActions = false,
 }: OrderCardMenuProps) {
   const router = useRouter();
   const { formatearRef } = useCurrencyRef();
@@ -47,6 +50,7 @@ export function OrderCardMenu({
         orderActions,
         router,
         formatRef: formatearRef,
+        excludeDirectActions,
       });
       if (generated.length > 0) return generated;
     }
@@ -56,19 +60,19 @@ export function OrderCardMenu({
         key: "ver_detalle",
         label: "Ver detalles",
         icon: Eye,
-        ariaLabel: `Ver detalles del pedido ${formatShortId(order.id)}`,
+        ariaLabel: `Ver detalles del pedido ${formatOrderNumber(order)}`,
         onSelect: () => router.push(`/pedidos/${order.id}`),
       },
     ];
-  }, [menuItems, user, order, orderActions, router, formatearRef]);
+  }, [menuItems, user, order, orderActions, router, formatearRef, excludeDirectActions]);
 
   if (!effectiveItems || effectiveItems.length === 0) return null;
 
   return (
     <CardMenu
       items={effectiveItems}
-      className={className}
-      ariaLabel={ariaLabel || `Acciones para el pedido ${formatShortId(order.id)}`}
+      className={cn("min-h-[44px] min-w-[44px]", className)}
+      ariaLabel={ariaLabel || `Acciones para el pedido ${formatOrderNumber(order)}`}
     />
   );
 }

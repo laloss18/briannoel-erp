@@ -5,27 +5,32 @@ import {
   CheckSquare,
   CreditCard,
   Printer,
-  Search,
-  SlidersHorizontal,
-  Square,
   Wallet,
-  X,
 } from "lucide-react";
 import { PaymentCard } from "@/components/payments/payment-card";
 import { CashCloseSummary } from "@/components/payments/cash-close-summary";
 import { BatchReconciliationBar } from "@/components/payments/batch-reconciliation-bar";
+import { CardMenu } from "@/components/ui/action-menu";
+import { Badge } from "@/components/ui/badge";
+import { DataLedgerTable } from "@/components/ui/data-ledger-table";
+import { FilterSearchBar } from "@/components/ui/filter-search-bar";
+import { ActiveFilterChipsBar } from "@/components/ui/active-filter-chips-bar";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
-import { Modal } from "@/components/ui/modal";
-import { SheetDrawer } from "@/components/ui/sheet-drawer";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen, Spinner } from "@/components/ui/spinner";
-import { formatNumber } from "@/lib/utils/format";
-import { METODO_PAGO_LABELS } from "@/lib/utils/labels";
+import {
+  ViewModeToggle,
+  useResponsiveViewMode,
+} from "@/components/ui/view-mode-toggle";
+import { formatDate, formatNumber, formatUsd } from "@/lib/utils/format";
+import { METODO_PAGO_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils/labels";
+import { formatOrderNumber, formatShortId } from "@/lib/domain/orders";
 import { canRegisterCustomerPayment } from "@/lib/domain/permissions";
 import { getCollectedByUserId } from "@/lib/domain/payments";
+import type { Payment } from "@/types";
 import {
   INITIAL_PAYMENT_FILTERS,
   usePaymentsPage,
@@ -48,8 +53,17 @@ const PortfolioPdfModal = dynamic(
   () => import("@/components/payments/portfolio-pdf-modal").then((m) => m.PortfolioPdfModal),
   { ssr: false },
 );
+const Modal = dynamic(
+  () => import("@/components/ui/modal").then((m) => m.Modal),
+  { ssr: false },
+);
+const SheetDrawer = dynamic(
+  () => import("@/components/ui/sheet-drawer").then((m) => m.SheetDrawer),
+  { ssr: false },
+);
 
 export default function CobrosPage() {
+  const { viewMode, effectiveMode, setViewMode } = useResponsiveViewMode("cards");
   const {
     user,
     formatRef,
@@ -96,6 +110,7 @@ export default function CobrosPage() {
     deleting,
     confirmDelete,
     selectionMode,
+    startSelectionWithPayment,
     toggleSelectionMode,
     selectedIds,
     togglePaymentSelection,
@@ -141,11 +156,12 @@ export default function CobrosPage() {
         subtitle="Historial de pagos registrados"
         action={
           <div className="hidden md:flex items-center gap-2">
+            <ViewModeToggle value={viewMode} onChange={setViewMode} />
             <Button
               size="sm"
               variant="secondary"
               onClick={() => setPortfolioPdfOpen(true)}
-              className="gap-1.5 font-semibold shadow-xs"
+              className="gap-1.5 font-semibold shadow-none border border-border"
             >
               <Printer className="h-4 w-4" aria-hidden />
               Hoja de Ruta PDF
@@ -171,58 +187,23 @@ export default function CobrosPage() {
 
       <section className="flex flex-col gap-3">
         <div className="flex flex-col gap-2">
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input
-                value={searchText}
-                onChange={(e) => updateSearch(e.target.value)}
-                placeholder="Cliente, cédula o teléfono"
-                className="pl-9"
-                aria-label="Buscar cobros"
-              />
-            </div>
-            <Button
-              variant={hasActiveFilters ? "primary" : "secondary"}
-              onClick={() => setFiltersModalOpen(true)}
-              className="shrink-0"
-            >
-              <SlidersHorizontal className="h-4 w-4" aria-hidden />
-              Filtros
-              {hasActiveFilters ? (
-                <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-bold text-surface">
-                  {activeChips.length}
-                </span>
-              ) : null}
-            </Button>
-          </div>
+          <FilterSearchBar
+            value={searchText}
+            onChange={updateSearch}
+            placeholder="Cliente, cédula o teléfono"
+            searchAriaLabel="Buscar cobros"
+            onOpenFilters={() => setFiltersModalOpen(true)}
+            activeFilterCount={activeChips.length}
+          />
 
-          {hasActiveFilters ? (
-            <div className="flex flex-wrap gap-2">
-              {activeChips.map((chip) => (
-                <Button
-                  key={chip.key}
-                  type="button"
-                  variant="secondary"
-                  size="compact"
-                  onClick={() => removeChip(chip.key)}
-                  className="rounded-full px-3 py-1 text-xs font-semibold gap-1 min-h-[36px]"
-                >
-                  <span>{chip.label}</span>
-                  <X className="h-3.5 w-3.5 text-muted" aria-hidden />
-                </Button>
-              ))}
-              <Button
-                type="button"
-                variant="ghost"
-                size="compact"
-                onClick={() => setFilters(INITIAL_PAYMENT_FILTERS)}
-                className="rounded-full px-3 text-xs font-bold text-primary min-h-[36px]"
-              >
-                Limpiar
-              </Button>
-            </div>
-          ) : null}
+          <ActiveFilterChipsBar
+            chips={activeChips.map((chip) => ({
+              key: chip.key,
+              label: chip.label,
+              onRemove: () => removeChip(chip.key),
+            }))}
+            onClearAll={() => setFilters(INITIAL_PAYMENT_FILTERS)}
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -233,38 +214,27 @@ export default function CobrosPage() {
             </span>
           </div>
 
-          {canVerifyPayments && visiblePayments.length > 0 ? (
+          {canVerifyPayments && visiblePayments.length > 0 && selectionMode ? (
             <div className="flex items-center gap-1.5 ml-auto">
-              {selectionMode ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={selectVisiblePendingPayments}
-                  className="min-h-[44px] text-xs font-semibold text-primary hover:bg-primary-soft active:scale-[0.98]"
-                >
-                  Marcar pendientes
-                </Button>
-              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={selectVisiblePendingPayments}
+                className="min-h-[44px] text-xs font-semibold text-primary hover:bg-primary-soft active:scale-[0.98]"
+              >
+                Marcar pendientes
+              </Button>
 
               <Button
                 type="button"
-                variant={selectionMode ? "primary" : "secondary"}
+                variant="primary"
                 size="sm"
                 onClick={toggleSelectionMode}
                 className="min-h-[44px] text-xs font-semibold gap-1.5 active:scale-[0.98]"
               >
-                {selectionMode ? (
-                  <>
-                    <CheckSquare className="h-4 w-4" aria-hidden />
-                    <span>Listo</span>
-                  </>
-                ) : (
-                  <>
-                    <Square className="h-4 w-4" aria-hidden />
-                    <span>Seleccionar</span>
-                  </>
-                )}
+                <CheckSquare className="h-4 w-4" aria-hidden />
+                <span>Listo</span>
               </Button>
             </div>
           ) : null}
@@ -282,24 +252,136 @@ export default function CobrosPage() {
           />
         ) : (
           <>
-            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {paginatedPayments.map((c) => (
-                <li key={c.id}>
-                  <PaymentCard
-                    payment={c}
-                    customerName={getCustomerName(c.cliente_id)}
-                    getProfileName={getProfileName}
-                    menuItems={buildPaymentActions(c)}
-                    canVerify={canVerifyPayments}
-                    selectionMode={selectionMode}
-                    selected={selectedIds.has(c.id)}
-                    onToggleSelect={togglePaymentSelection}
-                    onToggleVerified={(payment) => void toggleVerified(payment)}
-                    onViewReceipt={(payment) => setPaymentForReceipt(payment)}
-                  />
-                </li>
-              ))}
-            </ul>
+            {effectiveMode === "table" ? (
+              <DataLedgerTable<Payment>
+                ariaLabel="Tabla de cobros"
+                rows={paginatedPayments}
+                getRowKey={(c) => c.id}
+                isRowSelected={(c) => selectedIds.has(c.id)}
+                onRowClick={(c) => {
+                  if (selectionMode) {
+                    togglePaymentSelection(c);
+                  } else {
+                    setPaymentForReceipt(c);
+                  }
+                }}
+                columns={[
+                  {
+                    key: "recibo",
+                    header: "Recibo",
+                    render: (c) => (
+                      <span className="font-mono tabular-nums font-bold text-foreground">
+                        {c.numero_recibo || `REC-${formatShortId(c.id)}`}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "cliente",
+                    header: "Cliente",
+                    render: (c) => (
+                      <span className="font-semibold text-foreground">
+                        {getCustomerName(c.cliente_id)}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "fecha",
+                    header: "Fecha",
+                    render: (c) => (
+                      <span className="font-mono tabular-nums text-muted">
+                        {formatDate(c.fecha_cobro)}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "metodo",
+                    header: "Método / Ref",
+                    render: (c) => (
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-foreground">
+                          {PAYMENT_METHOD_LABELS[c.metodo_pago]}
+                        </span>
+                        {c.numero_transaccion ? (
+                          <span className="font-mono tabular-nums text-xs text-muted">
+                            Ref: {c.numero_transaccion}
+                          </span>
+                        ) : null}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "estado",
+                    header: "Estado",
+                    render: (c) =>
+                      c.verificado ? (
+                        <Badge tone="success">Verificado</Badge>
+                      ) : (
+                        <Badge tone="warning">Sin verificar</Badge>
+                      ),
+                  },
+                  {
+                    key: "monto",
+                    header: "Monto USD",
+                    align: "right",
+                    render: (c) => (
+                      <span className="font-mono tabular-nums font-bold text-foreground">
+                        {formatUsd(c.monto_usd)}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "acciones",
+                    header: "Acción",
+                    align: "right",
+                    render: (c) => (
+                      <div className="flex items-center justify-end gap-1.5">
+                        {canVerifyPayments ? (
+                          <Button
+                            size="compact"
+                            variant={c.verificado ? "secondary" : "success"}
+                            onClick={() => void toggleVerified(c)}
+                          >
+                            {c.verificado ? "Desmarcar" : "Verificar"}
+                          </Button>
+                        ) : null}
+                        <Button
+                          size="compact"
+                          variant="secondary"
+                          onClick={() => setPaymentForReceipt(c)}
+                        >
+                          Recibo
+                        </Button>
+                        <CardMenu items={buildPaymentActions(c)} />
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            ) : (
+              <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {paginatedPayments.map((c) => {
+                  const linkedOrder = orders?.find((o) => o.id === c.pedido_id);
+                  return (
+                    <li key={c.id}>
+                      <PaymentCard
+                        payment={c}
+                        customerName={getCustomerName(c.cliente_id)}
+                        orderLabel={linkedOrder ? formatOrderNumber(linkedOrder) : undefined}
+                        getProfileName={getProfileName}
+                        menuItems={buildPaymentActions(c)}
+                        canVerify={canVerifyPayments}
+                        selectionMode={selectionMode}
+                        selected={selectedIds.has(c.id)}
+                        onLongPress={canVerifyPayments ? startSelectionWithPayment : undefined}
+                        onToggleSelect={togglePaymentSelection}
+                        onToggleVerified={(payment) => void toggleVerified(payment)}
+                        onViewReceipt={(payment) => setPaymentForReceipt(payment)}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             {hasMorePayments ? (
               <div ref={paymentsSentinelRef} className="flex justify-center pt-2">
                 <Button
@@ -320,12 +402,6 @@ export default function CobrosPage() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title="Registrar Cobro"
-        headerExtra={
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-black">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Cobro</span>
-          </div>
-        }
       >
         <PaymentForm
           orders={collectibleOrders}
@@ -343,9 +419,9 @@ export default function CobrosPage() {
         onClose={() => setPaymentToEdit(null)}
         title="Editar Cobro"
         headerExtra={
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-black">
-            <span>Edición</span>
-          </div>
+          <Badge tone="warning" size="sm">
+            Edición
+          </Badge>
         }
       >
         {paymentToEdit ? (
@@ -364,7 +440,7 @@ export default function CobrosPage() {
 
       <Modal
         open={filtersModalOpen}
-        titulo="Filtros de cobros"
+        title="Filtros de cobros"
         onClose={() => setFiltersModalOpen(false)}
       >
         <div className="flex flex-col gap-3">
@@ -450,14 +526,14 @@ export default function CobrosPage() {
 
       <Modal
         open={Boolean(paymentToDelete)}
-        titulo="Eliminar cobro"
+        title="Eliminar cobro"
         onClose={() => setPaymentToDelete(null)}
       >
         <div className="flex flex-col gap-4">
           <p className="text-sm text-foreground">
             Vas a eliminar el cobro de{" "}
             <span className="font-semibold">{getCustomerName(paymentToDelete?.cliente_id ?? "")}</span> por{" "}
-            <span className="font-semibold">{formatRef(paymentToDelete?.monto_usd ?? 0)}</span>. El saldo del
+            <span className="font-semibold font-mono tabular-nums">{formatRef(paymentToDelete?.monto_usd ?? 0)}</span>. El saldo del
             pedido se recalculará.
           </p>
           <div className="flex gap-3">

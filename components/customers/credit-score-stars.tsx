@@ -33,7 +33,9 @@ export function CreditScoreStars({ score, className, size = "md" }: CreditScoreS
           aria-hidden
         />
       ))}
-      <span className="ml-1 text-xs font-bold text-muted">{clampedValue}</span>
+      <span className="ml-1 text-xs font-bold font-mono tabular-nums text-muted">
+        {clampedValue}
+      </span>
     </span>
   );
 }

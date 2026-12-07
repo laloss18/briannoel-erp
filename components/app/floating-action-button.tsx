@@ -4,22 +4,21 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
+  ArrowUpDown,
   BarChart3,
   ChevronRight,
   ClipboardCheck,
   Coins,
   DollarSign,
   FileText,
-  Filter,
-  Lock,
   MapPin,
-  MinusCircle,
   Package,
   PackagePlus,
   Plus,
   Receipt,
   RotateCcw,
   SlidersHorizontal,
+  Tag,
   Truck,
   UserPlus,
   Users,
@@ -109,7 +108,7 @@ export function FloatingActionButton() {
           label: "Nuevo Pedido",
           description: "Crear venta en ruta",
           icon: Plus,
-          colorClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+          colorClass: "bg-primary-soft text-primary",
           href: "/pedidos/nuevo",
         },
         {
@@ -117,7 +116,7 @@ export function FloatingActionButton() {
           label: "Nuevo Cliente",
           description: "Registrar punto de venta",
           icon: UserPlus,
-          colorClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+          colorClass: "bg-success-soft text-success",
           href: "/clientes/nuevo",
         },
         {
@@ -125,7 +124,7 @@ export function FloatingActionButton() {
           label: "Mis Pedidos",
           description: "Seguimiento de pedidos",
           icon: Package,
-          colorClass: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
+          colorClass: "bg-primary-soft text-primary",
           href: "/pedidos",
         },
         {
@@ -133,7 +132,7 @@ export function FloatingActionButton() {
           label: "Mis Clientes",
           description: "Directorio de comercios",
           icon: Users,
-          colorClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+          colorClass: "bg-warning-soft text-warning",
           href: "/clientes",
         },
       ];
@@ -144,7 +143,7 @@ export function FloatingActionButton() {
           label: "Registrar Cobro",
           description: "Cobrar factura de cliente",
           icon: Receipt,
-          colorClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+          colorClass: "bg-success-soft text-success",
           href: "/cobros",
         },
         {
@@ -152,7 +151,7 @@ export function FloatingActionButton() {
           label: "Cartera Morosa",
           description: "Pedidos por cobrar asignados",
           icon: Package,
-          colorClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+          colorClass: "bg-primary-soft text-primary",
           href: "/pedidos",
         },
         {
@@ -160,7 +159,7 @@ export function FloatingActionButton() {
           label: "Clientes Asignados",
           description: "Directorio de contactos",
           icon: Users,
-          colorClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+          colorClass: "bg-warning-soft text-warning",
           href: "/clientes",
         },
         {
@@ -168,18 +167,34 @@ export function FloatingActionButton() {
           label: "Mis Metas / KPIs",
           description: "Índice de recaudación",
           icon: BarChart3,
-          colorClass: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
+          colorClass: "bg-info-soft text-info",
           href: "/kpis",
         },
       ];
     } else if (user.role === "supervisor") {
       actions = [
         {
+          id: "home-nuevo-cliente",
+          label: "Nuevo Cliente",
+          description: "Registrar punto de venta",
+          icon: UserPlus,
+          colorClass: "bg-success-soft text-success",
+          href: "/clientes/nuevo",
+        },
+        {
+          id: "home-nuevo-pedido",
+          label: "Nuevo Pedido",
+          description: "Crear venta en ruta",
+          icon: Plus,
+          colorClass: "bg-primary-soft text-primary",
+          href: "/pedidos/nuevo",
+        },
+        {
           id: "home-evaluar",
           label: "Evaluar Pedidos",
           description: "Aprobar o despachar pedidos",
           icon: ClipboardCheck,
-          colorClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+          colorClass: "bg-primary-soft text-primary",
           href: "/pedidos",
         },
         {
@@ -187,7 +202,7 @@ export function FloatingActionButton() {
           label: "Stock de Vehículo",
           description: "Carga y descarga en ruta",
           icon: Truck,
-          colorClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+          colorClass: "bg-warning-soft text-warning",
           href: "/stock",
         },
         {
@@ -195,7 +210,7 @@ export function FloatingActionButton() {
           label: "Cobros en Ruta",
           description: "Supervisión y recaudación",
           icon: Receipt,
-          colorClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+          colorClass: "bg-success-soft text-success",
           href: "/cobros",
         },
         {
@@ -203,8 +218,27 @@ export function FloatingActionButton() {
           label: "KPIs y BPP",
           description: "Rendimiento y cobranza",
           icon: BarChart3,
-          colorClass: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
+          colorClass: "bg-info-soft text-info",
           href: "/kpis",
+        },
+      ];
+    } else if (user.role === "almacen") {
+      actions = [
+        {
+          id: "home-almacen-stock",
+          label: "Arqueo y Stock",
+          description: "Cotejar vehículos y premios",
+          icon: Truck,
+          colorClass: "bg-primary-soft text-primary",
+          href: "/stock",
+        },
+        {
+          id: "home-almacen-premios",
+          label: "Catálogo de Premios",
+          description: "Gestionar catálogo de premios",
+          icon: Package,
+          colorClass: "bg-warning-soft text-warning",
+          href: "/productos?tab=premios",
         },
       ];
     } else {
@@ -215,7 +249,7 @@ export function FloatingActionButton() {
           label: "Nuevo Pedido",
           description: "Crear venta a crédito o contado",
           icon: Plus,
-          colorClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+          colorClass: "bg-primary-soft text-primary",
           href: "/pedidos/nuevo",
         },
         {
@@ -223,7 +257,7 @@ export function FloatingActionButton() {
           label: "Registrar Cobro",
           description: "Conciliar o registrar pago",
           icon: Receipt,
-          colorClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+          colorClass: "bg-success-soft text-success",
           href: "/cobros",
         },
         {
@@ -231,38 +265,29 @@ export function FloatingActionButton() {
           label: "Flujo de Efectivo",
           description: "Cajas, tesorería y gastos",
           icon: Wallet,
-          colorClass: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
-          href: "/mas/flujo-efectivo",
+          colorClass: "bg-info-soft text-info",
+          href: "/flujo-efectivo",
         },
         {
           id: "home-stock",
           label: "Stock de Vehículos",
           description: "Inventario y transferencias",
           icon: Truck,
-          colorClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+          colorClass: "bg-warning-soft text-warning",
           href: "/stock",
         },
       ];
     }
   } else if (pathname === "/pedidos") {
-    dialTitle = "Acciones de pedidos";
+    dialTitle = "Nuevo Pedido";
     actions = [
       {
         id: "nuevo-pedido",
         label: "Nuevo Pedido",
         description: "Crear venta a crédito o contado",
         icon: Plus,
-        colorClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+        colorClass: "bg-primary-soft text-primary",
         href: "/pedidos/nuevo",
-      },
-      {
-        id: "filtros",
-        label: "Filtrar Cartera",
-        description: "Búsqueda avanzada por fecha o estado",
-        icon: Filter,
-        colorClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-        eventName: "fab-orders-action",
-        eventDetail: { action: "filtros" },
       },
     ];
   } else if (pathname === "/clientes") {
@@ -273,7 +298,7 @@ export function FloatingActionButton() {
         label: "Nuevo Cliente",
         description: "Registrar punto de venta en ruta",
         icon: UserPlus,
-        colorClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+        colorClass: "bg-success-soft text-success",
         href: "/clientes/nuevo",
       },
       {
@@ -281,8 +306,8 @@ export function FloatingActionButton() {
         label: "Zonas y Territorios",
         description: "Ver o gestionar zonas comerciales",
         icon: MapPin,
-        colorClass: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
-        href: "/mas/zonas",
+        colorClass: "bg-primary-soft text-primary",
+        href: "/zonas",
       },
     ];
   } else if (pathname === "/cobros") {
@@ -293,7 +318,7 @@ export function FloatingActionButton() {
         label: "Registrar Cobro",
         description: "Abonar o liquidar deuda de cliente",
         icon: Receipt,
-        colorClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+        colorClass: "bg-success-soft text-success",
         eventName: "fab-cobros-action",
         eventDetail: { action: "nuevo-cobro" },
       },
@@ -302,19 +327,9 @@ export function FloatingActionButton() {
         label: "Hoja de Ruta PDF",
         description: "Imprimir o descargar cartera offline",
         icon: FileText,
-        colorClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+        colorClass: "bg-primary-soft text-primary",
         eventName: "fab-cobros-action",
         eventDetail: { action: "hoja-ruta" },
-      },
-      {
-        id: "cierre-caja",
-        label: "Cierre y Conciliación",
-        description: "Arqueo de caja y lote de cobros",
-        icon: Lock,
-        colorClass: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
-        eventName: "fab-cobros-action",
-        eventDetail: { action: "cierre-caja" },
-        allowedRoles: ["owner", "admin", "supervisor"],
       },
     ];
   } else if (pathname === "/stock") {
@@ -325,7 +340,7 @@ export function FloatingActionButton() {
         label: "Cargar Stock",
         description: "Abastecer vehículo con galletas",
         icon: PackagePlus,
-        colorClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+        colorClass: "bg-primary-soft text-primary",
         eventName: "fab-stock-action",
         eventDetail: { action: "cargar" },
       },
@@ -334,7 +349,7 @@ export function FloatingActionButton() {
         label: "Devolución / Merma",
         description: "Descargar unidades o registrar merma",
         icon: RotateCcw,
-        colorClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+        colorClass: "bg-warning-soft text-warning",
         eventName: "fab-stock-action",
         eventDetail: { action: "descargar" },
       },
@@ -343,82 +358,88 @@ export function FloatingActionButton() {
         label: "Ajuste Manual",
         description: "Corrección o inventario físico",
         icon: Wrench,
-        colorClass: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+        colorClass: "bg-danger-soft text-danger",
         eventName: "fab-stock-action",
         eventDetail: { action: "ajuste" },
         allowedRoles: ["owner", "admin"],
       },
     ];
-  } else if (pathname === "/mas/flujo-efectivo") {
+  } else if (pathname === "/flujo-efectivo") {
     dialTitle = "Acciones de tesorería";
     actions = [
       {
         id: "gasto",
-        label: "Registrar Gasto",
-        description: "Combustible, viáticos, repuestos o compras",
-        icon: MinusCircle,
-        colorClass: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+        label: "Registrar Movimiento",
+        description: "Egresos operativos, ingresos o reembolsos",
+        icon: ArrowUpDown,
+        colorClass: "bg-primary-soft text-primary",
         eventName: "fab-cashflow-action",
         eventDetail: { action: "gasto" },
+      },
+      {
+        id: "categorias",
+        label: "Categorías",
+        description: "Gestionar categorías de egreso e ingreso",
+        icon: Tag,
+        colorClass: "bg-info-soft text-info",
+        eventName: "fab-cashflow-action",
+        eventDetail: { action: "categorias" },
+        allowedRoles: ["owner", "admin"],
       },
       {
         id: "traspaso",
         label: "Nueva Transferencia",
         description: "Mover fondos entre bóveda, ruta o bancos",
         icon: ArrowLeftRight,
-        colorClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+        colorClass: "bg-primary-soft text-primary",
         eventName: "fab-cashflow-action",
         eventDetail: { action: "traspaso" },
         allowedRoles: ["owner", "admin"],
       },
+    ];
+  } else if (pathname === "/zonas") {
+    dialTitle = "Acciones de zonas";
+    actions = [
       {
-        id: "factura",
-        label: "Nueva Factura",
-        description: "Registrar compra a crédito o contado",
-        icon: Receipt,
-        colorClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-        eventName: "fab-cashflow-action",
-        eventDetail: { action: "factura" },
-      },
-      {
-        id: "reembolso",
-        label: "Reembolso",
-        description: "Devolución a clientes o ajustes",
-        icon: RotateCcw,
-        colorClass: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
-        eventName: "fab-cashflow-action",
-        eventDetail: { action: "reembolso" },
+        id: "nueva-zona",
+        label: "Nueva Zona",
+        description: "Crear zona de entrega o cobro",
+        icon: MapPin,
+        colorClass: "bg-primary-soft text-primary",
+        eventName: "fab-zonas-action",
+        eventDetail: { action: "nueva-zona" },
+        allowedRoles: ["owner", "admin"],
       },
     ];
-  } else if (pathname === "/mas/nominas") {
+  } else if (pathname === "/nominas") {
     dialTitle = "Acciones de nómina";
     actions = [
       {
         id: "pago-nomina",
-        label: "Pagar Nómina",
-        description: "Abrir ciclo y liquidar comisiones",
+        label: "Nuevo Pago",
+        description: "Crear ciclo de nómina del equipo",
         icon: DollarSign,
-        colorClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+        colorClass: "bg-success-soft text-success",
         eventName: "fab-payroll-action",
         eventDetail: { action: "nuevo-ciclo" },
         allowedRoles: ["owner", "admin"],
       },
       {
         id: "adelanto",
-        label: "Adelanto / Préstamo",
-        description: "Anticipo de sueldo a empleado",
+        label: "Nuevo Anticipo",
+        description: "Solicitar o registrar adelanto de sueldo",
         icon: Coins,
-        colorClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+        colorClass: "bg-warning-soft text-warning",
         eventName: "fab-payroll-action",
         eventDetail: { action: "adelanto" },
-        allowedRoles: ["owner", "admin"],
+        allowedRoles: ["owner", "admin", "supervisor", "promotor", "cobrador"],
       },
       {
         id: "configuracion",
-        label: "Tabuladores y Reglas",
-        description: "Comisiones y bases salariales",
+        label: "Configurar Sueldos",
+        description: "Bases salariales y comisiones",
         icon: SlidersHorizontal,
-        colorClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+        colorClass: "bg-primary-soft text-primary",
         eventName: "fab-payroll-action",
         eventDetail: { action: "configuracion" },
         allowedRoles: ["owner", "admin"],
@@ -449,7 +470,7 @@ export function FloatingActionButton() {
       {/* Fullscreen Backdrop Blur */}
       {speedDialOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-md animate-in fade-in duration-200 md:hidden"
+          className="fixed inset-0 z-40 bg-foreground/45 backdrop-blur-md animate-in fade-in duration-200 lg:hidden"
           onClick={() => setSpeedDialOpen(false)}
           aria-hidden="true"
         />
@@ -458,7 +479,7 @@ export function FloatingActionButton() {
       {/* Elevated Rial-style Action Card */}
       {speedDialOpen && (
         <div
-          className="fixed bottom-23 right-5 z-50 flex flex-col w-[86vw] max-w-xs rounded-3xl bg-surface border border-border/80 shadow-2xl p-2 animate-in slide-in-from-bottom-4 zoom-in-95 duration-200 md:hidden divide-y divide-border/40"
+          className="fixed bottom-24 right-5 z-50 flex flex-col w-[86vw] max-w-xs rounded-3xl bg-surface border border-border shadow-float p-2 origin-bottom-right animate-in slide-in-from-bottom-4 zoom-in-95 duration-150 ease-out lg:hidden divide-y divide-border/40"
           role="menu"
           aria-label={dialTitle}
         >
@@ -469,7 +490,7 @@ export function FloatingActionButton() {
                 key={item.id}
                 type="button"
                 onClick={() => handleActionClick(item)}
-                className="flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface-muted active:scale-[0.98] transition-all cursor-pointer"
+                className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface-muted active:scale-[0.98] transition-all cursor-pointer"
               >
                 <div
                   className={cn(
@@ -495,16 +516,28 @@ export function FloatingActionButton() {
       {/* Floating Action Button */}
       <button
         type="button"
-        onClick={() => setSpeedDialOpen((prev) => !prev)}
+        onClick={() => {
+          if (filteredActions.length === 1 && filteredActions[0].href) {
+            handleActionClick(filteredActions[0]);
+          } else {
+            setSpeedDialOpen((prev) => !prev);
+          }
+        }}
         className={cn(
-          "fixed bottom-6 right-5 flex h-14 w-14 items-center justify-center rounded-2xl shadow-float ring-4 ring-background/80 transition-all duration-200 active:scale-95 cursor-pointer md:hidden",
+          "fixed bottom-6 right-5 flex h-14 w-14 items-center justify-center rounded-2xl shadow-float ring-4 ring-background/80 transition-all duration-200 active:scale-95 cursor-pointer lg:hidden",
           speedDialOpen
-            ? "z-50 bg-foreground text-surface rotate-45"
+            ? "z-50 bg-foreground text-surface"
             : "z-40 bg-primary text-primary-foreground",
         )}
         aria-label={speedDialOpen ? "Cerrar menú rápido" : dialTitle}
       >
-        <Plus className="h-6 w-6 stroke-[2.5]" aria-hidden />
+        <Plus
+          className={cn(
+            "h-6 w-6 stroke-[2.5] transition-transform duration-200",
+            speedDialOpen && "rotate-45",
+          )}
+          aria-hidden
+        />
       </button>
     </>
   );

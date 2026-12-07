@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { BarDato } from "@/components/ui/chart";
 import { InfoHint } from "@/components/ui/info-hint";
+import { Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { Segmented } from "@/components/ui/segmented";
+import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { ZoneMultiSelect } from "@/components/ui/zone-multi-select";
 import { formatDate } from "@/lib/utils/format";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
@@ -178,10 +179,11 @@ export function OverdueByZoneCard({
           <h3 className="text-sm font-semibold text-foreground">
             {groupBy === "zona" ? "Vencido por zona" : "Vencido por estado"}
           </h3>
-          <Segmented
+          <CapsuleToggle
             ariaLabel="Agrupar por"
             value={groupBy}
             onChange={setGroupBy}
+            className="[&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
             options={[
               { value: "zona", label: "Zona" },
               { value: "estado", label: "Estado" },
@@ -192,10 +194,10 @@ export function OverdueByZoneCard({
         {groupBy === "zona" && (
           <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-2.5 pb-2 border-b border-border/70">
             <div className="flex flex-wrap items-center gap-2">
-              <select
+              <Select
                 value={stateFilter}
                 onChange={(e) => setStateFilter(e.target.value)}
-                className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary"
+                className="w-full sm:w-auto min-h-[44px] h-11 text-xs font-medium"
                 aria-label="Filtrar por estado"
               >
                 <option value="">Todos los estados</option>
@@ -204,60 +206,62 @@ export function OverdueByZoneCard({
                     {s.nombre}
                   </option>
                 ))}
-              </select>
+              </Select>
 
               <Button
                 size="sm"
                 variant={selectedZoneIds.length > 0 ? "primary" : "secondary"}
                 onClick={() => setIsZonesModalOpen(true)}
-                className="h-9 px-2.5 text-xs font-semibold"
+                className="min-h-[44px] px-3 text-xs font-semibold"
               >
                 Zonas seleccionadas ({selectedZoneIds.length})
               </Button>
 
               {selectedZoneIds.length > 0 ? (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setSelectedZoneIds([])}
-                  className="text-xs text-primary font-medium hover:underline"
+                  className="min-h-[44px] px-2.5 text-xs text-primary font-semibold"
                 >
                   Limpiar
-                </button>
+                </Button>
               ) : null}
 
-              <input
+              <Input
                 type="text"
                 value={zoneSearch}
                 onChange={(e) => setZoneSearch(e.target.value)}
                 placeholder="Buscar zona…"
-                className="h-9 w-28 sm:w-36 rounded-lg border border-border bg-surface px-2.5 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                className="w-full sm:w-40 min-h-[44px] h-11"
                 aria-label="Buscar zona"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
+              <Select
                 value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value as "mayor" | "menor" | "az")}
-                className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary"
+                className="w-full sm:w-auto min-h-[44px] h-11 text-xs font-medium"
                 aria-label="Ordenar zonas"
               >
                 <option value="mayor">Mayor deuda primero</option>
                 <option value="menor">Menor deuda primero</option>
                 <option value="az">Alfabético (A–Z)</option>
-              </select>
+              </Select>
 
-              <select
+              <Select
                 value={zonesLimit}
                 onChange={(e) => setZonesLimit(Number(e.target.value))}
-                className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary"
+                className="w-full sm:w-auto min-h-[44px] h-11 text-xs font-medium"
                 aria-label="Límite de zonas"
               >
                 <option value={5}>Top 5</option>
                 <option value={10}>Top 10</option>
                 <option value={20}>Top 20</option>
                 <option value={0}>Todas las zonas</option>
-              </select>
+              </Select>
             </div>
           </div>
         )}
@@ -265,19 +269,21 @@ export function OverdueByZoneCard({
         {overdueData.length > 0 ? (
           <div className="flex flex-col gap-3 py-1">
             {groupBy === "zona" && (
-              <div className="flex items-center justify-between text-[11px] text-muted">
-                <span>
+              <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                <span className="tabular-nums">
                   Mostrando {overdueData.length} de {overdueByGroup.totalFilteredZones} zonas
                   {stateFilter ? " en este estado" : ""}
                 </span>
                 {zonesLimit > 0 && overdueByGroup.totalFilteredZones > zonesLimit && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     onClick={() => setZonesLimit(0)}
-                    className="text-primary font-semibold hover:underline cursor-pointer"
+                    className="min-h-[44px] px-2.5 text-xs text-primary font-semibold"
                   >
                     Ver todas ({overdueByGroup.totalFilteredZones})
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -286,11 +292,13 @@ export function OverdueByZoneCard({
               const widthPct = Math.max(3, Math.min(100, (d.value / maxOverdue) * 100));
               return (
                 <div key={d.label} className="flex flex-col gap-1.5 text-xs">
-                  <div className="flex items-center justify-between font-medium">
-                    <span className="truncate text-foreground max-w-[70%] font-semibold">
+                  <div className="flex items-center justify-between gap-2 font-medium">
+                    <span className="min-w-0 text-foreground font-semibold break-words">
                       {d.label}
                     </span>
-                    <span className="font-bold text-danger">{formatRef(d.value)}</span>
+                    <span className="font-bold font-mono tabular-nums text-danger whitespace-nowrap shrink-0">
+                      {formatRef(d.value)}
+                    </span>
                   </div>
                   <div className="h-2.5 w-full rounded-full bg-surface-muted overflow-hidden">
                     <div
@@ -313,7 +321,7 @@ export function OverdueByZoneCard({
 
       <Modal
         open={isZonesModalOpen}
-        titulo="Seleccionar zonas para cartera vencida"
+        title="Seleccionar zonas para cartera vencida"
         onClose={() => setIsZonesModalOpen(false)}
       >
         <div className="flex flex-col gap-4">

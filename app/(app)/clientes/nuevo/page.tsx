@@ -13,9 +13,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen } from "@/components/ui/spinner";
 import { StatusBanner } from "@/components/ui/status-banner";
 import type { AppConfig } from "@/lib/domain/config";
-import { buildConfig, getInitialCreditLimit } from "@/lib/domain/config";
+import { buildAppConfig, getInitialCreditLimitUsd } from "@/lib/domain/config";
 import { getDataProvider } from "@/lib/data";
-import { canCreateCustomer, canManageCredit } from "@/lib/domain/permissions";
+import { canCreateCustomer, canGrantPrizeConcession, canManageCredit } from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
 import type { Estado, Municipio, Zona } from "@/types";
 
@@ -61,7 +61,7 @@ export default function NuevoClientePage() {
       setStates(e);
       setMunicipalities(m);
       setZones(z);
-      setConfig(buildConfig(cfg));
+      setConfig(buildAppConfig(cfg));
     });
     return () => {
       active = false;
@@ -69,7 +69,7 @@ export default function NuevoClientePage() {
   }, []);
 
   const initialValues = useMemo(
-    () => createInitialValues(config ? String(getInitialCreditLimit(config)) : ""),
+    () => createInitialValues(config ? String(getInitialCreditLimitUsd(config)) : ""),
     [config],
   );
 
@@ -112,9 +112,9 @@ export default function NuevoClientePage() {
         cedula_tipo: values.cedula_tipo,
         cedula_numero: values.cedula_numero.trim(),
         direccion: values.direccion.trim(),
-        latitud: Number(values.ubicacion.latitud),
-        longitud: Number(values.ubicacion.longitud),
-        ubicacion_fuente: values.ubicacion.fuente ?? "manual",
+        latitud: values.ubicacion.omitida ? null : Number(values.ubicacion.latitud),
+        longitud: values.ubicacion.omitida ? null : Number(values.ubicacion.longitud),
+        ubicacion_fuente: values.ubicacion.omitida ? null : (values.ubicacion.fuente ?? "manual"),
         zona_id: zoneId,
         limite_credito: managesCredit ? Number(values.limite_credito) : 0,
         score_crediticio: null,
@@ -122,6 +122,9 @@ export default function NuevoClientePage() {
         foto_fachada: values.foto_fachada,
         foto_cliente: values.foto_cliente,
         foto_identidad: values.foto_identidad,
+        concesion_premio_habitual: canGrantPrizeConcession(user!.role)
+          ? Boolean(values.concesion_premio_habitual)
+          : false,
       });
       router.push(`/clientes/${customer.id}`);
     } catch (err) {
@@ -135,7 +138,7 @@ export default function NuevoClientePage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Capturar cliente"
-        subtitle="Solo el nombre, la cédula, el teléfono y la ubicación son obligatorios."
+        subtitle="Nombre, cédula, teléfono nacional y ubicación (o marca «Fuera del local»)."
       />
       {generalError ? (
         <StatusBanner tone="danger" icon={AlertCircle}>
@@ -149,6 +152,7 @@ export default function NuevoClientePage() {
         municipalities={municipalities}
         zones={zones}
         canManageCredit={managesCredit}
+        canManageConcession={canGrantPrizeConcession(user.role)}
         submitting={submitting}
         onCancel={() => router.push("/clientes")}
         onSubmit={handleSave}

@@ -9,19 +9,24 @@ export interface AttributeChip {
   value?: string;
   icon?: ReactNode;
   active?: boolean;
+  disabled?: boolean;
+  ariaLabel?: string;
+  labelClassName?: string;
   onClick: () => void;
 }
 
 export interface AttributeChipRowProps {
   chips: AttributeChip[];
   className?: string;
+  compact?: boolean;
 }
 
-export function AttributeChipRow({ chips, className }: AttributeChipRowProps) {
+export function AttributeChipRow({ chips, className, compact = false }: AttributeChipRowProps) {
   return (
     <div
       className={cn(
-        "flex items-center gap-2 overflow-x-auto py-1 no-scrollbar select-none",
+        "flex items-center py-1 select-none",
+        compact ? "gap-1.5 sm:gap-2 overflow-x-auto" : "gap-2 scroll-fade-x",
         className
       )}
       role="toolbar"
@@ -32,18 +37,22 @@ export function AttributeChipRow({ chips, className }: AttributeChipRowProps) {
           <button
             key={chip.id}
             type="button"
+            disabled={chip.disabled}
+            aria-label={chip.ariaLabel}
             onClick={chip.onClick}
             className={cn(
-              "inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-all shrink-0 cursor-pointer border",
+              "inline-flex min-h-[44px] items-center rounded-2xl text-xs sm:text-sm font-semibold transition-[transform,background-color,border-color,color] duration-150 ease-out shrink-0 border",
+              compact ? "gap-1 px-2.5 sm:gap-1.5 sm:px-3.5 py-1.5" : "gap-1.5 px-3.5 py-1.5",
+              chip.disabled ? "cursor-default" : "cursor-pointer active:scale-[0.97]",
               chip.active
                 ? "bg-primary-soft text-primary border-primary/30 shadow-2xs font-bold"
-                : "bg-surface text-foreground/80 border-border/60 shadow-2xs hover:bg-surface-muted active:scale-95"
+                : "bg-surface text-foreground/80 border-border/60 shadow-2xs hover:bg-surface-muted"
             )}
           >
             {chip.icon ? <span className="text-muted shrink-0">{chip.icon}</span> : null}
-            <span className="truncate max-w-[130px]">{chip.label}</span>
+            <span className={cn("whitespace-nowrap", chip.labelClassName)}>{chip.label}</span>
             {chip.value ? (
-              <span className="ml-1 rounded-md bg-surface-muted px-1.5 py-0.5 text-[11px] font-bold text-foreground">
+              <span className="ml-0.5 rounded-md bg-surface-muted px-1.5 py-0.5 text-xs font-bold text-foreground">
                 {chip.value}
               </span>
             ) : null}

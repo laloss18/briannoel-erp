@@ -1,36 +1,58 @@
 "use client";
 
 import { useState } from "react";
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  ArrowLeftRight,
-  CheckCircle2,
-  Clock,
-  Receipt,
-  XCircle,
-} from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Banknote, Receipt } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { Card } from "@/components/ui/card";
-import { formatCashCategoryLabel } from "@/lib/domain/cashflow";
-import { formatDate, formatTime, formatUsd, formatVes } from "@/lib/utils/format";
-import type { CashAccount, CashFlowMovement, Profile } from "@/types";
+import { DataLedgerTable } from "@/components/ui/data-ledger-table";
+import { IdChip } from "@/components/ui/id-chip";
+import { cn } from "@/lib/utils/cn";
+import {
+  ViewModeToggle,
+  useResponsiveViewMode,
+} from "@/components/ui/view-mode-toggle";
+import { CashMovementCard } from "@/components/cashflow/cash-movement-card";
+import { MovementDetailDrawer } from "@/components/cashflow/movement-detail-drawer";
+import {
+  calculateInstallmentProgress,
+  formatCashCategoryLabel,
+  groupMovementsByDate,
+  summarizePendingCommitments,
+} from "@/lib/domain/cashflow";
+import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
+import { formatDate } from "@/lib/utils/format";
+import type {
+  AccountPayable,
+  CashAccount,
+  CashFlowMovement,
+  Profile,
+  Supplier,
+  SupplierPayment,
+} from "@/types";
 
 export type CashMovementTabType =
   | "todos"
-  | "pendientes"
   | "egresos"
   | "ingresos"
-  | "transferencias";
+  | "transferencias"
+  | "por_liquidar";
 
 export interface MovementListProps {
   movements: CashFlowMovement[];
   accounts: CashAccount[];
   profiles: Profile[];
   canApprove: boolean;
-  onReviewMovement?: (movement: CashFlowMovement) => void;
+  onEditMovement?: (movement: CashFlowMovement) => void;
+  onDeleteMovement?: (id: string) => Promise<void>;
   activeTab?: CashMovementTabType;
   onTabChange?: (tab: CashMovementTabType) => void;
+  currentExchangeRate?: number;
+  payables?: AccountPayable[];
+  suppliers?: Supplier[];
+  supplierPayments?: SupplierPayment[];
+  onPayPayable?: (payable: AccountPayable) => void;
 }
 
 export function MovementList({
@@ -38,11 +60,21 @@ export function MovementList({
   accounts,
   profiles,
   canApprove,
-  onReviewMovement,
+  onEditMovement,
+  onDeleteMovement,
   activeTab: controlledActiveTab,
   onTabChange,
+  currentExchangeRate = 40,
+  payables = [],
+  suppliers = [],
+  supplierPayments = [],
+  onPayPayable,
 }: MovementListProps) {
+  const { currencyRef, formatRef } = useCurrencyRef();
+  const { viewMode, effectiveMode, setViewMode } = useResponsiveViewMode("cards");
   const [internalTab, setInternalTab] = useState<CashMovementTabType>("todos");
+  const [selectedMovement, setSelectedMovement] = useState<CashFlowMovement | null>(null);
+
   const activeTab = controlledActiveTab ?? internalTab;
 
   const handleTabChange = (tab: CashMovementTabType) => {
@@ -60,222 +92,295 @@ export function MovementList({
     if (activeTab === "egresos") return m.tipo === "egreso";
     if (activeTab === "ingresos") return m.tipo === "ingreso";
     if (activeTab === "transferencias") return m.tipo === "transferencia";
-    if (activeTab === "pendientes") return m.estado === "pendiente_aprobacion";
     return true;
   });
 
-  const pendingCount = movements.filter((m) => m.estado === "pendiente_aprobacion").length;
   const expensesCount = movements.filter((m) => m.tipo === "egreso").length;
   const incomeCount = movements.filter((m) => m.tipo === "ingreso").length;
   const transferCount = movements.filter((m) => m.tipo === "transferencia").length;
+  const pendingPayablesSummary = summarizePendingCommitments(payables);
+  const pendingPayables = pendingPayablesSummary.items;
+  const suppliersMap = new Map<string, string>(suppliers.map((s) => [s.id, s.nombre]));
+  const paymentCountByPayable = new Map<string, number>();
+  for (const p of supplierPayments) {
+    paymentCountByPayable.set(
+      p.cuenta_por_pagar_id,
+      (paymentCountByPayable.get(p.cuenta_por_pagar_id) ?? 0) + 1,
+    );
+  }
+
+  const selectedOriginAcc = selectedMovement
+    ? accountsMap.get(selectedMovement.caja_cuenta_id)
+    : undefined;
+  const selectedDestAcc = selectedMovement?.caja_destino_id
+    ? accountsMap.get(selectedMovement.caja_destino_id)
+    : null;
+  const selectedOperator = selectedMovement
+    ? profilesMap.get(selectedMovement.registrado_por)
+    : undefined;
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Category Tabs: Horizontally scrollable pill container on mobile, wraps smoothly */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1.5 -mx-3 px-3 sm:mx-0 sm:px-0 border-b border-border/80 pb-2.5">
-        <button
-          type="button"
-          onClick={() => handleTabChange("todos")}
-          className={`shrink-0 whitespace-nowrap min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-            activeTab === "todos"
-              ? "bg-foreground text-surface shadow-soft"
-              : "text-muted hover:bg-surface-muted hover:text-foreground"
-          }`}
-        >
-          Todos ({movements.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabChange("pendientes")}
-          className={`shrink-0 whitespace-nowrap min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-            activeTab === "pendientes"
-              ? "bg-amber-500 text-white shadow-soft"
-              : "text-muted hover:bg-surface-muted hover:text-foreground"
-          }`}
-        >
-          Pendientes ({pendingCount})
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabChange("egresos")}
-          className={`shrink-0 whitespace-nowrap min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-            activeTab === "egresos"
-              ? "bg-foreground text-surface shadow-soft"
-              : "text-muted hover:bg-surface-muted hover:text-foreground"
-          }`}
-        >
-          Egresos ({expensesCount})
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabChange("ingresos")}
-          className={`shrink-0 whitespace-nowrap min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-            activeTab === "ingresos"
-              ? "bg-foreground text-surface shadow-soft"
-              : "text-muted hover:bg-surface-muted hover:text-foreground"
-          }`}
-        >
-          Ingresos ({incomeCount})
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabChange("transferencias")}
-          className={`shrink-0 whitespace-nowrap min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-            activeTab === "transferencias"
-              ? "bg-foreground text-surface shadow-soft"
-              : "text-muted hover:bg-surface-muted hover:text-foreground"
-          }`}
-        >
-          Transferencias ({transferCount})
-        </button>
+    <div className="flex flex-col gap-2.5">
+      {/* Category Tabs + ViewModeToggle */}
+      <div className="flex items-center justify-between gap-2">
+        <CapsuleToggle<CashMovementTabType>
+          size="sm"
+          fullWidth
+          ariaLabel="Filtrar movimientos de tesorería"
+          value={activeTab}
+          onChange={handleTabChange}
+          className="flex-1 min-w-0"
+          options={[
+            { value: "todos", label: `Todos (${movements.length})` },
+            { value: "egresos", label: `Egresos (${expensesCount})` },
+            { value: "ingresos", label: `Ingresos (${incomeCount})` },
+            { value: "transferencias", label: `Transferencias (${transferCount})` },
+            { value: "por_liquidar", label: `Por liquidar (${pendingPayables.length})` },
+          ]}
+        />
+
+        <ViewModeToggle value={viewMode} onChange={setViewMode} className="shrink-0" />
       </div>
 
       {/* Movement Items List */}
-      {filteredMovements.length === 0 ? (
-        <Card className="flex flex-col items-center justify-center p-8 text-center text-muted">
-          <Receipt className="h-10 w-10 stroke-1 text-muted/60 mb-2" aria-hidden />
+      {activeTab === "por_liquidar" ? (
+        pendingPayables.length === 0 ? (
+          <Card className="flex flex-col items-center justify-center p-6 text-center text-muted">
+            <Receipt className="h-8 w-8 stroke-1 text-muted/60 mb-1.5" aria-hidden />
+            <p className="text-sm font-semibold">No hay compromisos por liquidar</p>
+            <p className="text-xs text-subtle mt-0.5">
+              Las facturas y préstamos a crédito pendientes aparecerán aquí hasta ser liquidados.
+            </p>
+          </Card>
+        ) : (
+          <Card className="divide-y divide-border/50 p-0 overflow-hidden">
+            {pendingPayables.map((item) => {
+              const isReceivable = item.tipo === "ingreso";
+              const counterpartyName =
+                item.contraparte_nombre ||
+                (item.proveedor_id ? suppliersMap.get(item.proveedor_id) : undefined) ||
+                "Tercero";
+              const progress = calculateInstallmentProgress(
+                item,
+                paymentCountByPayable.get(item.id) ?? 0,
+              );
+
+              return (
+                <div
+                  key={item.id}
+                  className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-bold text-foreground break-words">
+                        {counterpartyName}
+                      </span>
+                      <Badge
+                        tone={isReceivable ? "success" : "warning"}
+                        className="gap-1"
+                      >
+                        {isReceivable ? (
+                          <ArrowDownLeft className="h-3 w-3" aria-hidden="true" />
+                        ) : (
+                          <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        {isReceivable ? "Por cobrar" : "Por pagar"}
+                      </Badge>
+                      {item.estado === "vencido" && (
+                        <Badge tone="danger">Vencido</Badge>
+                      )}
+                      {item.numero_factura && (
+                        <IdChip tone="neutral">#{item.numero_factura}</IdChip>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted break-words">
+                      {item.concepto}
+                      {item.fecha_vencimiento
+                        ? ` · Vence ${formatDate(item.fecha_vencimiento)}`
+                        : ""}
+                    </p>
+                    <p className="text-xs font-mono font-semibold text-muted tabular-nums">
+                      Cuota {progress.proximaCuotaNumero} de {progress.totalCuotas} · Pagado{" "}
+                      {formatRef(item.monto_pagado_usd)} de {formatRef(item.monto_total_usd)}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                    <span
+                      className={cn(
+                        "text-sm font-mono font-bold tabular-nums",
+                        isReceivable ? "text-success" : "text-foreground",
+                      )}
+                    >
+                      {formatRef(item.saldo_pendiente_usd)}
+                    </span>
+                    {onPayPayable && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="md"
+                        onClick={() => onPayPayable(item)}
+                        className="min-h-[44px] shrink-0"
+                      >
+                        <Banknote className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                        Abonar cuota
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </Card>
+        )
+      ) : filteredMovements.length === 0 ? (
+        <Card className="flex flex-col items-center justify-center p-6 text-center text-muted">
+          <Receipt className="h-8 w-8 stroke-1 text-muted/60 mb-1.5" aria-hidden />
           <p className="text-sm font-semibold">No hay movimientos en este filtro</p>
           <p className="text-xs text-subtle mt-0.5">
             Los ingresos por cobranza y egresos de ruta aparecerán listados aquí.
           </p>
         </Card>
-      ) : (
-        <div className="flex flex-col gap-2.5">
-          {filteredMovements.map((mov) => {
-            const originAcc = accountsMap.get(mov.caja_cuenta_id);
-            const destAcc = mov.caja_destino_id
-              ? accountsMap.get(mov.caja_destino_id)
-              : null;
-            const operator = profilesMap.get(mov.registrado_por);
-
-            const isIncome = mov.tipo === "ingreso";
-            const isExpense = mov.tipo === "egreso";
-
-            return (
-              <Card
-                key={mov.id}
-                className="flex flex-col gap-2.5 p-3.5 sm:p-4 hover:border-border-strong transition-all"
-              >
-                {/* Header row: category + badges on left, amount on right */}
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl mt-0.5 ${
-                        isIncome
-                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                          : isExpense
-                            ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                            : "bg-blue-500/15 text-blue-600 dark:text-blue-400"
-                      }`}
-                    >
-                      {isIncome ? (
-                        <ArrowDownLeft className="h-4 w-4" aria-hidden />
-                      ) : isExpense ? (
-                        <ArrowUpRight className="h-4 w-4" aria-hidden />
-                      ) : (
-                        <ArrowLeftRight className="h-4 w-4" aria-hidden />
-                      )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-bold text-sm text-foreground leading-snug break-words">
-                          {formatCashCategoryLabel(mov.categoria)}
-                        </span>
-
-                        {/* Status Badge */}
-                        {mov.estado === "pendiente_aprobacion" ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
-                            <Clock className="h-3 w-3" aria-hidden />
-                            Pendiente
-                          </span>
-                        ) : mov.estado === "rechazado" ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-danger shrink-0">
-                            <XCircle className="h-3 w-3" aria-hidden />
-                            Rechazado
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
-                            <CheckCircle2 className="h-2.5 w-2.5" aria-hidden />
-                            Aprobado
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Account Route: Clean text without orphan wrapping */}
-                      <p className="text-xs font-medium text-foreground/85 break-words mt-1 leading-snug">
-                        {originAcc?.nombre ?? "Cuenta origen"}
-                        {destAcc ? (
-                          <span className="text-primary font-semibold"> → {destAcc.nombre}</span>
-                        ) : null}
-                      </p>
-
-                      {/* Timestamp & Operator: Bullet is attached to operator name */}
-                      <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted mt-0.5 leading-tight">
-                        <span className="whitespace-nowrap">
-                          {formatDate(mov.fecha)} {formatTime(mov.fecha)}
-                        </span>
-                        {operator && (
-                          <span className="whitespace-nowrap italic before:content-['•'] before:mr-1.5 before:opacity-40">
-                            {operator.name}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right side: Amount (prominent USD + VES) */}
-                  <div className="text-right shrink-0">
-                    <span
-                      className={`text-base sm:text-lg font-extrabold tracking-tight block ${
-                        isIncome
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : isExpense
-                            ? "text-rose-600 dark:text-rose-400"
-                            : "text-blue-600 dark:text-blue-400"
-                      }`}
-                    >
-                      {isIncome ? "+" : isExpense ? "-" : ""}
-                      {formatUsd(mov.monto_usd)}
-                    </span>
-                    {mov.moneda === "VES" && (
-                      <span className="text-[11px] text-muted block">
-                        {formatVes(mov.monto)} · Tasa: {formatVes(mov.tasa_aplicada)}
-                      </span>
-                    )}
-                  </div>
+      ) : effectiveMode === "table" ? (
+        <DataLedgerTable<CashFlowMovement>
+          ariaLabel="Tabla de movimientos de caja"
+          rows={filteredMovements}
+          getRowKey={(m) => m.id}
+          onRowClick={(m) => setSelectedMovement(m)}
+          columns={[
+            {
+              key: "fecha",
+              header: "Fecha",
+              render: (m) => (
+                <span className="font-mono tabular-nums text-muted">{formatDate(m.fecha)}</span>
+              ),
+            },
+            {
+              key: "concepto",
+              header: "Concepto / Categoría",
+              render: (m) => (
+                <div className="flex flex-col">
+                  <span className="font-bold text-foreground">
+                    {formatCashCategoryLabel(m.categoria)}
+                  </span>
+                  {m.notas ? (
+                    <span className="text-xs text-muted max-w-xs break-words">{m.notas}</span>
+                  ) : null}
                 </div>
+              ),
+            },
+            {
+              key: "cuenta",
+              header: "Cuenta",
+              render: (m) => {
+                const origin = accountsMap.get(m.caja_cuenta_id);
+                const dest = m.caja_destino_id ? accountsMap.get(m.caja_destino_id) : null;
+                return (
+                  <span className="font-semibold text-foreground">
+                    {origin?.nombre ?? "—"}
+                    {dest ? ` → ${dest.nombre}` : ""}
+                  </span>
+                );
+              },
+            },
+            {
+              key: "tipo",
+              header: "Tipo",
+              render: (m) => (
+                <Badge
+                  tone={
+                    m.tipo === "ingreso"
+                      ? "success"
+                      : m.tipo === "egreso"
+                        ? "danger"
+                        : "primary"
+                  }
+                >
+                  {m.tipo === "ingreso"
+                    ? "Ingreso"
+                    : m.tipo === "egreso"
+                      ? "Egreso"
+                      : "Transferencia"}
+                </Badge>
+              ),
+            },
+            {
+              key: "monto",
+              header: `Monto ${currencyRef}`,
+              align: "right",
+              render: (m) => (
+                <span
+                  className={`font-mono tabular-nums font-bold ${
+                    m.tipo === "ingreso"
+                      ? "text-success"
+                      : m.tipo === "egreso"
+                        ? "text-danger"
+                        : "text-foreground"
+                  }`}
+                >
+                  {m.tipo === "ingreso" ? "+" : m.tipo === "egreso" ? "-" : ""}
+                  {formatRef(m.monto_usd)}
+                </span>
+              ),
+            },
+          ]}
+        />
+      ) : (
+        <div className="flex flex-col gap-4">
+          {groupMovementsByDate(filteredMovements).map((group) => (
+            <section key={group.dateKey} className="flex flex-col gap-2" aria-label={`Movimientos de ${group.label}`}>
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                  {group.label}
+                </span>
+                <div className="flex items-center gap-2 font-mono text-xs font-bold tabular-nums">
+                  {group.totalIngresosUsd > 0 && (
+                    <span className="text-success">+{formatRef(group.totalIngresosUsd)}</span>
+                  )}
+                  {group.totalEgresosUsd > 0 && (
+                    <span className="text-danger">-{formatRef(group.totalEgresosUsd)}</span>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                {group.movements.map((mov) => {
+                  const originAcc = accountsMap.get(mov.caja_cuenta_id);
+                  const destAcc = mov.caja_destino_id
+                    ? accountsMap.get(mov.caja_destino_id)
+                    : null;
+                  const operator = profilesMap.get(mov.registrado_por);
 
-                {/* Details & Actions Footer */}
-                {((mov.notas || mov.referencia) || (mov.estado === "pendiente_aprobacion" && canApprove)) && (
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-border/50">
-                    <div className="min-w-0 flex-1">
-                      {(mov.notas || mov.referencia) && (
-                        <p className="text-xs text-subtle line-clamp-2 leading-relaxed break-words">
-                          {mov.referencia && <strong className="text-muted mr-1.5">Ref: {mov.referencia}</strong>}
-                          {mov.notas}
-                        </p>
-                      )}
-                    </div>
-
-                    {mov.estado === "pendiente_aprobacion" && canApprove && (
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        onClick={() => onReviewMovement?.(mov)}
-                        className="text-xs h-9 px-3 w-full sm:w-auto shrink-0 justify-center shadow-sm font-semibold"
-                      >
-                        Revisar Gasto
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </Card>
-            );
-          })}
+                  return (
+                    <CashMovementCard
+                      key={mov.id}
+                      movement={mov}
+                      originAccount={originAcc}
+                      destAccount={destAcc}
+                      operator={operator}
+                      canApprove={canApprove}
+                      currentExchangeRate={currentExchangeRate}
+                      onSelectMovement={(m) => setSelectedMovement(m)}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </div>
       )}
+
+      {/* Drawer de Detalle Completo de Movimiento */}
+      <MovementDetailDrawer
+        open={Boolean(selectedMovement)}
+        onClose={() => setSelectedMovement(null)}
+        movement={selectedMovement}
+        originAccount={selectedOriginAcc}
+        destAccount={selectedDestAcc}
+        operator={selectedOperator}
+        canApprove={canApprove}
+        currentExchangeRate={currentExchangeRate}
+        onEditMovement={onEditMovement}
+        onDeleteMovement={onDeleteMovement}
+      />
     </div>
   );
 }

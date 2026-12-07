@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { LoadingScreen } from "@/components/ui/spinner";
+import { ResponsiveContainer } from "@/components/ui/responsive-container";
 import { useSession } from "@/lib/session/session-provider";
 import { AppHeader } from "./header";
 import { FloatingActionButton } from "./floating-action-button";
@@ -25,10 +26,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh overflow-x-hidden">
       <SideNav />
-      <div className="flex min-h-dvh min-w-0 flex-1 flex-col md:pl-64">
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col lg:pl-64">
         <AppHeader />
-        <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 pb-36 sm:pb-32 md:pb-12 pt-5 sm:px-6 md:px-8">
-          {children}
+        <main className="w-full min-w-0 flex-1">
+          <ResponsiveContainer className="pb-40 sm:pb-32 lg:pb-12 pt-4 sm:pt-5">
+            {children}
+          </ResponsiveContainer>
         </main>
         <FloatingActionButton />
       </div>

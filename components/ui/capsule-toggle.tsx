@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils/cn";
 
 export interface CapsuleToggleOption<T extends string = string> {
   value: T;
-  label: string;
+  label: ReactNode;
   icon?: ReactNode;
 }
 
@@ -13,24 +13,35 @@ export interface CapsuleToggleProps<T extends string = string> {
   value: T;
   options: CapsuleToggleOption<T>[];
   onChange: (value: T) => void;
+  ariaLabel?: string;
   className?: string;
-  size?: "sm" | "md";
+  size?: "xs" | "sm" | "md";
+  fullWidth?: boolean;
 }
 
 export function CapsuleToggle<T extends string = string>({
   value,
   options,
   onChange,
+  ariaLabel,
   className,
   size = "md",
+  fullWidth,
 }: CapsuleToggleProps<T>) {
+  const isFull = fullWidth || className?.includes("w-full");
+
   return (
     <div
       role="group"
-      aria-label="Selector de opciones"
+      aria-label={ariaLabel ?? "Selector de opciones"}
       className={cn(
-        "inline-flex items-center rounded-full bg-surface-muted/90 p-1 border border-border/40 select-none",
-        size === "sm" ? "h-9 text-xs" : "h-11 text-sm",
+        "inline-flex max-w-full items-center gap-1 rounded-full border border-border/60 select-none scroll-fade-x",
+        size === "xs"
+          ? "bg-surface-muted/70 p-0.5 min-h-8 text-xs"
+          : size === "sm"
+            ? "bg-surface-muted/90 p-1 min-h-9 text-xs"
+            : "bg-surface-muted/90 p-1 min-h-10 text-sm",
+        isFull && "flex w-full",
         className
       )}
     >
@@ -43,15 +54,20 @@ export function CapsuleToggle<T extends string = string>({
             aria-pressed={isSelected}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "flex items-center justify-center gap-1.5 rounded-full px-4 py-1 font-semibold transition-all duration-150 cursor-pointer",
-              size === "sm" ? "min-h-[28px]" : "min-h-[36px]",
+              "flex shrink-0 items-center justify-center gap-1.5 rounded-full font-semibold cursor-pointer text-center active:scale-[0.97] transition-[transform,background-color,color] duration-150 ease-out",
+              isFull && "flex-1",
+              size === "xs"
+                ? "min-h-[30px] px-3 py-0.5 text-xs"
+                : size === "sm"
+                  ? "min-h-[32px] px-3.5 py-1"
+                  : "min-h-[36px] px-4 py-1.5",
               isSelected
                 ? "bg-surface text-foreground shadow-xs font-bold"
-                : "text-muted hover:text-foreground active:scale-95"
+                : "text-muted hover:text-foreground"
             )}
           >
             {opt.icon ? <span className="shrink-0">{opt.icon}</span> : null}
-            <span>{opt.label}</span>
+            <span className="whitespace-nowrap">{opt.label}</span>
           </button>
         );
       })}

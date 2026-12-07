@@ -4,31 +4,31 @@ import { memo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
   Check,
   CheckCircle2,
-  Clock,
   CreditCard,
+  Edit,
+  Gift,
   Package,
   PackageCheck,
-  User,
+  RotateCcw,
 } from "lucide-react";
-import { CardActions, type CardAction } from "@/components/ui/action-menu";
+import type { CardAction } from "@/components/ui/action-menu";
 import { OrderCardMenu } from "@/components/orders/order-card-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ContactActions } from "@/components/ui/contact-actions";
+import { ContactDropdown } from "@/components/ui/contact-dropdown";
 import { IdChip } from "@/components/ui/id-chip";
 import {
-  formatShortId,
-  getDaysOverdue,
+  formatOrderNumber,
   getDeliveryStage,
   isCollectibleOrder,
+  isTerminalOrder,
 } from "@/lib/domain/orders";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import { cn } from "@/lib/utils/cn";
-import { formatDate, formatDateTime, formatNumber } from "@/lib/utils/format";
+import { formatDate, formatNumber } from "@/lib/utils/format";
 import { SALE_TYPE_TONES } from "@/lib/utils/labels";
 import { getPendingBalanceUsd, type Order } from "@/types";
 
@@ -39,6 +39,10 @@ export interface OrderCardActions {
   onDeliver?: (order: Order) => void;
   onCobrar?: (order: Order) => void;
   onCollect?: (order: Order) => void;
+  onEditar?: (order: Order) => void;
+  onEdit?: (order: Order) => void;
+  onDevolucion?: (order: Order) => void;
+  onReturn?: (order: Order) => void;
   procesando?: boolean;
   processing?: boolean;
 }
@@ -67,13 +71,7 @@ export interface OrderCardProps extends OrderCardActions {
   onToggleSelect?: (order: Order) => void;
   cobradorNombre?: string | null;
   collectorName?: string | null;
-}
-
-function getInitials(name: string): string {
-  if (!name || name === "—" || name === "Sin asignar") return "--";
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  hideContactSlot?: boolean;
 }
 
 export const OrderCard = memo(function OrderCard({
@@ -95,6 +93,10 @@ export const OrderCard = memo(function OrderCard({
   onDeliver,
   onCobrar: onCobrarProp,
   onCollect,
+  onEditar: onEditarProp,
+  onEdit,
+  onDevolucion: onDevolucionProp,
+  onReturn,
   procesando: procesandoProp = false,
   processing: processingProp = false,
   menuItems = [],
@@ -106,8 +108,7 @@ export const OrderCard = memo(function OrderCard({
   selected: selectedProp = false,
   onToggleSeleccion: onToggleSeleccionProp,
   onToggleSelect,
-  cobradorNombre: cobradorNombreProp,
-  collectorName: collectorNameProp,
+  hideContactSlot = false,
 }: OrderCardProps) {
   const pedido = orderProp ?? pedidoProp!;
   const clienteNombre = customerNameProp ?? clienteNombreProp ?? "";
@@ -118,16 +119,25 @@ export const OrderCard = memo(function OrderCard({
   const onAprobar = onApprove ?? onAprobarProp;
   const onEntregar = onDeliver ?? onEntregarProp;
   const onCobrar = onCollect ?? onCobrarProp;
+  const onEditar = onEdit ?? onEditarProp;
+  const onDevolucion = onReturn ?? onDevolucionProp;
   const procesando = Boolean(processingProp || procesandoProp);
   const modoSeleccion = Boolean(selectionModeProp || modoSeleccionProp);
   const seleccionable = Boolean(selectableProp || seleccionableProp);
   const seleccionado = Boolean(selectedProp || seleccionadoProp);
   const onToggleSeleccion = onToggleSelect ?? onToggleSeleccionProp;
-  const cobradorNombre = collectorNameProp !== undefined ? collectorNameProp : cobradorNombreProp;
 
   const balance = getPendingBalanceUsd(pedido);
+  const isTerminal = isTerminalOrder(pedido.estado);
+  const canShowEditDirect = Boolean(onEditar && !isTerminal);
+  const canShowReturnDirect = Boolean(
+    onDevolucion && (pedido.estado === "entregado" || pedido.estado === "cerrado"),
+  );
+  const canApproveAction = Boolean(onAprobar && pedido.estado === "captado");
+  const canDeliverAction = Boolean(onEntregar && pedido.estado === "evaluado");
   const canCollect = Boolean(onCobrar && balance > 0 && isCollectibleOrder(pedido.estado));
   const href = `/pedidos/${pedido.id}`;
+  const hasPrimaryAction = canApproveAction || canDeliverAction || canCollect;
   const hasActions = !modoSeleccion && Boolean(onAprobar || onEntregar || canCollect);
 
   const isFullyPaid =
@@ -136,14 +146,7 @@ export const OrderCard = memo(function OrderCard({
   const stage = getDeliveryStage(pedido.estado);
   const { formatearRef } = useCurrencyRef();
   const router = useRouter();
-  const overdueDays = getDaysOverdue(pedido);
-  const referenceDate = pedido.fecha_entrega || pedido.fecha_pedido;
-  const hasCollector = Boolean(
-    cobradorNombre &&
-      cobradorNombre !== "Sin asignar" &&
-      cobradorNombre !== "—" &&
-      !/^[0-9a-f-]{36}$/i.test(cobradorNombre),
-  );
+  const hasContact = !hideContactSlot && Boolean(clienteTelefono || (clienteLatitud && clienteLongitud));
 
   const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (modoSeleccion) {
@@ -174,7 +177,7 @@ export const OrderCard = memo(function OrderCard({
         "cv-card group flex flex-col justify-between gap-3 p-3.5 sm:p-4 transition-[transform,box-shadow,border-color] duration-160 ease-out hover:shadow-card hover:border-border-strong active:scale-[0.985] rounded-2xl cursor-pointer",
         modoSeleccion && seleccionable && "select-none",
         modoSeleccion && !seleccionable && "opacity-60 cursor-not-allowed",
-        seleccionado && "border-primary/70 bg-primary-soft/10 ring-2 ring-primary/40 shadow-sm",
+        seleccionado && "border-primary/70 bg-primary-soft/10 ring-2 ring-primary/40",
       )}
     >
       <div className="flex flex-col gap-2">
@@ -204,7 +207,7 @@ export const OrderCard = memo(function OrderCard({
                   className={cn(
                     "flex h-5 w-5 items-center justify-center rounded-md border transition-all duration-150",
                     seleccionado
-                      ? "bg-primary border-primary text-white scale-105"
+                      ? "bg-primary border-primary text-primary-foreground scale-105"
                       : "border-border-strong bg-surface hover:border-primary",
                   )}
                 >
@@ -229,18 +232,50 @@ export const OrderCard = memo(function OrderCard({
                 )}
 
                 {!modoSeleccion && (
-                  <OrderCardMenu
-                    order={pedido}
-                    menuItems={menuItems}
-                    className="-mr-1 -mt-1 shrink-0"
-                  />
+                  <div className="flex items-center gap-1 -mr-1 -mt-1 shrink-0">
+                    {canShowEditDirect && (
+                      <button
+                        type="button"
+                        aria-label={`Editar pedido ${formatOrderNumber(pedido)}`}
+                        title="Editar pedido"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditar?.(pedido);
+                        }}
+                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+                      >
+                        <Edit className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
+
+                    {canShowReturnDirect && (
+                      <button
+                        type="button"
+                        aria-label={`Registrar devolución pedido ${formatOrderNumber(pedido)}`}
+                        title="Registrar devolución"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDevolucion?.(pedido);
+                        }}
+                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-muted hover:text-primary hover:bg-surface-muted transition-colors cursor-pointer"
+                      >
+                        <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
+
+                    <OrderCardMenu
+                      order={pedido}
+                      menuItems={menuItems}
+                      className="min-h-[44px] min-w-[44px]"
+                    />
+                  </div>
                 )}
               </div>
 
               {/* All chips in a single unified fluid row, directly under customer name */}
               <div className="flex items-center gap-1.5 text-xs flex-wrap mt-1">
-                <IdChip tone="primary">
-                  {formatShortId(pedido.id)}
+                <IdChip tone="primary" className="font-mono tabular-nums">
+                  {formatOrderNumber(pedido)}
                 </IdChip>
 
                 <Badge data-testid="order-status-badge" tone={stage.tone}>
@@ -251,265 +286,252 @@ export const OrderCard = memo(function OrderCard({
                   {pedido.tipo_venta === "credito" ? "Crédito" : "Contado"}
                 </Badge>
 
-                <span className="font-medium text-muted text-xs">
-                  {formatDateTime(referenceDate)}
+                <span className="inline-flex items-center gap-1 rounded-lg bg-surface-muted px-2 py-0.5 text-xs font-semibold text-foreground">
+                  <Package className="h-3 w-3 text-muted shrink-0" aria-hidden="true" />
+                  <span className="font-mono tabular-nums">
+                    {formatNumber(pedido.cantidad)} {pedido.cantidad === 1 ? "unidad" : "unidades"}
+                  </span>
                 </span>
+
+                {pedido.con_premio ? (() => {
+                  const isPrizeReady =
+                    (pedido.estado === "entregado" || pedido.estado === "cerrado") &&
+                    (pedido.deuda_estado === "pagado" || Boolean(pedido.premio_concesion)) &&
+                    pedido.descuento_usd <= 0 &&
+                    pedido.recargo_mora_usd <= 0;
+                  const prizeName = pedido.premio_solicitado_nombre || "Con premio";
+                  return (
+                    <span
+                      data-testid="order-requested-prize-chip"
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs font-semibold",
+                        isPrizeReady
+                          ? "bg-success-soft border-success-border text-success"
+                          : "bg-primary-soft border-primary-border text-primary",
+                      )}
+                    >
+                      <Gift className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>
+                        {isPrizeReady ? `Elegible · ${prizeName}` : prizeName}
+                      </span>
+                    </span>
+                  );
+                })() : null}
               </div>
             </div>
           </div>
         </div>
 
-        {!modoSeleccion && (
-          <ContactActions
-            nombre={clienteNombre}
-            telefono={clienteTelefono}
-            latitud={clienteLatitud}
-            longitud={clienteLongitud}
-          />
-        )}
+        {/* Clean Financial & Dates Cluster (No icons, no bright traffic-light colors, high operational signal) */}
+        <div
+          data-testid="order-collector-banner"
+          className="grid grid-cols-2 gap-3 sm:flex sm:items-start sm:gap-10 pt-2.5 pb-1 border-t border-border/50 text-xs items-start"
+        >
+          {/* Left Column: Route Dates (Strict Label over Label, Data over Data alignment) */}
+          <div className="grid grid-cols-[auto_1fr] items-baseline gap-x-2 gap-y-1 min-w-0">
+            <span className="text-muted font-medium text-xs">Entrega:</span>
+            <span className="font-semibold text-foreground font-mono tabular-nums text-xs whitespace-nowrap">
+              {pedido.fecha_entrega ? formatDate(pedido.fecha_entrega) : "Sin entregar"}
+            </span>
 
-        {/* Financial Area: Enfoque #1 - Minimalismo Puro & Fluidez Tipográfica (Zero Box-Nesting) */}
-        <div className="flex flex-col gap-2.5 pt-2 border-t border-border/50 text-xs">
-          {/* Row 1: Collector & Due Date on the LEFT, Box count vertical on the RIGHT */}
-          <div className="flex items-center justify-between gap-2.5">
-            {/* Columna Izquierda: Dividida en 2 filas con 3 columnas alineadas (Icono + Etiqueta + Dato) */}
-            <div
-              data-testid="order-collector-banner"
-              className="grid grid-cols-[auto_auto_1fr] items-center gap-x-2 gap-y-1 text-xs min-w-0 flex-1"
+            <span className="text-muted font-medium text-xs">Vence:</span>
+            <span
+              className={cn(
+                "font-semibold font-mono tabular-nums text-xs whitespace-nowrap",
+                pedido.deuda_estado === "vencido"
+                  ? "text-danger font-bold"
+                  : isFullyPaid
+                  ? "text-success"
+                  : "text-foreground",
+              )}
             >
-              {/* Fila 1: Fecha de vencimiento o Estado */}
-              {pedido.fecha_vencimiento && balance > 0.009 ? (
-                <>
-                  <div className="flex h-4 w-4 shrink-0 items-center justify-center text-muted">
-                    <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  </div>
-                  <span className="text-muted font-medium text-xs whitespace-nowrap">Vence:</span>
-                  <div className="text-left">
-                    <span
-                      className={cn(
-                        "text-xs font-bold font-mono",
-                        pedido.deuda_estado === "vencido"
-                          ? "text-danger"
-                          : "text-amber-800 dark:text-amber-300",
-                      )}
-                    >
-                      {formatDate(pedido.fecha_vencimiento)}
-                    </span>
-                  </div>
-                </>
-              ) : isFullyPaid ? (
-                <>
-                  <div className="flex h-4 w-4 shrink-0 items-center justify-center text-success">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  </div>
-                  <span className="text-muted font-medium text-xs whitespace-nowrap">Estado:</span>
-                  <div className="text-left">
-                    <span className="text-xs font-bold text-success">Al día</span>
-                  </div>
-                </>
-              ) : null}
-
-              {/* Fila 2: Cobrador */}
-              <div
-                className={cn(
-                  "flex h-4 w-4 shrink-0 items-center justify-center rounded text-xs font-black",
-                  hasCollector
-                    ? "bg-primary/10 text-primary"
-                    : "bg-surface-muted text-muted/60 border border-border/60",
-                )}
-              >
-                {hasCollector ? (
-                  getInitials(cobradorNombre!)
-                ) : (
-                  <User className="h-2.5 w-2.5 text-muted/60" aria-hidden="true" />
-                )}
-              </div>
-              <span className="text-muted font-medium text-xs whitespace-nowrap">Cobrador:</span>
-              <div className="text-left min-w-0">
-                <span
-                  className={cn(
-                    "text-xs truncate block",
-                    hasCollector ? "font-bold text-foreground" : "font-normal text-muted italic",
-                  )}
-                  title={hasCollector ? cobradorNombre! : "Sin asignar"}
-                >
-                  {hasCollector ? cobradorNombre : "Sin asignar"}
-                </span>
-              </div>
-            </div>
-
-            {/* Columna Derecha: Cantidad de unidades del pedido (cajas) estructurado verticalmente para ahorrar ancho horizontal */}
-            <div className="flex flex-col items-center justify-center rounded-xl bg-primary-soft/40 dark:bg-primary-soft/20 px-2.5 py-1.5 shrink-0 text-center min-w-[58px]">
-              <Package className="h-4 w-4 text-primary shrink-0 mb-0.5" aria-hidden="true" />
-              <span className="text-xs font-bold text-foreground font-mono leading-tight whitespace-nowrap">
-                {formatNumber(pedido.cantidad)} {pedido.cantidad === 1 ? "caja" : "cajas"}
-              </span>
-            </div>
+              {pedido.fecha_vencimiento
+                ? formatDate(pedido.fecha_vencimiento)
+                : pedido.deuda_estado === "vencido"
+                ? "Vencido"
+                : isFullyPaid
+                ? "Al día"
+                : "Por definir"}
+            </span>
           </div>
 
-          {/* Row 2: Enfoque #2 - Resumen Financiero Segmentado con Micro-Barra de Amortización */}
-          {verMontos ? (
-            <div className="flex flex-col gap-1.5 pt-2 border-t border-border/30 text-xs">
-              {/* 3 Columnas Lineales con Separadores Delicados */}
-              <div className="grid grid-cols-3 divide-x divide-border/30 text-center items-center py-0.5">
-                {/* Columna 1: Total */}
-                <div className="flex flex-col items-start min-w-0 pr-2 text-left">
-                  <span className="text-xs uppercase font-medium text-muted tracking-wider">
-                    Total
-                  </span>
-                  <span className="font-bold text-foreground text-sm sm:text-base font-mono mt-0.5">
-                    {formatearRef(pedido.monto_total_usd)}
-                  </span>
-                </div>
+          {/* Right Column: Route Financials (Strict Label over Label, Data over Data alignment) */}
+          <div className="min-w-0 flex justify-end sm:justify-start">
+            {verMontos ? (
+              <div className="grid grid-cols-[auto_auto] items-baseline gap-x-2 gap-y-1 text-right">
+                <span className="text-muted font-medium text-xs text-right">Total:</span>
+                <span className="font-semibold text-foreground font-mono tabular-nums text-xs text-right">
+                  {formatearRef(pedido.monto_total_usd)}
+                </span>
 
-                {/* Columna 2: Pagado con porcentaje */}
-                <div className="flex flex-col items-center min-w-0 px-2 text-center">
-                  <div className="flex items-center gap-1">
-                    <span className="text-xs uppercase font-medium text-muted tracking-wider">
-                      Pagado
-                    </span>
-                    {pedido.monto_total_usd > 0 && pedido.monto_pagado_usd > 0 && (
-                      <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-                        {Math.round((pedido.monto_pagado_usd / pedido.monto_total_usd) * 100)}%
-                      </span>
-                    )}
-                  </div>
+                <span className="text-muted font-medium text-xs text-right">Saldo:</span>
+                <div className="flex items-baseline justify-end gap-1">
                   <span
                     className={cn(
-                      "font-bold text-sm sm:text-base font-mono mt-0.5",
-                      pedido.monto_pagado_usd > 0
-                        ? "text-emerald-600 dark:text-emerald-400 font-extrabold"
-                        : "text-muted/70",
-                    )}
-                  >
-                    {formatearRef(pedido.monto_pagado_usd || 0)}
-                  </span>
-                </div>
-
-                {/* Columna 3: Saldo por cobrar */}
-                <div className="flex flex-col items-end min-w-0 pl-2 text-right">
-                  <span
-                    className={cn(
-                      "text-xs uppercase font-bold tracking-wider",
-                      balance <= 0.009
-                        ? "text-emerald-600 dark:text-emerald-400"
+                      "font-mono tabular-nums text-xs text-right",
+                      isFullyPaid
+                        ? "text-success font-bold"
                         : pedido.deuda_estado === "vencido"
-                          ? "text-rose-600 dark:text-rose-400"
-                          : "text-amber-800 dark:text-amber-400",
-                    )}
-                  >
-                    Saldo
-                  </span>
-                  <span
-                    className={cn(
-                      "font-black text-sm sm:text-base font-mono tracking-tight mt-0.5",
-                      balance <= 0.009
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : pedido.deuda_estado === "vencido"
-                          ? "text-rose-600 dark:text-rose-400"
-                          : "text-amber-700 dark:text-amber-300",
+                        ? "text-danger font-bold"
+                        : pedido.deuda_estado === "pagando"
+                        ? "text-warning font-bold"
+                        : "text-foreground font-bold",
                     )}
                   >
                     {formatearRef(balance > 0.009 ? balance : 0)}
                   </span>
+                  {isFullyPaid && (
+                    <span
+                      data-testid="order-paid-banner"
+                      className="sr-only"
+                    >
+                      Pagado
+                    </span>
+                  )}
                 </div>
               </div>
-
-              {/* Micro-Barra de Amortización: Visualiza la proporción de cobro de un vistazo */}
-              <div className="h-1.5 w-full bg-border/40 dark:bg-border/60 rounded-full overflow-hidden flex mt-0.5">
-                <div
+            ) : (
+              <div className="grid grid-cols-[auto_auto] items-baseline gap-x-2 gap-y-1 text-right">
+                <span className="text-muted font-medium text-xs text-right">Estado:</span>
+                <span
                   className={cn(
-                    "h-full transition-all duration-300 rounded-full",
-                    balance <= 0.009
-                      ? "bg-emerald-500 w-full"
-                      : pedido.monto_pagado_usd > 0
-                        ? "bg-emerald-500"
-                        : "bg-transparent",
+                    "font-bold capitalize text-xs text-right",
+                    pedido.deuda_estado === "vencido"
+                      ? "text-danger"
+                      : isFullyPaid
+                      ? "text-success"
+                      : "text-foreground",
                   )}
-                  style={{
-                    width:
-                      balance <= 0.009
-                        ? "100%"
-                        : pedido.monto_total_usd > 0
-                          ? `${Math.min(100, Math.max(0, (pedido.monto_pagado_usd / pedido.monto_total_usd) * 100))}%`
-                          : "0%",
-                  }}
-                />
+                >
+                  {pedido.deuda_estado}
+                </span>
               </div>
-            </div>
-          ) : null}
+            )}
+          </div>
         </div>
 
-        {/* Critical Status Banners Only (Paid / Overdue / Write-off) */}
+        {/* Critical Exception Banner: Write-offs only */}
         {pedido.saldo_condonado_usd && pedido.saldo_condonado_usd > 0 ? (
-          <div className="flex items-center gap-2 rounded-xl border border-border/80 bg-surface-muted/80 px-3 py-2 text-xs font-semibold text-muted">
-            <span>Cerrado con condonación ({formatearRef(pedido.saldo_condonado_usd)})</span>
-          </div>
-        ) : isFullyPaid ? (
-          <div
-            data-testid="order-paid-banner"
-            className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/20 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-400"
-          >
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-            <span>Pagado</span>
-          </div>
-        ) : pedido.deuda_estado === "vencido" ? (
-          <div className="flex items-center justify-between rounded-xl border border-danger/30 bg-danger-soft/70 px-3 py-2 text-xs font-bold text-danger">
-            <div className="flex items-center gap-1.5">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
-              <span>
-                Vencido hace {overdueDays} {overdueDays === 1 ? "día" : "días"}
+          <div className="flex items-center gap-2 rounded-xl border border-border/80 bg-surface-muted/80 px-3 py-1.5 text-xs font-semibold text-muted">
+            <span>
+              Cerrado con condonación (
+              <span className="font-mono tabular-nums">
+                {formatearRef(pedido.saldo_condonado_usd)}
               </span>
-            </div>
-            {pedido.fecha_vencimiento ? (
-              <span className="font-mono text-xs opacity-80">
-                (Venció {formatDate(pedido.fecha_vencimiento)})
-              </span>
-            ) : null}
+              )
+            </span>
           </div>
         ) : null}
       </div>
 
-      {hasActions ? (
-        <CardActions data-testid="order-actions" className="pt-2 border-t border-border/50 sm:flex-row gap-2">
-          {onAprobar && pedido.estado === "captado" ? (
-            <Button
-              variant="success"
-              size="md"
+      {/* Bottom Actions Row: 1/3 Contact Dropdown + 2/3 Primary Action (or full-width Primary Action when hideContactSlot) */}
+      {!modoSeleccion && (hideContactSlot ? hasPrimaryAction : hasActions || hasContact) ? (
+        <div data-testid="order-actions" className="pt-2 border-t border-border/50">
+          {hideContactSlot ? (
+            <div className="flex items-stretch w-full">
+              {canApproveAction ? (
+                <Button
+                  variant="success"
+                  size="md"
+                  fullWidth
+                  className="min-h-12 text-xs font-bold gap-2 w-full"
+                  disabled={procesando}
+                  onClick={() => onAprobar?.(pedido)}
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden />
+                  <span>Aprobar pedido</span>
+                </Button>
+              ) : canDeliverAction ? (
+                <Button
+                  size="md"
+                  fullWidth
+                  className="min-h-12 text-xs font-bold gap-2 w-full"
+                  disabled={procesando}
+                  onClick={() => onEntregar?.(pedido)}
+                >
+                  <PackageCheck className="h-4 w-4" aria-hidden />
+                  <span>Marcar como entregado</span>
+                </Button>
+              ) : canCollect ? (
+                <Button
+                  size="md"
+                  fullWidth
+                  className="min-h-12 text-xs font-bold gap-2 w-full"
+                  disabled={procesando}
+                  onClick={() => onCobrar?.(pedido)}
+                >
+                  <CreditCard className="h-4 w-4" aria-hidden />
+                  <span className="truncate">Cobrar {verMontos ? formatearRef(balance) : ""}</span>
+                </Button>
+              ) : null}
+            </div>
+          ) : hasActions ? (
+            <div className="grid grid-cols-3 gap-2 items-stretch w-full">
+              {/* Left 1/3: Contact Dropdown Cluster */}
+              <div className="col-span-1 min-w-0">
+                {hasContact ? (
+                  <ContactDropdown
+                    nombre={clienteNombre}
+                    telefono={clienteTelefono}
+                    latitud={clienteLatitud}
+                    longitud={clienteLongitud}
+                  />
+                ) : (
+                  <div className="min-h-12 flex items-center justify-center rounded-xl border border-dashed border-border/60 text-muted/60 text-xs select-none">
+                    Sin contacto
+                  </div>
+                )}
+              </div>
+
+              {/* Right 2/3: Primary Action Button */}
+              <div className="col-span-2 min-w-0 flex items-stretch">
+                {onAprobar && pedido.estado === "captado" ? (
+                  <Button
+                    variant="success"
+                    size="md"
+                    fullWidth
+                    className="min-h-12 text-xs font-bold gap-2 w-full"
+                    disabled={procesando}
+                    onClick={() => onAprobar(pedido)}
+                  >
+                    <CheckCircle2 className="h-4 w-4" aria-hidden />
+                    <span>Aprobar pedido</span>
+                  </Button>
+                ) : onEntregar && pedido.estado === "evaluado" ? (
+                  <Button
+                    size="md"
+                    fullWidth
+                    className="min-h-12 text-xs font-bold gap-2 w-full"
+                    disabled={procesando}
+                    onClick={() => onEntregar(pedido)}
+                  >
+                    <PackageCheck className="h-4 w-4" aria-hidden />
+                    <span>Marcar como entregado</span>
+                  </Button>
+                ) : canCollect ? (
+                  <Button
+                    size="md"
+                    fullWidth
+                    className="min-h-12 text-xs font-bold gap-2 w-full"
+                    disabled={procesando}
+                    onClick={() => onCobrar?.(pedido)}
+                  >
+                    <CreditCard className="h-4 w-4" aria-hidden />
+                    <span className="truncate">Cobrar {verMontos ? formatearRef(balance) : ""}</span>
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : hasContact ? (
+            <ContactDropdown
+              nombre={clienteNombre}
+              telefono={clienteTelefono}
+              latitud={clienteLatitud}
+              longitud={clienteLongitud}
               fullWidth
-              className="min-h-12 text-xs font-bold gap-2 sm:flex-1"
-              disabled={procesando}
-              onClick={() => onAprobar(pedido)}
-            >
-              <CheckCircle2 className="h-4 w-4" aria-hidden />
-              Aprobar pedido
-            </Button>
+            />
           ) : null}
-          {onEntregar && pedido.estado === "evaluado" ? (
-            <Button
-              size="md"
-              fullWidth
-              className="min-h-12 text-xs font-bold gap-2 sm:flex-1"
-              disabled={procesando}
-              onClick={() => onEntregar(pedido)}
-            >
-              <PackageCheck className="h-4 w-4" aria-hidden />
-              Marcar como entregado
-            </Button>
-          ) : null}
-          {canCollect ? (
-            <Button
-              size="md"
-              fullWidth
-              className="min-h-12 text-xs font-bold gap-2 sm:flex-1"
-              disabled={procesando}
-              onClick={() => onCobrar?.(pedido)}
-            >
-              <CreditCard className="h-4 w-4" aria-hidden />
-              Cobrar {verMontos ? formatearRef(balance) : ""}
-            </Button>
-          ) : null}
-        </CardActions>
+        </div>
       ) : null}
     </Card>
   );

@@ -40,7 +40,7 @@ export function OrderInfoHeader(props: OrderInfoHeaderProps) {
     stockVehiculo !== null && stockVehiculo !== undefined && stockVehiculo >= pedido.cantidad;
 
   return (
-    <Card className="flex flex-col gap-4 p-4 sm:p-5 bg-surface shadow-card">
+    <Card className="flex flex-col gap-4 p-4 sm:p-5 bg-surface">
       <div className="flex flex-col gap-3 pb-3 border-b border-border/50">
         <div className="flex items-start gap-3">
           {cliente?.foto_fachada ? (
@@ -88,8 +88,8 @@ export function OrderInfoHeader(props: OrderInfoHeaderProps) {
             <span className="text-xs font-semibold uppercase tracking-wider text-muted">
               Volumen:
             </span>
-            <span className="text-sm sm:text-base font-bold text-foreground">
-              {formatNumber(pedido.cantidad)} {pedido.cantidad === 1 ? "caja" : "cajas"}
+            <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-foreground">
+              {formatNumber(pedido.cantidad)} {pedido.cantidad === 1 ? "unidad" : "unidades"}
             </span>
           </div>
         </div>
@@ -117,7 +117,7 @@ export function OrderInfoHeader(props: OrderInfoHeaderProps) {
             <Calendar className="h-3.5 w-3.5 text-muted/80 shrink-0" aria-hidden="true" />
             Fecha del pedido
           </span>
-          <span className="font-bold text-foreground whitespace-nowrap">
+          <span className="font-bold font-mono tabular-nums text-foreground whitespace-nowrap">
             {formatDate(pedido.fecha_pedido)}
           </span>
         </div>
@@ -127,7 +127,7 @@ export function OrderInfoHeader(props: OrderInfoHeaderProps) {
             <Clock className="h-3.5 w-3.5 text-muted/80 shrink-0" aria-hidden="true" />
             Vencimiento
           </span>
-          <span className="font-bold text-foreground text-right whitespace-nowrap">
+          <span className="font-bold font-mono tabular-nums text-foreground text-right whitespace-nowrap">
             {formatDate(pedido.fecha_vencimiento)}
           </span>
         </div>
@@ -160,7 +160,7 @@ export function OrderInfoHeader(props: OrderInfoHeaderProps) {
           <p className="font-semibold text-warning">Cuenta cerrada con saldo condonado</p>
           <p className="text-muted mt-0.5">
             Saldo condonado:{" "}
-            <strong className="text-foreground">
+            <strong className="font-mono tabular-nums text-foreground">
               {formatearRef(pedido.saldo_condonado_usd)}
             </strong>
             {pedido.motivo_cierre ? ` · Motivo: "${pedido.motivo_cierre}"` : ""}

@@ -2,15 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { TrendingUp, RefreshCw, CheckCircle2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { Field } from "@/components/ui/field";
+import { FormActionBar } from "@/components/ui/form-action-bar";
 import { Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Spinner } from "@/components/ui/spinner";
 import { getDataProvider } from "@/lib/data";
 import {
-  saveLocalExchangeRate,
-  fetchOfficialExchangeRate,
+  setStoredExchangeRate,
+  fetchLiveExchangeRate,
   type ExchangeCurrency,
 } from "@/lib/domain/exchange-rate";
 import type { ExchangeRate } from "@/types";
@@ -74,7 +77,7 @@ export function ExchangeRateModal({
     setError(null);
     setBcvFeedback(null);
     try {
-      const official = await fetchOfficialExchangeRate(currency);
+      const official = await fetchLiveExchangeRate(currency);
       if (official && official > 0) {
         setRateInput(official.toFixed(2));
         setSource("BCV");
@@ -105,7 +108,7 @@ export function ExchangeRateModal({
         moneda_origen: currency,
         fuente: source,
       });
-      saveLocalExchangeRate(created.tasa, currency);
+      setStoredExchangeRate(created.tasa, currency);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("tasa:actualizada", { detail: created }));
       }
@@ -122,52 +125,39 @@ export function ExchangeRateModal({
   return (
     <Modal
       open={open}
-      titulo="Ajuste de tasa de cambio (BCV / Personalizada)"
+      title="Ajuste de tasa de cambio (BCV / Personalizada)"
       onClose={onClose}
       className="max-w-md"
     >
       <form onSubmit={handleSave} className="flex flex-col gap-4">
-        <div className="flex rounded-xl bg-surface-muted p-1 border border-border/70">
-          <button
-            type="button"
-            onClick={() => changeCurrency("USD")}
-            className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${
-              currency === "USD"
-                ? "bg-surface text-foreground shadow-2xs"
-                : "text-muted hover:text-foreground"
-            }`}
-          >
-            Dólar ($ USD)
-          </button>
-          <button
-            type="button"
-            onClick={() => changeCurrency("EUR")}
-            className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${
-              currency === "EUR"
-                ? "bg-surface text-foreground shadow-2xs"
-                : "text-muted hover:text-foreground"
-            }`}
-          >
-            Euro (€ EUR)
-          </button>
-        </div>
+        <CapsuleToggle
+          value={currency}
+          onChange={(val) => changeCurrency(val as ExchangeCurrency)}
+          ariaLabel="Divisa de tasa de cambio"
+          fullWidth
+          options={[
+            { value: "USD", label: "Dólar ($ USD)" },
+            { value: "EUR", label: "Euro (€ EUR)" },
+          ]}
+          className="[&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
+        />
 
         {activeRate ? (
-          <div className="flex items-center justify-between rounded-xl border border-border/70 bg-surface-muted/60 p-3.5">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-soft text-primary">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-muted/60 p-3.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
                 <TrendingUp className="h-5 w-5" aria-hidden="true" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold text-muted">Tasa vigente guardada</p>
-                <p className="text-base font-extrabold text-foreground font-mono">
+                <p className="text-base font-bold text-foreground font-mono tabular-nums">
                   1 {currency === "EUR" ? "EUR (€)" : "USD ($)"} = {activeRate.toFixed(2)} Bs
                 </p>
               </div>
             </div>
-            <span className="text-xs font-semibold text-muted bg-surface px-2.5 py-1 rounded-lg border border-border/60">
+            <Badge tone="neutral" className="shrink-0 font-mono tabular-nums">
               Actual: {activeRate}
-            </span>
+            </Badge>
           </div>
         ) : null}
 
@@ -177,7 +167,7 @@ export function ExchangeRateModal({
             variant="outline"
             onClick={queryBcvRate}
             disabled={isFetchingBcv}
-            className="w-full min-h-10 text-xs font-semibold gap-2 border-primary/30 text-primary hover:bg-primary-soft"
+            className="w-full min-h-[44px] h-11 text-xs font-semibold gap-2 border-primary/30 text-primary hover:bg-primary-soft cursor-pointer"
           >
             {isFetchingBcv ? (
               <Spinner className="h-4 w-4" />
@@ -225,29 +215,17 @@ export function ExchangeRateModal({
           </Select>
         </Field>
 
-        <div className="flex gap-3 pt-2">
-          <Button
-            type="button"
-            variant="secondary"
-            className="flex-1 min-h-12 text-xs font-bold"
-            onClick={onClose}
-            disabled={isSaving}
-          >
-            Cancelar
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            className="flex-1 min-h-12 text-xs font-bold gap-2"
-            disabled={isSaving}
-          >
-            {isSaving ? <Spinner className="h-4 w-4" /> : null}
-            Actualizar tasa {currency}
-          </Button>
-        </div>
+        <FormActionBar
+          cancelLabel="Cancelar"
+          submitLabel="Guardar"
+          loading={isSaving}
+          onCancel={onClose}
+          className="pt-2"
+        />
       </form>
     </Modal>
   );
 }
 
 export const TasaModal = ExchangeRateModal;
+export default ExchangeRateModal;

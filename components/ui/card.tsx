@@ -5,7 +5,7 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "rounded-[var(--radius-card)] border border-border/75 bg-card text-card-foreground shadow-card",
+        "rounded-[var(--radius-card)] border border-border bg-card text-card-foreground shadow-card",
         className,
       )}
       {...props}
@@ -32,4 +32,8 @@ export function CardContent({ className, ...props }: ComponentProps<"div">) {
 
 export function CardDescription({ children, className }: { children: ReactNode; className?: string }) {
   return <p className={cn("text-sm text-muted", className)}>{children}</p>;
+}
+
+export function CardFooter({ className, ...props }: ComponentProps<"div">) {
+  return <div className={cn("flex items-center gap-2 p-4 pt-0", className)} {...props} />;
 }

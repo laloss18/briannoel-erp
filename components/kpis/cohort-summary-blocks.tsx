@@ -55,9 +55,9 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
           </p>
 
           <div className="mt-1 flex flex-col gap-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="font-medium text-muted">Cobrado: {formatRef(collected)}</span>
-              <span className="font-medium text-foreground">Total: {formatRef(billed)}</span>
+            <div className="flex flex-wrap justify-between gap-2 text-xs">
+              <span className="font-medium font-mono tabular-nums text-muted">Cobrado: {formatRef(collected)}</span>
+              <span className="font-medium font-mono tabular-nums text-foreground">Total: {formatRef(billed)}</span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
               <div
@@ -75,22 +75,22 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
 
           <div className="mt-2 grid grid-cols-2 gap-2 border-t border-border pt-3">
             <div>
-              <span className="text-[11px] uppercase tracking-wider text-muted font-medium">
+              <span className="text-xs uppercase tracking-wider text-muted font-medium">
                 Saldo al corte
               </span>
               <p
-                className={`text-base font-bold ${pendingBalance > 0 ? "text-warning" : "text-success"}`}
+                className={`text-base font-bold font-mono tabular-nums ${pendingBalance > 0 ? "text-warning" : "text-success"}`}
               >
                 {formatRef(pendingBalance)}
               </p>
             </div>
             <div>
-              <span className="text-[11px] uppercase tracking-wider text-muted font-medium">
+              <span className="text-xs uppercase tracking-wider text-muted font-medium">
                 Cobros verificados
               </span>
               <div className="flex items-center gap-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden />
-                <p className="text-base font-bold text-foreground">
+                <p className="text-base font-bold font-mono tabular-nums text-foreground">
                   {formatPercentage(bpp.tasaVerificacion)}
                 </p>
               </div>
@@ -99,9 +99,9 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
         </div>
 
         {bpp.recuperacionPosterior > 0 && (
-          <div className="rounded-lg bg-surface-muted px-2.5 py-1.5 text-xs text-muted flex items-center justify-between">
+          <div className="rounded-lg bg-surface-muted px-2.5 py-1.5 text-xs text-muted flex items-center justify-between gap-2">
             <span>Cobrado post-corte:</span>
-            <span className="font-semibold text-foreground">
+            <span className="font-semibold font-mono tabular-nums text-foreground">
               {formatRef(bpp.recuperacionPosterior)}
             </span>
           </div>
@@ -141,58 +141,58 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
           </p>
 
           <div className="mt-1 flex flex-col gap-2">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-              <div className="rounded-xl bg-emerald-500/10 p-2 border border-emerald-500/20 flex flex-col justify-between min-w-0">
-                <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-semibold truncate">
+            <div className="grid grid-cols-2 gap-2 text-center">
+              <div className="rounded-xl bg-success-soft p-2.5 border border-success-border flex flex-col justify-between min-w-0">
+                <span className="text-xs uppercase tracking-wider text-success font-semibold">
                   Pagados
                 </span>
-                <p className="text-base font-bold text-emerald-700 dark:text-emerald-400 my-0.5">
+                <p className="text-base font-bold font-mono tabular-nums text-success my-0.5">
                   {formatNumber(bpp.pagados)}
                 </p>
-                <span className="text-[10px] text-muted truncate">completos</span>
+                <span className="text-xs text-muted">completos</span>
               </div>
-              <div className="rounded-xl bg-primary-soft/60 p-2 border border-primary/20 flex flex-col justify-between min-w-0">
-                <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-primary font-semibold truncate">
+              <div className="rounded-xl bg-primary-soft/60 p-2.5 border border-primary/20 flex flex-col justify-between min-w-0">
+                <span className="text-xs uppercase tracking-wider text-primary font-semibold">
                   En curso
                 </span>
-                <p className="text-base font-bold text-primary my-0.5">
+                <p className="text-base font-bold font-mono tabular-nums text-primary my-0.5">
                   {formatNumber(bpp.enCurso)}
                 </p>
-                <span className="text-[10px] text-muted truncate">vigentes</span>
+                <span className="text-xs text-muted">vigentes</span>
               </div>
-              <div className="rounded-xl bg-amber-500/10 p-2 border border-amber-500/20 flex flex-col justify-between min-w-0">
-                <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-amber-700 dark:text-amber-400 font-semibold truncate">
+              <div className="rounded-xl bg-warning-soft p-2.5 border border-warning-border flex flex-col justify-between min-w-0">
+                <span className="text-xs uppercase tracking-wider text-warning font-semibold">
                   Vencidos
                 </span>
                 <p
-                  className={`text-base font-bold my-0.5 ${bpp.vencidos > 0 ? "text-amber-700 dark:text-amber-400" : "text-foreground"}`}
+                  className={`text-base font-bold font-mono tabular-nums my-0.5 ${bpp.vencidos > 0 ? "text-warning" : "text-foreground"}`}
                 >
                   {formatNumber(bpp.vencidos)}
                 </p>
-                <span className="text-[10px] text-muted truncate">1-15 días</span>
+                <span className="text-xs text-muted">1-15 días</span>
               </div>
-              <div className="rounded-xl bg-rose-500/10 p-2 border border-rose-500/20 flex flex-col justify-between min-w-0">
-                <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-rose-700 dark:text-rose-400 font-semibold truncate">
+              <div className="rounded-xl bg-danger-soft p-2.5 border border-danger-border flex flex-col justify-between min-w-0">
+                <span className="text-xs uppercase tracking-wider text-danger font-semibold">
                   Morosos
                 </span>
                 <p
-                  className={`text-base font-bold my-0.5 ${bpp.morosos > 0 ? "text-rose-700 dark:text-rose-400" : "text-foreground"}`}
+                  className={`text-base font-bold font-mono tabular-nums my-0.5 ${bpp.morosos > 0 ? "text-danger" : "text-foreground"}`}
                 >
                   {formatNumber(bpp.morosos)}
                 </p>
-                <span className="text-[10px] text-muted truncate">+15 días</span>
+                <span className="text-xs text-muted">+15 días</span>
               </div>
             </div>
 
             <div
               className={`rounded-xl px-2.5 py-1.5 text-xs flex flex-wrap items-center justify-between gap-1 ${
                 bpp.sinAbonoAlCorte > 0
-                  ? "bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20"
+                  ? "bg-warning-soft text-warning border border-warning-border"
                   : "bg-surface-muted text-muted"
               }`}
             >
               <span>En curso sin abono registrado:</span>
-              <span className="font-bold">
+              <span className="font-bold font-mono tabular-nums">
                 {formatNumber(bpp.sinAbonoAlCorte)} de{" "}
                 {formatNumber(bpp.enCurso + bpp.vencidos + bpp.morosos)} pendientes
               </span>
@@ -200,7 +200,7 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
           </div>
 
           <div className="mt-2 border-t border-border pt-3">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
               <div className="flex items-center gap-1">
                 <span className="text-muted">Recargo por mora (16% único):</span>
                 <InfoHint
@@ -208,14 +208,14 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
                   label="Detalle del recargo"
                 />
               </div>
-              <span className="font-semibold text-foreground">
+              <span className="font-semibold font-mono tabular-nums text-foreground">
                 {formatRef(bpp.recargoCobrado)} cobrado de {formatRef(bpp.recargoGenerado)}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="text-[11px] text-muted">
+        <div className="text-xs text-muted">
           {bpp.morosos > 0
             ? "⚠️ Requiere intervención de cobrador para gestión en calle."
             : "✓ Cartera en estado saludable y controlada en esta cohorte."}
@@ -233,7 +233,7 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
                 Contado vs Crédito
               </h3>
             </div>
-            <span className="text-xs text-muted font-medium">
+            <span className="text-xs text-muted font-medium font-mono tabular-nums">
               {formatNumber(bpp.pedidos)} pedidos totales
             </span>
           </div>
@@ -244,11 +244,11 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
 
           <div className="mt-1 space-y-2.5">
             <div>
-              <div className="flex justify-between text-xs mb-1">
+              <div className="flex flex-wrap justify-between gap-1 text-xs mb-1">
                 <span className="font-medium text-foreground">
                   Contado ({formatNumber(bpp.contado.pedidos)} pedidos)
                 </span>
-                <span className="font-semibold text-foreground">
+                <span className="font-semibold font-mono tabular-nums text-foreground">
                   {formatRef(cashCollected)} ({cashPct}%)
                 </span>
               </div>
@@ -261,11 +261,11 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
             </div>
 
             <div>
-              <div className="flex justify-between text-xs mb-1">
+              <div className="flex flex-wrap justify-between gap-1 text-xs mb-1">
                 <span className="font-medium text-foreground">
                   Crédito ({formatNumber(bpp.credito.pedidos)} pedidos)
                 </span>
-                <span className="font-semibold text-foreground">
+                <span className="font-semibold font-mono tabular-nums text-foreground">
                   {formatRef(creditCollected)} ({creditPct}%)
                 </span>
               </div>
@@ -280,13 +280,13 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
 
           <div className="mt-2 border-t border-border pt-3 flex justify-between items-center text-xs">
             <span className="text-muted">Facturado base original:</span>
-            <span className="font-bold text-foreground">{formatRef(bpp.facturadoBase)}</span>
+            <span className="font-bold font-mono tabular-nums text-foreground">{formatRef(bpp.facturadoBase)}</span>
           </div>
         </div>
 
         <div className="rounded-lg bg-surface-muted px-2.5 py-1.5 text-xs text-muted flex items-center justify-between">
           <span>Pedidos devueltos:</span>
-          <span className="font-medium text-foreground">{formatNumber(bpp.pedidosDevueltos)}</span>
+          <span className="font-medium font-mono tabular-nums text-foreground">{formatNumber(bpp.pedidosDevueltos)}</span>
         </div>
       </Card>
     </div>

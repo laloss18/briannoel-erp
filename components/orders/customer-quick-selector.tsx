@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, Search, UserCheck, UserPlus } from "lucide-react";
+import { AlertTriangle, Search, UserCheck, UserPlus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -85,9 +85,9 @@ export function CustomerQuickSelector({
             <Button
               type="button"
               variant="ghost"
-              size="compact"
+              size="sm"
               onClick={() => handleSelect(null)}
-              className="text-xs font-semibold text-primary shrink-0 h-auto p-1"
+              className="min-h-[44px] min-w-[44px] text-xs font-semibold text-primary shrink-0"
             >
               Cambiar
             </Button>
@@ -98,14 +98,14 @@ export function CustomerQuickSelector({
               <div className="flex flex-col">
                 <span className="text-muted">Deuda actual:</span>
                 <span
-                  className={`font-bold ${summary.deudaUsd > 0 ? "text-danger" : "text-foreground"}`}
+                  className={`font-bold font-mono tabular-nums ${summary.deudaUsd > 0 ? "text-danger" : "text-foreground"}`}
                 >
                   {formatearRef(summary.deudaUsd)}
                 </span>
               </div>
               <div className="flex flex-col">
                 <span className="text-muted">Límite de crédito:</span>
-                <span className="font-semibold text-foreground">
+                <span className="font-semibold font-mono tabular-nums text-foreground">
                   {formatearRef(selected.limite_credito)}
                 </span>
               </div>
@@ -121,25 +121,42 @@ export function CustomerQuickSelector({
         </Card>
       ) : (
         <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 min-w-0">
-              <Search className="absolute left-3 top-3.5 h-4 w-4 text-muted pointer-events-none" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar cliente por nombre, cédula…"
-                className="pl-9"
-                autoFocus
-              />
-            </div>
+          <div className="group relative flex items-center w-full min-h-[48px] h-12 rounded-full border border-border/80 bg-surface shadow-2xs hover:border-border-strong focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20 transition-all pl-3.5 pr-1.5 gap-2">
+            <Search
+              className="pointer-events-none h-4 w-4 shrink-0 text-muted transition-colors group-focus-within:text-primary"
+              aria-hidden="true"
+            />
+            <Input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar cliente por nombre"
+              aria-label="Buscar cliente por nombre"
+              autoFocus
+              className="flex-1 min-w-0 h-11 min-h-[44px] bg-transparent border-0 rounded-none px-0.5 text-sm font-medium focus:bg-transparent focus:ring-0 hover:bg-transparent"
+            />
+            {searchQuery.trim().length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setSearchQuery("")}
+                aria-label="Limpiar búsqueda"
+                className="min-h-[44px] min-w-[44px] p-0 shrink-0 rounded-full text-muted hover:text-foreground hover:bg-surface-muted"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            )}
+            <div className="h-5 w-[1px] bg-border/60 shrink-0" aria-hidden="true" />
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
+              size="sm"
               onClick={handleCreate}
-              className="shrink-0 text-xs font-bold gap-1.5 px-3 min-h-11"
               title="Registrar nuevo cliente"
+              className="min-h-[44px] px-3 rounded-full border-0 bg-primary-soft/70 hover:bg-primary-soft text-primary text-xs font-bold shrink-0"
             >
-              <UserPlus className="h-4 w-4 text-primary" aria-hidden />
+              <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Nuevo</span>
             </Button>
           </div>
@@ -154,7 +171,7 @@ export function CustomerQuickSelector({
                     handleSelect(customer);
                     setSearchQuery("");
                   }}
-                  className="flex items-center justify-between gap-2 p-2.5 rounded-lg text-left hover:bg-surface-muted transition-colors cursor-pointer"
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-lg text-left hover:bg-surface-muted transition-colors cursor-pointer min-h-[44px]"
                 >
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm font-semibold text-foreground truncate">
@@ -174,9 +191,9 @@ export function CustomerQuickSelector({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="compact"
+                    size="sm"
                     onClick={handleCreate}
-                    className="mx-auto mt-1.5 text-xs font-bold text-primary h-auto p-1"
+                    className="mx-auto mt-1.5 min-h-[44px] text-xs font-bold text-primary"
                   >
                     + Registrar &quot;{searchQuery.trim()}&quot; como nuevo cliente
                   </Button>

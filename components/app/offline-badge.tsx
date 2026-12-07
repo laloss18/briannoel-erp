@@ -1,94 +1,156 @@
 "use client";
 
-import { RefreshCw, WifiOff } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, RefreshCw, WifiOff } from "lucide-react";
+import { SyncStatusDrawer } from "@/components/sync/sync-status-drawer";
 import { useConnectivity } from "@/lib/connectivity/connectivity-provider";
 import { useSync } from "@/lib/sync/sync-context";
 
-export function OfflineBadge() {
-  const { online } = useConnectivity();
-  const { pendingCount, sincronizando, sincronizarAhora } = useSync();
+function getLiveStatusSentence(params: {
+  online: boolean;
+  sincronizando: boolean;
+  hasSyncError: boolean;
+  pendingCount: number;
+}): string {
+  const { online, sincronizando, hasSyncError, pendingCount } = params;
+  const pendingSuffix = `${pendingCount} cambio${pendingCount === 1 ? "" : "s"} pendiente${pendingCount === 1 ? "" : "s"} por sincronizar.`;
 
   if (!online) {
-    return (
-      <span
-        role="status"
-        data-testid="offline-badge"
-        title="Los cambios se guardan en el dispositivo y se sincronizarán al recuperar señal"
-        className="relative inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-full bg-warning-soft px-2.5 sm:px-3 text-xs font-semibold text-warning border border-warning/30 shadow-2xs shrink-0"
-      >
-        <WifiOff className="h-3.5 w-3.5 text-warning shrink-0" aria-hidden="true" />
-        <span className="font-semibold text-xs whitespace-nowrap">
-          <span className="sm:hidden">Offline</span>
-          <span className="hidden sm:inline">
-            Sin conexión{pendingCount > 0 ? ` (${pendingCount} pendiente${pendingCount === 1 ? "" : "s"})` : ""}
-          </span>
-        </span>
+    return pendingCount > 0
+      ? `Sin conexión. ${pendingSuffix}`
+      : "Sin conexión. Los cambios se guardan en el dispositivo.";
+  }
+  if (sincronizando) {
+    return "Sincronizando cambios pendientes.";
+  }
+  if (hasSyncError) {
+    return "Error de sincronización pendiente.";
+  }
+  if (pendingCount > 0) {
+    return pendingSuffix;
+  }
+  return "En línea y sincronizado.";
+}
+
+export function OfflineBadge() {
+  const { online } = useConnectivity();
+  const { pendingCount = 0, pendingMutations = [], sincronizando = false } = useSync();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const hasSyncError = pendingMutations.some((m) => Boolean(m.ultimoError));
+  const liveStatus = getLiveStatusSentence({
+    online,
+    sincronizando,
+    hasSyncError,
+    pendingCount,
+  });
+
+  const baseCircleClass =
+    "group relative inline-flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border transition-colors cursor-pointer select-none shrink-0 active:scale-[0.97]";
+
+  let buttonClassName: string;
+  let titleText: string;
+  let ariaLabel: string;
+  let content: React.ReactNode;
+
+  if (!online) {
+    buttonClassName = `${baseCircleClass} bg-warning-soft hover:bg-warning-soft/80 text-warning border-warning-border`;
+    titleText =
+      "Sin conexión. Los cambios se guardan en el dispositivo y se sincronizarán al recuperar señal. Toca para ver detalles.";
+    ariaLabel = `${liveStatus} Ver estado de sincronización`;
+    content = (
+      <>
+        <WifiOff className="h-4 w-4 text-warning shrink-0" aria-hidden="true" />
+        <span className="sr-only">Sin conexión</span>
         {pendingCount > 0 ? (
           <span
-            className="absolute -top-1.5 -right-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-warning text-[10px] font-black text-warning-foreground px-1 shadow-xs border-2 border-background"
+            className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-warning text-xs font-bold text-warning-foreground px-1 border border-border tabular-nums"
             aria-hidden="true"
           >
             {pendingCount}
           </span>
         ) : null}
-      </span>
+      </>
+    );
+  } else if (sincronizando) {
+    buttonClassName = `${baseCircleClass} bg-primary-soft hover:bg-primary-soft/80 text-primary border-primary-border`;
+    titleText = "Sincronizando cambios con el servidor. Toca para ver detalles.";
+    ariaLabel = `${liveStatus} Ver estado de sincronización`;
+    content = (
+      <>
+        <RefreshCw className="h-4 w-4 shrink-0 text-primary animate-spin" aria-hidden="true" />
+        <span className="sr-only">Sincronizando</span>
+      </>
+    );
+  } else if (hasSyncError) {
+    buttonClassName = `${baseCircleClass} bg-danger-soft hover:bg-danger-soft/80 text-danger border-danger-border`;
+    titleText = "Hay errores pendientes de sincronización. Toca para revisar.";
+    ariaLabel = `${liveStatus} Ver estado de sincronización`;
+    content = (
+      <>
+        <AlertTriangle className="h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+        <span className="sr-only">Error de sync</span>
+        {pendingCount > 0 ? (
+          <span
+            className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger text-xs font-bold text-danger-foreground px-1 border border-border tabular-nums"
+            aria-hidden="true"
+          >
+            {pendingCount}
+          </span>
+        ) : null}
+      </>
+    );
+  } else if (pendingCount > 0) {
+    buttonClassName = `${baseCircleClass} bg-primary-soft hover:bg-primary-soft/80 text-primary border-primary-border`;
+    titleText = "Hay cambios locales pendientes. Toca para ver estado y sincronizar.";
+    ariaLabel = `${liveStatus} Ver estado de sincronización`;
+    content = (
+      <>
+        <RefreshCw
+          className="h-4 w-4 shrink-0 text-primary transition-transform duration-200 group-hover:rotate-45"
+          aria-hidden="true"
+        />
+        <span className="sr-only">Sincronizar</span>
+        <span
+          className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground px-1 border border-border tabular-nums animate-in fade-in zoom-in duration-150"
+          aria-hidden="true"
+        >
+          {pendingCount}
+        </span>
+      </>
+    );
+  } else {
+    buttonClassName = `${baseCircleClass} bg-surface hover:bg-surface-hover text-muted border-border`;
+    titleText = "Conexión activa con el servidor. Datos al día. Toca para ver detalles.";
+    ariaLabel = `${liveStatus} Ver estado de sincronización`;
+    content = (
+      <>
+        <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-success animate-pulse" aria-hidden="true" />
+        <span className="sr-only">En línea</span>
+      </>
     );
   }
 
-  // En línea pero con mutaciones locales pendientes por sincronizar
-  if (pendingCount > 0) {
-    return (
+  return (
+    <>
       <button
         type="button"
         data-testid="offline-badge"
-        onClick={() => sincronizarAhora()}
-        disabled={sincronizando}
-        title="Hay cambios locales pendientes. Toca para sincronizar ahora."
-        className="group relative inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-full bg-primary-soft/90 hover:bg-primary-soft active:scale-95 px-2.5 sm:px-3 text-xs font-bold text-primary border border-primary/30 shadow-2xs transition-all cursor-pointer select-none shrink-0"
-        aria-label={`Sincronizar ${pendingCount} cambio${pendingCount === 1 ? "" : "s"} pendiente${pendingCount === 1 ? "" : "s"}`}
+        onClick={() => setDrawerOpen(true)}
+        title={titleText}
+        aria-label={ariaLabel}
+        aria-haspopup="dialog"
+        aria-expanded={drawerOpen}
+        className={buttonClassName}
       >
-        <RefreshCw
-          className={`h-3.5 w-3.5 shrink-0 text-primary transition-transform duration-200 group-hover:rotate-45 ${
-            sincronizando ? "animate-spin" : ""
-          }`}
-          aria-hidden="true"
-        />
-
-        <span className="text-xs font-bold whitespace-nowrap">
-          {sincronizando ? (
-            <span className="text-[11px]">Sincronizando…</span>
-          ) : (
-            <>
-              <span className="sm:hidden">Sync</span>
-              <span className="hidden sm:inline">Sincronizar</span>
-            </>
-          )}
-        </span>
-
-        {/* Número de cambios superpuesto en la esquina superior derecha */}
-        {!sincronizando ? (
-          <span
-            className="absolute -top-1.5 -right-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary text-[10px] font-black text-white px-1 shadow-xs border-2 border-background animate-in fade-in zoom-in duration-150"
-            aria-hidden="true"
-          >
-            {pendingCount}
-          </span>
-        ) : null}
+        {content}
       </button>
-    );
-  }
 
-  // En línea y completamente al día
-  return (
-    <span
-      data-testid="offline-badge"
-      title="Conexión activa con el servidor. Datos al día."
-      className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-full bg-surface/80 hover:bg-surface px-2 sm:px-2.5 text-xs font-medium text-muted shadow-2xs border border-border/50 backdrop-blur-xs transition-colors shrink-0"
-    >
-      <span className="h-2 w-2 shrink-0 rounded-full bg-success animate-pulse" aria-hidden="true" />
-      <span className="text-xs font-semibold text-foreground/80 whitespace-nowrap hidden xs:inline">
-        En línea
+      <span role="status" aria-atomic="true" className="sr-only">
+        {liveStatus}
       </span>
-    </span>
+
+      <SyncStatusDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+    </>
   );
 }

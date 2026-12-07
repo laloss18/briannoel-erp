@@ -45,14 +45,14 @@ export function ActionableAlerts({ alertas }: ActionableAlertsProps) {
               aria-hidden
             />
             <div className="flex min-w-0 flex-col">
-              <span className="text-sm font-semibold text-foreground">{alerta.titulo}</span>
-              <span className="text-sm text-muted">{alerta.detalle}</span>
+              <span className="text-sm font-semibold tabular-nums text-foreground">{alerta.titulo}</span>
+              <span className="text-sm tabular-nums text-muted">{alerta.detalle}</span>
             </div>
           </div>
           {alerta.href && alerta.accion ? (
             <Link
               href={alerta.href}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[var(--radius-button)] bg-primary-soft px-4 text-sm font-semibold text-primary transition-colors hover:bg-[#dbe8ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-2"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[var(--radius-button)] bg-primary-soft px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary-border/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-2"
             >
               {alerta.accion}
             </Link>

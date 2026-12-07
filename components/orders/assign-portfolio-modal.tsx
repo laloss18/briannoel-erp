@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { formatShortId } from "@/lib/domain/orders";
+import { formatOrderNumber } from "@/lib/domain/orders";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import { getPendingBalanceUsd, type Order, type Profile } from "@/types";
 
@@ -62,7 +62,7 @@ export function AssignPortfolioModal({
   const isUnassigning = selectedCollectorId === "desasignar";
 
   return (
-    <Modal open={open} titulo="Asignar cartera de cobro" onClose={onClose}>
+    <Modal open={open} title="Asignar cartera de cobro" onClose={onClose}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex items-start gap-3 rounded-2xl bg-primary-soft/30 p-3.5 border border-primary/20">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
@@ -81,7 +81,7 @@ export function AssignPortfolioModal({
 
         <div className="rounded-xl border border-border/70 bg-surface-muted/60 p-3 flex items-center justify-between">
           <span className="text-xs font-medium text-muted">Total de deuda a transferir:</span>
-          <span className="text-base font-extrabold text-foreground">
+          <span className="text-base font-extrabold font-mono tabular-nums text-foreground">
             {formatearRef(totalUsd)}
           </span>
         </div>
@@ -128,7 +128,7 @@ export function AssignPortfolioModal({
         )}
 
         <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto rounded-xl border border-border/60 bg-surface p-2 text-xs">
-          <span className="text-[11px] font-semibold text-muted px-1">
+          <span className="text-xs font-semibold text-muted px-1">
             Pedidos incluidos en el lote:
           </span>
           {pedidos.slice(0, 5).map((order) => (
@@ -137,15 +137,15 @@ export function AssignPortfolioModal({
               className="flex items-center justify-between py-1 px-1.5 rounded-lg hover:bg-surface-muted"
             >
               <span className="truncate max-w-[200px] text-foreground font-medium">
-                {clientesMap.get(order.cliente_id) ?? "Cliente"} · {formatShortId(order.id)}
+                {clientesMap.get(order.cliente_id) ?? "Cliente"} · {formatOrderNumber(order)}
               </span>
-              <span className="font-semibold text-foreground shrink-0">
+              <span className="font-semibold font-mono tabular-nums text-foreground shrink-0">
                 {formatearRef(getPendingBalanceUsd(order))}
               </span>
             </div>
           ))}
           {pedidos.length > 5 && (
-            <span className="text-center text-[11px] text-muted py-1 italic">
+            <span className="text-center text-xs text-muted py-1 italic">
               ... y {pedidos.length - 5} pedidos más
             </span>
           )}
@@ -166,7 +166,7 @@ export function AssignPortfolioModal({
             type="submit"
             variant="primary"
             disabled={procesando || !selectedCollectorId}
-            className="min-h-[44px] text-xs font-bold gap-2 bg-primary hover:bg-primary/90 text-white shadow-sm"
+            className="min-h-[44px] text-xs font-bold gap-2 text-primary-foreground shadow-none"
           >
             {procesando ? (
               <>

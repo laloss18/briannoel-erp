@@ -93,7 +93,7 @@ export interface ActionSheetProps {
 
 export function ActionSheet({ open, titulo = "Opciones", items, onClose }: ActionSheetProps) {
   return (
-    <Modal open={open} titulo={titulo} onClose={onClose}>
+    <Modal open={open} title={titulo} onClose={onClose}>
       <ActionList items={items} onDone={onClose} />
     </Modal>
   );

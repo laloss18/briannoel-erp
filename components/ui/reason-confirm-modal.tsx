@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { FormActionBar } from "@/components/ui/form-action-bar";
 import { Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 
@@ -39,7 +39,7 @@ export function ReasonConfirmModal({
   confirmVariant = "danger",
 }: ReasonConfirmModalProps) {
   return (
-    <Modal open={open} titulo={title} onClose={onClose}>
+    <Modal open={open} title={title} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <Field label={fieldLabel} htmlFor={fieldId} hint={hint}>
           <Textarea
@@ -50,19 +50,15 @@ export function ReasonConfirmModal({
             placeholder={placeholder}
           />
         </Field>
-        <div className="flex gap-3">
-          <Button variant="secondary" className="flex-1" onClick={onClose}>
-            {cancelText}
-          </Button>
-          <Button
-            variant={confirmVariant}
-            className="flex-1"
-            disabled={processing}
-            onClick={onConfirm}
-          >
-            {confirmText}
-          </Button>
-        </div>
+        <FormActionBar
+          submitType="button"
+          submitVariant={confirmVariant}
+          cancelLabel={cancelText}
+          submitLabel={confirmText}
+          loading={processing}
+          onCancel={onClose}
+          onSubmit={onConfirm}
+        />
       </div>
     </Modal>
   );

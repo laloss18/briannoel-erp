@@ -1,8 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils/cn";
 
 export interface FilterSearchBarProps {
@@ -26,6 +25,8 @@ export interface FilterSearchBarProps {
   inputClassName?: string;
   /** Whether the filter button is disabled */
   filterDisabled?: boolean;
+  /** Optional custom action rendered inside the right end of the search bar */
+  rightAction?: ReactNode;
 }
 
 /**
@@ -43,6 +44,7 @@ export function FilterSearchBar({
   className,
   inputClassName,
   filterDisabled = false,
+  rightAction,
 }: FilterSearchBarProps) {
   const hasActiveFilters = activeFilterCount > 0;
   const computedFilterAriaLabel =
@@ -50,53 +52,73 @@ export function FilterSearchBar({
     (hasActiveFilters ? `Filtros (${activeFilterCount} activos)` : "Filtros");
 
   return (
-    <div className={cn("flex items-center gap-2 w-full", className)}>
-      {onOpenFilters && (
-        <Button
+    <div
+      className={cn(
+        "group relative flex items-center w-full min-h-[48px] h-12 rounded-full border border-border/80 bg-surface shadow-2xs hover:border-border-strong focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20 transition-all pl-3.5 pr-2 gap-2",
+        className,
+      )}
+    >
+      <Search
+        className="pointer-events-none h-4 w-4 shrink-0 text-muted transition-colors group-focus-within:text-primary"
+        aria-hidden="true"
+      />
+
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={searchAriaLabel}
+        className={cn(
+          "flex-1 min-w-0 bg-transparent border-0 outline-none text-sm font-medium text-foreground placeholder:text-muted focus:outline-none focus:ring-0 px-1",
+          inputClassName,
+        )}
+      />
+
+      {value.trim().length > 0 && (
+        <button
           type="button"
-          variant={hasActiveFilters ? "primary" : "secondary"}
-          size="md"
-          onClick={onOpenFilters}
-          disabled={filterDisabled}
-          aria-label={computedFilterAriaLabel}
-          title="Filtros avanzados"
-          className="relative shrink-0 h-12 w-12 min-h-[48px] p-0 flex items-center justify-center rounded-2xl shadow-2xs transition-all active:scale-95"
+          onClick={() => onChange("")}
+          aria-label="Limpiar búsqueda"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
         >
-          <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
-          {hasActiveFilters && (
-            <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary text-xs font-black text-white px-1 shadow-2xs border-2 border-surface">
-              {activeFilterCount}
-            </span>
-          )}
-        </Button>
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
       )}
 
-      <div className="relative flex-1 min-w-0">
-        <Search
-          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-          aria-hidden="true"
-        />
-        <Input
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          aria-label={searchAriaLabel}
-          className={cn(
-            "h-12 min-h-[48px] pl-10 pr-9 rounded-2xl border-border/70 bg-surface shadow-2xs text-sm font-medium transition-all focus:border-primary/50 focus:ring-2 focus:ring-primary/20",
-            inputClassName,
-          )}
-        />
-        {value.trim().length > 0 && (
+      {onOpenFilters && (
+        <>
+          <div className="h-5 w-[1px] bg-border/60 shrink-0" aria-hidden="true" />
+
           <button
             type="button"
-            onClick={() => onChange("")}
-            aria-label="Limpiar búsqueda"
-            className="absolute right-3 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded-full text-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+            onClick={onOpenFilters}
+            disabled={filterDisabled}
+            aria-label={computedFilterAriaLabel}
+            title={computedFilterAriaLabel}
+            className={cn(
+              "relative flex items-center justify-center h-8 min-h-[32px] px-2.5 rounded-full text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed shrink-0",
+              hasActiveFilters
+                ? "bg-primary text-primary-foreground shadow-2xs"
+                : "bg-surface-muted hover:bg-border/60 text-muted hover:text-foreground",
+            )}
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {hasActiveFilters && (
+              <span className="ml-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-surface text-primary text-xs font-bold px-1 leading-none">
+                {activeFilterCount}
+              </span>
+            )}
           </button>
-        )}
-      </div>
+        </>
+      )}
+
+      {rightAction && (
+        <>
+          <div className="h-5 w-[1px] bg-border/60 shrink-0" aria-hidden="true" />
+          {rightAction}
+        </>
+      )}
     </div>
   );
 }

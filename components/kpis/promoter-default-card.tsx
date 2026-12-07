@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { InfoHint } from "@/components/ui/info-hint";
+import { Select } from "@/components/ui/input";
 import { formatNumber } from "@/lib/utils/format";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import type { PromoterDefaultSummary } from "@/lib/domain/kpis";
@@ -93,26 +94,26 @@ export function PromoterDefaultCard({
         </div>
 
         <div className="flex items-center gap-2 text-xs">
-          <span className="text-muted flex items-center gap-1">
+          <span className="text-muted flex items-center gap-1 shrink-0">
             <ArrowUpDown className="h-3 w-3" aria-hidden />
             Ordenar por:
           </span>
-          <select
+          <Select
             value={sortOrder}
             onChange={(e) => setSortOrder(e.target.value as PromoterSortOrder)}
             aria-label="Ordenar promotores por"
-            className="rounded-lg border border-border bg-surface px-2 py-1 text-xs font-semibold text-foreground cursor-pointer"
+            className="w-auto min-h-[44px] h-11 text-xs font-semibold"
           >
             <option value="mora_desc">Mayor morosidad</option>
             <option value="cumplimiento_desc">Mayor cumplimiento</option>
             <option value="facturado_desc">Mayor facturado</option>
             <option value="pedidos_desc">Más pedidos</option>
-          </select>
+          </Select>
         </div>
       </div>
 
       <div className="flex items-center justify-between text-xs text-muted">
-        <span>
+        <span className="tabular-nums">
           Mostrando {visibleItems.length} de {promoters.length}{" "}
           {promoters.length === 1 ? "promotor" : "promotores"}
         </span>
@@ -131,7 +132,7 @@ export function PromoterDefaultCard({
                   <span className="font-semibold text-foreground text-sm sm:text-base">
                     {name}
                   </span>
-                  <span className="text-xs text-muted">
+                  <span className="text-xs font-mono tabular-nums text-muted">
                     {formatNumber(p.totalPedidos)} pedidos captados · Facturado{" "}
                     {formatRef(p.facturadoBaseUsd)}
                   </span>
@@ -140,6 +141,7 @@ export function PromoterDefaultCard({
                   <Badge
                     tone={isHighRisk ? "danger" : isMediumRisk ? "warning" : "success"}
                     size="sm"
+                    className="font-mono tabular-nums"
                   >
                     {isHighRisk ? (
                       <span className="flex items-center gap-1">
@@ -176,18 +178,18 @@ export function PromoterDefaultCard({
 
               <div className="grid grid-cols-3 gap-2 text-xs">
                 <div className="flex flex-col rounded-lg bg-surface-muted/60 p-2 text-center">
-                  <span className="text-[11px] text-muted">Al día / Pagados</span>
-                  <span className="font-semibold text-success">{formatNumber(p.pedidosAlDia)}</span>
+                  <span className="text-xs text-muted">Al día / Pagados</span>
+                  <span className="font-semibold font-mono tabular-nums text-success">{formatNumber(p.pedidosAlDia)}</span>
                 </div>
                 <div className="flex flex-col rounded-lg bg-surface-muted/60 p-2 text-center">
-                  <span className="text-[11px] text-muted">Vencidos (15-21d)</span>
-                  <span className="font-semibold text-warning">
+                  <span className="text-xs text-muted">Vencidos (15-21d)</span>
+                  <span className="font-semibold font-mono tabular-nums text-warning">
                     {formatNumber(p.pedidosVencidos)}
                   </span>
                 </div>
                 <div className="flex flex-col rounded-lg bg-surface-muted/60 p-2 text-center">
-                  <span className="text-[11px] text-muted">Morosos (+21d)</span>
-                  <span className="font-semibold text-danger">
+                  <span className="text-xs text-muted">Morosos (+21d)</span>
+                  <span className="font-semibold font-mono tabular-nums text-danger">
                     {formatNumber(p.pedidosMorosos)}
                   </span>
                 </div>
@@ -203,7 +205,7 @@ export function PromoterDefaultCard({
           size="sm"
           fullWidth
           onClick={() => setIsExpanded((v) => !v)}
-          className="mt-1 min-h-[38px] text-xs font-semibold gap-1.5"
+          className="mt-1 min-h-11 text-xs font-semibold gap-1.5"
         >
           {isExpanded ? (
             <>

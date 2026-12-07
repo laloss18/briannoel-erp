@@ -7,7 +7,7 @@ import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/badge";
-import { getShortOrderId } from "@/lib/domain/orders";
+import { formatOrderNumber } from "@/lib/domain/orders";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import { getPendingBalanceUsd, type Order, type Profile } from "@/types";
 
@@ -59,7 +59,7 @@ export function AssignCollectorModal({
   return (
     <Modal
       open={open}
-      titulo={currentCollectorId ? "Cambiar cobrador" : "Asignar cobrador"}
+      title={currentCollectorId ? "Cambiar cobrador" : "Asignar cobrador"}
       onClose={onClose}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">
@@ -67,8 +67,8 @@ export function AssignCollectorModal({
         <div className="flex flex-col gap-2 rounded-2xl border border-primary/20 bg-primary-soft/30 p-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="font-mono text-xs font-bold text-primary">
-                {getShortOrderId(order.id)}
+              <span className="font-mono tabular-nums text-xs font-bold text-primary">
+                {formatOrderNumber(order)}
               </span>
               {customerName ? (
                 <span className="text-xs font-semibold text-foreground truncate max-w-[180px]">
@@ -77,7 +77,7 @@ export function AssignCollectorModal({
               ) : null}
             </div>
             {pendingBalance > 0 ? (
-              <Badge tone="warning" className="text-[10px] font-bold">
+              <Badge tone="warning" size="sm" className="font-bold font-mono tabular-nums text-xs">
                 Por cobrar: {formatRef(pendingBalance)}
               </Badge>
             ) : null}

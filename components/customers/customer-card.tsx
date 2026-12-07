@@ -2,18 +2,21 @@
 
 import { memo } from "react";
 import Link from "next/link";
-import { MapPin } from "lucide-react";
+import { MapPin, Package } from "lucide-react";
 import { CardMenu, type CardAction } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ContactActions } from "@/components/ui/contact-actions";
 import { calculateCreditScore } from "@/lib/domain/credit-score";
-import { summarizeCustomer, type CustomerPortfolioSummary } from "@/lib/domain/customers";
+import {
+  isCustomerActive,
+  summarizeCustomer,
+  type CustomerPortfolioSummary,
+} from "@/lib/domain/customers";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import { formatNumber } from "@/lib/utils/format";
-import { DEBT_STATUS_LABELS, DEBT_STATUS_TONES } from "@/lib/utils/labels";
 import type { Customer, Order, Zone } from "@/types";
-import { CreditScoreStars } from "./credit-score-stars";
+import { CreditScoreRing } from "./credit-score-ring";
 import { PhotoThumbnail } from "./photo-thumbnail";
 
 export interface CustomerCardProps {
@@ -55,12 +58,18 @@ export const CustomerCard = memo(function CustomerCard({
   const summary = activeSummary ?? summarizeCustomer(cliente.id, pedidos);
   const score = scoreProp ?? calculateCreditScore(cliente.id, pedidos);
   const isNewCustomer = summary.pedidos === 0;
+  const isActive = isCustomerActive(cliente, summary);
 
-  const hasNoRecentOrders =
-    cliente.activo &&
-    !isNewCustomer &&
-    summary.diasUltimoPedido !== null &&
-    summary.diasUltimoPedido > 15;
+  const hasWalletBalance = Boolean(cliente.saldo_a_favor_usd && cliente.saldo_a_favor_usd > 0);
+  const hasActiveDebt =
+    summary.deudaEstado === "vencido" ||
+    summary.deudaEstado === "pagando" ||
+    summary.deudaEstado === "pendiente";
+  const zoneName = zona?.nombre?.trim() ?? "";
+  const addressText = (cliente.direccion ?? "").trim();
+  const showZonePrefix =
+    Boolean(zoneName) &&
+    !addressText.toLowerCase().includes(zoneName.toLowerCase());
 
   return (
     <Card
@@ -74,39 +83,28 @@ export const CustomerCard = memo(function CustomerCard({
             className="flex min-w-0 flex-1 items-start gap-3"
           >
             <PhotoThumbnail
-              path={cliente.foto_fachada}
-              className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-xl border border-border/70 shadow-2xs mt-0.5 object-cover"
+              path={cliente.foto_fachada || cliente.foto_cliente || cliente.foto_identidad || null}
+              alt={`Foto de ${cliente.nombre}`}
+              className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-xl border border-border/70 shadow-2xs mt-0.5"
             />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="truncate text-base sm:text-lg font-bold text-foreground tracking-[-0.01em] group-hover:text-primary transition-colors">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                <span className="text-sm sm:text-base font-bold text-foreground tracking-[-0.01em] group-hover:text-primary transition-colors break-words">
                   {cliente.nombre}
                 </span>
-                {!cliente.activo ? (
+                {!isActive ? (
                   <Badge tone="neutral" size="sm" className="shrink-0 text-xs">
                     Inactivo
-                  </Badge>
-                ) : hasNoRecentOrders ? (
-                  <Badge tone="warning" size="sm" className="shrink-0 text-xs">
-                    Sin compras
-                  </Badge>
-                ) : null}
-                {cliente.saldo_a_favor_usd && cliente.saldo_a_favor_usd > 0 ? (
-                  <Badge tone="success" size="sm" className="shrink-0 text-xs">
-                    <span className="hidden xs:inline">A favor </span>
-                    {formatearRef(cliente.saldo_a_favor_usd)}
                   </Badge>
                 ) : null}
               </div>
 
-              <p className="flex items-center gap-1.5 truncate text-xs text-muted font-medium">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-subtle" aria-hidden />
-                <span className="truncate">
-                  {zona ? (
+              <p className="flex items-start gap-1.5 text-xs text-muted font-medium leading-snug break-words">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-subtle mt-0.5" aria-hidden />
+                <span>
+                  {showZonePrefix && zona ? (
                     <strong className="text-foreground/90 font-semibold">{zona.nombre} · </strong>
-                  ) : (
-                    ""
-                  )}
+                  ) : null}
                   {cliente.direccion}
                 </span>
               </p>
@@ -114,37 +112,77 @@ export const CustomerCard = memo(function CustomerCard({
           </Link>
 
           {menuItems.length > 0 ? (
-            <CardMenu items={menuItems} className="-mr-1 -mt-1 shrink-0" />
+            <CardMenu items={menuItems} className="-mr-1 -mt-1 min-h-[44px] min-w-[44px] shrink-0" />
           ) : null}
         </div>
 
-        <Link
-          href={`/clientes/${cliente.id}`}
-          className="flex items-center justify-between gap-2 pt-2 border-t border-border/60 text-xs"
-        >
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <CreditScoreStars score={score} size="sm" />
-            <span className="text-muted/50 hidden xs:inline">·</span>
-            <span className="text-muted text-xs font-semibold truncate">
-              {isNewCustomer
-                ? "Sin pedidos"
-                : `${formatNumber(summary.pedidos)} ${summary.pedidos === 1 ? "pedido" : "pedidos"}`}
-            </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <CreditScoreRing
+              score={score}
+              ordersCount={summary.pedidos}
+              daysSinceLastOrder={summary.diasUltimoPedido}
+            />
+            <Link
+              href={`/clientes/${cliente.id}`}
+              className="inline-flex min-h-[44px] sm:min-h-0 items-center"
+            >
+              <Badge
+                tone={isNewCustomer ? "neutral" : "primary"}
+                size="sm"
+                className="gap-1 py-0.5 px-2 text-xs font-semibold whitespace-nowrap hover:opacity-90 transition-opacity"
+              >
+                <Package className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {isNewCustomer ? (
+                  <span>Sin pedidos</span>
+                ) : (
+                  <span>
+                    <span className="font-mono font-bold tabular-nums">
+                      {formatNumber(summary.pedidos)}
+                    </span>{" "}
+                    {summary.pedidos === 1 ? "pedido" : "pedidos"}
+                  </span>
+                )}
+              </Badge>
+            </Link>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-            {summary.deudaEstado ? (
-              <Badge tone={DEBT_STATUS_TONES[summary.deudaEstado]} size="sm" className="shrink-0 py-0.5 px-2">
-                {DEBT_STATUS_LABELS[summary.deudaEstado]}
-              </Badge>
-            ) : null}
-            {verMontos && summary.deudaUsd > 0 ? (
-              <span className="font-extrabold text-danger text-xs sm:text-sm pl-0.5 sm:pl-1 whitespace-nowrap">
-                {formatearRef(summary.deudaUsd)}
-              </span>
-            ) : null}
-          </div>
-        </Link>
+          {hasWalletBalance || hasActiveDebt ? (
+            <Link
+              href={`/clientes/${cliente.id}`}
+              className="flex min-h-[44px] sm:min-h-0 flex-wrap items-center justify-end gap-1.5 ml-auto"
+            >
+              {hasWalletBalance ? (
+                <Badge
+                  tone="success"
+                  size="sm"
+                  className="shrink-0 py-0.5 px-2 text-xs font-bold whitespace-nowrap gap-1"
+                >
+                  <span>Billetera</span>
+                  {verMontos ? (
+                    <span className="font-extrabold tabular-nums">
+                      {formatearRef(cliente.saldo_a_favor_usd!)}
+                    </span>
+                  ) : null}
+                </Badge>
+              ) : null}
+              {hasActiveDebt ? (
+                <Badge
+                  tone={summary.deudaEstado === "vencido" ? "danger" : "warning"}
+                  size="sm"
+                  className="shrink-0 py-0.5 px-2 text-xs font-bold whitespace-nowrap gap-1"
+                >
+                  <span>Deuda</span>
+                  {verMontos && summary.deudaUsd > 0 ? (
+                    <span className="font-extrabold tabular-nums">
+                      {formatearRef(summary.deudaUsd)}
+                    </span>
+                  ) : null}
+                </Badge>
+              ) : null}
+            </Link>
+          ) : null}
+        </div>
 
         <ContactActions
           nombre={cliente.nombre}

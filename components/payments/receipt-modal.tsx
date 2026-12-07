@@ -11,7 +11,7 @@ import { buildWhatsAppUrl } from "@/lib/utils/contact";
 import { formatDateTime, formatVes } from "@/lib/utils/format";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import { PAYMENT_METHOD_LABELS } from "@/lib/utils/labels";
-import { getShortId } from "@/lib/domain/orders";
+import { formatOrderNumber, getShortId } from "@/lib/domain/orders";
 import type { Customer, Payment, Order } from "@/types";
 
 export interface ReceiptModalProps {
@@ -74,7 +74,7 @@ export function ReceiptModal({
   }
 
   return (
-    <Modal open={isOpen} titulo="Comprobante de Cobro" onClose={onClose} className="max-w-md">
+    <Modal open={isOpen} title="Comprobante de Cobro" onClose={onClose} className="max-w-md">
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between border-b border-border/60 pb-3">
           <div className="flex items-center gap-2">
@@ -93,11 +93,11 @@ export function ReceiptModal({
           <div className="flex items-baseline justify-between border-b border-border/50 pb-3">
             <span className="text-xs font-medium text-muted">Monto cobrado</span>
             <div className="text-right">
-              <div className="text-xl font-extrabold text-foreground tracking-tight">
+              <div className="text-xl font-extrabold font-mono tabular-nums text-foreground tracking-tight">
                 {formatRef(payment.monto_usd)}
               </div>
               {payment.tasa_aplicada > 0 ? (
-                <div className="text-xs font-semibold text-muted">
+                <div className="text-xs font-semibold font-mono tabular-nums text-muted">
                   {formatVes(
                     payment.moneda === "VES"
                       ? payment.monto
@@ -116,7 +116,9 @@ export function ReceiptModal({
             </div>
             <div className="flex justify-between">
               <span className="text-muted">Pedido:</span>
-              <span className="font-mono font-semibold">{getShortId(payment.pedido_id)}</span>
+              <span className="font-mono tabular-nums font-semibold">
+                {order ? formatOrderNumber(order) : getShortId(payment.pedido_id)}
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted">Método:</span>
@@ -164,7 +166,7 @@ export function ReceiptModal({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Enviar por WhatsApp"
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-success px-4 py-2.5 text-xs font-bold text-white transition-opacity hover:opacity-90 active:scale-[0.99]"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-success px-4 py-2.5 text-xs font-bold text-success-foreground transition-opacity hover:opacity-90 active:scale-[0.99]"
             >
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               <span>Enviar por WhatsApp</span>

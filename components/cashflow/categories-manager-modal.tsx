@@ -1,9 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Tag, Check, X, Shield } from "lucide-react";
+import { Check, Pencil, Plus, Tag, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
+import { CapsuleToggle } from "@/components/ui/capsule-toggle";
+import { FilterSearchBar } from "@/components/ui/filter-search-bar";
+import { Input, Select } from "@/components/ui/input";
+import { SheetDrawer } from "@/components/ui/sheet-drawer";
+import { cn } from "@/lib/utils/cn";
 import type { CashCategory } from "@/types";
 import type { CreateCategoryInput } from "@/lib/data/provider";
 
@@ -23,6 +27,8 @@ export function CategoriesManagerModal({
   onUpdateCategory,
 }: CategoriesManagerModalProps) {
   const [filterType, setFilterType] = useState<"todos" | "egreso" | "ingreso">("todos");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showNewForm, setShowNewForm] = useState(false);
   const [newCatName, setNewCatName] = useState("");
   const [newCatType, setNewCatType] = useState<"egreso" | "ingreso">("egreso");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -30,9 +36,14 @@ export function CategoriesManagerModal({
   const [editName, setEditName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const displayedCategories = categories.filter((c) => {
-    if (filterType === "todos") return true;
-    return c.tipo === filterType;
+  const activeCategories = categories.filter((c) => c.activo);
+
+  const displayedCategories = activeCategories.filter((c) => {
+    if (filterType !== "todos" && c.tipo !== filterType) return false;
+    if (searchQuery.trim()) {
+      return c.nombre.toLowerCase().includes(searchQuery.trim().toLowerCase());
+    }
+    return true;
   });
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -50,6 +61,7 @@ export function CategoriesManagerModal({
         tipo: newCatType,
       });
       setNewCatName("");
+      setShowNewForm(false);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error al crear la categoría.");
     } finally {
@@ -75,212 +87,227 @@ export function CategoriesManagerModal({
     }
   };
 
-  const handleToggleActive = async (cat: CashCategory) => {
+  const handleDeleteCategory = async (cat: CashCategory) => {
     try {
       await onUpdateCategory(cat.id, {
         nombre: cat.nombre,
-        activo: !cat.activo,
+        activo: false,
       });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Error al cambiar estado.");
+      setError(err instanceof Error ? err.message : "Error al eliminar categoría.");
     }
   };
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Categorías de Tesorería"
-    >
-      <div className="flex flex-col gap-4">
+    <SheetDrawer open={open} onClose={onClose} title="Categorías de Tesorería" className="max-w-md">
+      <div className="flex flex-col gap-3 p-4 sm:p-5">
         {error && (
-          <div className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs font-semibold text-danger">
+          <div className="rounded-xl border border-danger-border bg-danger-soft p-3 text-xs font-semibold text-danger">
             {error}
           </div>
         )}
 
-        {/* Formulario Nueva Categoría */}
-        <form onSubmit={handleCreate} className="rounded-xl border border-border/80 bg-surface-muted/40 p-3 flex flex-col gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
-            Nueva Categoría
-          </span>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              value={newCatName}
-              onChange={(e) => setNewCatName(e.target.value)}
-              placeholder="Ej. Peajes, Alquiler Galpón..."
-              className="flex-1 rounded-xl border border-border/80 bg-surface px-3 py-2 text-xs font-semibold text-foreground focus:border-primary focus:outline-none"
-            />
-            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
-              <select
-                value={newCatType}
-                onChange={(e) => setNewCatType(e.target.value as "egreso" | "ingreso")}
-                className="rounded-xl border border-border/80 bg-surface px-2.5 py-2 text-xs font-semibold text-foreground focus:border-primary focus:outline-none"
-              >
-                <option value="egreso">Egreso (Gasto)</option>
-                <option value="ingreso">Ingreso</option>
-              </select>
-              <Button
-                type="submit"
-                variant="primary"
-                size="sm"
-                disabled={isSubmitting || !newCatName.trim()}
-                className="gap-1 text-xs justify-center h-9 sm:h-auto font-bold"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden />
-                <span>Guardar</span>
-              </Button>
+        {/* Barra de Búsqueda con botón + integrado */}
+        <FilterSearchBar
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Buscar categoría..."
+          searchAriaLabel="Buscar categoría"
+          rightAction={
+            <button
+              type="button"
+              onClick={() => setShowNewForm((prev) => !prev)}
+              aria-label="Nueva categoría"
+              title="Nueva categoría"
+              aria-expanded={showNewForm}
+              className={cn(
+                "flex h-8 w-8 min-h-[32px] min-w-[32px] shrink-0 items-center justify-center rounded-full transition-all cursor-pointer active:scale-95",
+                showNewForm
+                  ? "bg-surface-muted text-foreground hover:bg-border/60"
+                  : "bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90",
+              )}
+            >
+              <Plus
+                className={cn("h-4 w-4 transition-transform duration-150", showNewForm && "rotate-45")}
+                aria-hidden
+              />
+            </button>
+          }
+        />
+
+        {/* Formulario Nueva Categoría Colapsable */}
+        {showNewForm && (
+          <form
+            onSubmit={handleCreate}
+            className="rounded-2xl bg-surface-muted/50 p-3 flex flex-col gap-2.5 animate-in fade-in-0 duration-150"
+          >
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Input
+                type="text"
+                autoFocus
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                placeholder="Ej. Peajes, Alquiler Galpón..."
+                className="flex-1 min-h-[44px] h-11 border border-border/80 bg-surface px-3 text-xs font-semibold"
+              />
+              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+                <Select
+                  value={newCatType}
+                  onChange={(e) => setNewCatType(e.target.value as "egreso" | "ingreso")}
+                  aria-label="Tipo de categoría"
+                  className="min-h-[44px] h-11 border border-border/80 bg-surface px-3 text-xs font-semibold"
+                >
+                  <option value="egreso">Egreso</option>
+                  <option value="ingreso">Ingreso</option>
+                </Select>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={isSubmitting || !newCatName.trim()}
+                  className="w-full sm:w-auto min-h-[44px]"
+                >
+                  Guardar
+                </Button>
+              </div>
             </div>
-          </div>
-        </form>
+          </form>
+        )}
 
         {/* Filtros de Categorías */}
-        <div className="flex items-center gap-1.5 border-b border-border/80 pb-2">
-          <button
-            type="button"
-            onClick={() => setFilterType("todos")}
-            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-              filterType === "todos"
-                ? "bg-foreground text-surface"
-                : "text-muted hover:bg-surface-muted hover:text-foreground"
-            }`}
-          >
-            Todas ({categories.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterType("egreso")}
-            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-              filterType === "egreso"
-                ? "bg-foreground text-surface"
-                : "text-muted hover:bg-surface-muted hover:text-foreground"
-            }`}
-          >
-            Egresos ({categories.filter((c) => c.tipo === "egreso").length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterType("ingreso")}
-            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-              filterType === "ingreso"
-                ? "bg-foreground text-surface"
-                : "text-muted hover:bg-surface-muted hover:text-foreground"
-            }`}
-          >
-            Ingresos ({categories.filter((c) => c.tipo === "ingreso").length})
-          </button>
-        </div>
+        <CapsuleToggle
+          size="sm"
+          fullWidth
+          value={filterType}
+          onChange={(v) => setFilterType(v as "todos" | "egreso" | "ingreso")}
+          options={[
+            { value: "todos", label: `Todas (${activeCategories.length})` },
+            {
+              value: "egreso",
+              label: `Egresos (${activeCategories.filter((c) => c.tipo === "egreso").length})`,
+            },
+            {
+              value: "ingreso",
+              label: `Ingresos (${activeCategories.filter((c) => c.tipo === "ingreso").length})`,
+            },
+          ]}
+        />
 
-        {/* Lista de Categorías */}
-        <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
-          {displayedCategories.map((cat) => {
-            const isEditing = editingId === cat.id;
+        {/* Lista Compacta de Categorías */}
+        <div className="h-[280px] overflow-y-auto flex flex-col gap-1.5 pr-1">
+          {displayedCategories.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted">
+              No se encontraron categorías coincidentes.
+            </p>
+          ) : (
+            displayedCategories.map((cat) => {
+              const isEditing = editingId === cat.id;
+              const isIngreso = cat.tipo === "ingreso";
+              const isEgreso = cat.tipo === "egreso";
 
-            return (
-              <div
-                key={cat.id}
-                className="flex flex-col gap-2 rounded-xl border border-border/80 bg-surface p-3 transition-colors"
-              >
-                {/* Fila 1: Icono + Nombre completo + Badges */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-muted mt-0.5">
-                      <Tag className="h-3.5 w-3.5" aria-hidden />
+              return (
+                <div
+                  key={cat.id}
+                  className="flex min-h-[52px] items-center justify-between gap-2.5 rounded-2xl border border-border/60 bg-surface px-3 py-2 transition-colors hover:border-border"
+                >
+                  {isEditing ? (
+                    <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                      <Input
+                        type="text"
+                        autoFocus
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleSaveEdit(cat);
+                          }
+                        }}
+                        className="min-h-[44px] h-11 rounded-xl border border-primary bg-surface px-3 text-xs font-bold w-full min-w-0 flex-1 ring-1 ring-primary/20"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveEdit(cat)}
+                        aria-label="Guardar nombre"
+                        title="Guardar nombre"
+                        className="flex min-h-[44px] min-w-[44px] h-11 w-11 shrink-0 items-center justify-center rounded-xl text-success hover:bg-success-soft cursor-pointer"
+                      >
+                        <Check className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        aria-label="Cancelar edición"
+                        title="Cancelar"
+                        className="flex min-h-[44px] min-w-[44px] h-11 w-11 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-surface-muted cursor-pointer"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
                     </div>
-
-                    {isEditing ? (
-                      <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                        <input
-                          type="text"
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          className="rounded-lg border border-primary bg-surface px-2.5 py-1.5 text-xs font-bold text-foreground w-full focus:outline-none ring-1 ring-primary/20"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSaveEdit(cat)}
-                          className="p-1.5 text-emerald-600 hover:bg-emerald-500/10 rounded-lg cursor-pointer"
-                          title="Guardar nombre"
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div
+                          className={cn(
+                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+                            isIngreso
+                              ? "bg-success-soft text-success"
+                              : isEgreso
+                                ? "bg-danger-soft text-danger"
+                                : "bg-surface-muted text-muted",
+                          )}
                         >
-                          <Check className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingId(null)}
-                          className="p-1.5 text-muted hover:bg-surface-muted rounded-lg cursor-pointer"
-                          title="Cancelar"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`text-xs sm:text-sm font-bold break-words ${
-                              cat.activo ? "text-foreground" : "text-muted line-through"
-                            }`}
-                          >
+                          <Tag className="h-4 w-4" aria-hidden />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-foreground leading-snug break-words">
                             {cat.nombre}
                           </span>
-                          {cat.es_sistema && (
-                            <span
-                              className="inline-flex items-center gap-0.5 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted"
-                              title="Categoría base del sistema"
-                            >
-                              <Shield className="h-2.5 w-2.5" />
-                              Sistema
-                            </span>
-                          )}
+                          <span
+                            className={cn(
+                              "block text-xs font-semibold leading-tight mt-0.5",
+                              isIngreso ? "text-success" : isEgreso ? "text-danger" : "text-muted",
+                            )}
+                          >
+                            {isEgreso ? "Egreso" : isIngreso ? "Ingreso" : "Ambos"}
+                          </span>
                         </div>
-                        <span className="text-[11px] text-muted capitalize block mt-0.5">
-                          Tipo:{" "}
-                          {cat.tipo === "egreso"
-                            ? "Egreso (Gasto)"
-                            : cat.tipo === "ingreso"
-                              ? "Ingreso"
-                              : "Ambos"}
-                        </span>
                       </div>
-                    )}
-                  </div>
-                </div>
 
-                {/* Fila 2: Barra de acciones con áreas táctiles cómodas */}
-                {!isEditing && (
-                  <div className="flex items-center justify-end gap-2 pt-1.5 border-t border-border/50">
-                    <button
-                      type="button"
-                      onClick={() => handleStartEdit(cat)}
-                      className="text-xs font-semibold text-primary hover:underline px-2 py-1 rounded-md cursor-pointer"
-                    >
-                      Renombrar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleActive(cat)}
-                      className={`text-xs font-semibold rounded-lg px-2.5 py-1 cursor-pointer transition-colors ${
-                        cat.activo
-                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/25"
-                          : "bg-surface-muted text-muted hover:text-foreground"
-                      }`}
-                    >
-                      {cat.activo ? "Activa" : "Inactiva"}
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEdit(cat)}
+                          aria-label={`Editar ${cat.nombre}`}
+                          title="Editar categoría"
+                          className="flex min-h-[44px] min-w-[44px] h-11 w-11 items-center justify-center rounded-xl text-muted hover:text-primary hover:bg-primary/10 active:scale-95 transition-colors cursor-pointer"
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCategory(cat)}
+                          aria-label={`Eliminar ${cat.nombre}`}
+                          title="Eliminar categoría"
+                          className="flex min-h-[44px] min-w-[44px] h-11 w-11 items-center justify-center rounded-xl text-muted hover:text-danger hover:bg-danger-soft active:scale-95 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
 
-        <div className="flex justify-end pt-2 border-t border-border/60">
-          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+        <div className="pt-3 border-t border-border/60">
+          <Button type="button" variant="secondary" size="md" fullWidth onClick={onClose}>
             Cerrar
           </Button>
         </div>
       </div>
-    </Modal>
+    </SheetDrawer>
   );
 }

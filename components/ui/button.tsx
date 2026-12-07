@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils/cn";
 
 type Variant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "success";
@@ -6,17 +7,17 @@ type Size = "sm" | "md" | "lg" | "compact";
 
 const VARIANT_CLASSES: Record<Variant, string> = {
   primary:
-    "bg-primary text-primary-foreground shadow-[0_8px_20px_-10px_rgba(37,99,235,0.85)] hover:bg-primary-dark active:bg-primary-dark",
+    "bg-primary text-primary-foreground shadow-soft hover:bg-primary-hover active:bg-primary-active",
   secondary:
-    "bg-surface text-foreground border border-border/80 shadow-soft hover:bg-surface-muted active:bg-surface-muted",
+    "bg-surface text-foreground border border-border/90 shadow-soft hover:bg-surface-muted active:bg-surface-muted",
   outline:
-    "bg-primary-soft text-primary border border-primary/20 hover:bg-[#dbe8ff] active:bg-[#dbe8ff]",
+    "bg-primary-soft text-primary border border-primary-border/80 hover:bg-primary-border/50 active:bg-primary-border/50",
   ghost:
     "bg-transparent text-muted hover:bg-surface-muted hover:text-foreground active:bg-surface-muted",
   danger:
-    "bg-danger text-white shadow-[0_8px_20px_-10px_rgba(185,28,28,0.85)] hover:brightness-110 active:brightness-95",
+    "bg-danger text-danger-foreground shadow-soft hover:brightness-110 active:brightness-95",
   success:
-    "bg-success text-white shadow-[0_8px_20px_-10px_rgba(15,122,61,0.85)] hover:brightness-110 active:brightness-95",
+    "bg-success text-success-foreground shadow-soft hover:brightness-110 active:brightness-95",
 };
 
 const SIZE_CLASSES: Record<Size, string> = {
@@ -30,21 +31,30 @@ export interface ButtonProps extends ComponentProps<"button"> {
   variant?: Variant;
   size?: Size;
   fullWidth?: boolean;
+  isLoading?: boolean;
+  loading?: boolean;
 }
 
 export function Button({
   variant = "primary",
   size = "md",
   fullWidth = false,
+  isLoading = false,
+  loading = false,
+  disabled,
   className,
   type = "button",
+  children,
   ...props
 }: ButtonProps) {
+  const busy = isLoading || loading;
   return (
     <button
       type={type}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
       className={cn(
-        "inline-flex cursor-pointer select-none items-center justify-center rounded-[var(--radius-button)] font-bold tracking-[-0.01em]",
+        "inline-flex cursor-pointer select-none items-center justify-center rounded-[var(--radius-control)] font-bold tracking-[-0.01em]",
         "transition-[background-color,border-color,color,box-shadow,transform,filter] duration-160 ease-out",
         "active:scale-[0.98] motion-reduce:transform-none",
         "disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100",
@@ -55,6 +65,9 @@ export function Button({
         className,
       )}
       {...props}
-    />
+    >
+      {busy ? <Spinner className="h-4 w-4 shrink-0" /> : null}
+      {children}
+    </button>
   );
 }

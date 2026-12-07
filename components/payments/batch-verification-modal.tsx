@@ -37,7 +37,7 @@ export function BatchVerificationModal({
   const onConfirm = onConfirmProp ?? onConfirmar ?? (() => {});
   const { formatRef } = useCurrencyRef();
   return (
-    <Modal open={open} titulo="Confirmar verificación masiva" onClose={onClose}>
+    <Modal open={open} title="Confirmar verificación masiva" onClose={onClose}>
       <div className="space-y-4">
         <div className="flex items-start gap-3 rounded-2xl bg-primary-soft/30 p-3.5 border border-primary/20">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
@@ -55,7 +55,7 @@ export function BatchVerificationModal({
 
         <div className="rounded-xl border border-border/70 bg-surface-muted/60 p-3 flex items-center justify-between">
           <span className="text-xs font-medium text-muted">Monto total a conciliar:</span>
-          <span className="text-base font-extrabold text-foreground">{formatRef(totalUsd)}</span>
+          <span className="text-base font-extrabold font-mono tabular-nums text-foreground">{formatRef(totalUsd)}</span>
         </div>
 
         <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2">
@@ -71,10 +71,10 @@ export function BatchVerificationModal({
 
           <Button
             type="button"
-            variant="primary"
+            variant="success"
             disabled={isProcessing}
             onClick={onConfirm}
-            className="min-h-[44px] text-xs font-bold gap-2 bg-success hover:bg-success/90 text-white shadow-sm"
+            className="min-h-[44px] text-xs font-bold gap-2 text-success-foreground"
           >
             {isProcessing ? (
               <>

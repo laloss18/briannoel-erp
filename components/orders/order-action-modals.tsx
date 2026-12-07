@@ -48,6 +48,11 @@ const DeleteOrderModal = dynamic(
   { ssr: false },
 );
 
+const OrderReturnModal = dynamic(
+  () => import("@/components/orders/modals/order-return-modal").then((m) => m.OrderReturnModal),
+  { ssr: false },
+);
+
 export interface OrderActionModalsProps {
   actions: OrderActionsController;
   getCustomerName: (id: string) => string;
@@ -102,12 +107,6 @@ export function OrderActionModals({
         open={Boolean(orderForPayment)}
         title="Registrar Cobro"
         onClose={() => setOrderForPayment(null)}
-        headerExtra={
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-black">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Cobro</span>
-          </div>
-        }
       >
         {orderForPayment ? (
           <PaymentForm
@@ -126,6 +125,7 @@ export function OrderActionModals({
         <DeleteOrderModal
           open={Boolean(orderToDelete)}
           orderId={orderToDelete.id}
+          orderNumber={orderToDelete.numero_pedido}
           customerName={getCustomerName(orderToDelete.cliente_id)}
           error={deleteError}
           onConfirm={() => void confirmDelete(onDeleted)}
@@ -204,6 +204,19 @@ export function OrderActionModals({
             setManualCloseReason("");
           }}
           processing={processing}
+        />
+      ) : null}
+      {actions.orderForReturn ? (
+        <OrderReturnModal
+          open={Boolean(actions.orderForReturn)}
+          order={actions.orderForReturn}
+          customer={null}
+          currentUserId={collectors[0]?.id ?? ""}
+          onSuccess={async () => {
+            actions.closeReturnModal();
+            await onPaymentSaved?.();
+          }}
+          onClose={actions.closeReturnModal}
         />
       ) : null}
     </>

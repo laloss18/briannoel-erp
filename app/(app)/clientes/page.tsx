@@ -1,21 +1,32 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { MapPin, Plus, Users } from "lucide-react";
 import { CustomerCard } from "@/components/customers/customer-card";
+import { CreditScoreRing } from "@/components/customers/credit-score-ring";
+import { CardMenu } from "@/components/ui/action-menu";
 import { ActiveFilterChipsBar } from "@/components/ui/active-filter-chips-bar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CapsuleToggle } from "@/components/ui/capsule-toggle";
+import { DataLedgerTable } from "@/components/ui/data-ledger-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { FilterSearchBar } from "@/components/ui/filter-search-bar";
+import { FormActionBar } from "@/components/ui/form-action-bar";
 import { Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen } from "@/components/ui/spinner";
+import {
+  ViewModeToggle,
+  useResponsiveViewMode,
+} from "@/components/ui/view-mode-toggle";
 import { ZoneMultiSelect } from "@/components/ui/zone-multi-select";
+import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import { formatNumber } from "@/lib/utils/format";
 import { DEUDA_ESTADO_LABELS } from "@/lib/utils/labels";
-import type { DeudaEstado } from "@/types";
+import type { Customer, DeudaEstado } from "@/types";
 import {
   type CustomerSortOrder,
   DEBT_STATUSES,
@@ -38,6 +49,8 @@ const Modal = dynamic(
 );
 
 export default function ClientesPage() {
+  const { viewMode, effectiveMode, setViewMode } = useResponsiveViewMode("cards");
+  const { formatRef } = useCurrencyRef();
   const {
     user,
     router,
@@ -86,8 +99,9 @@ export default function ClientesPage() {
         subtitle={`${formatNumber(results.length)} en tu cartera`}
         action={
           <div className="hidden md:flex items-center gap-2">
+            <ViewModeToggle value={viewMode} onChange={setViewMode} />
             {canManageZones ? (
-              <Button variant="secondary" size="sm" onClick={() => router.push("/mas/zonas")}>
+              <Button variant="secondary" size="sm" onClick={() => router.push("/zonas")}>
                 <MapPin className="h-4 w-4" aria-hidden />
                 Zonas
               </Button>
@@ -119,10 +133,10 @@ export default function ClientesPage() {
 
         <CapsuleToggle
           size="sm"
+          fullWidth
           options={STATUS_FILTERS.map((f) => ({ value: f.id, label: f.label }))}
           value={statusFilter}
           onChange={(val) => setStatusFilter(val as StatusFilter)}
-          className="w-full justify-center"
         />
       </div>
 
@@ -146,21 +160,130 @@ export default function ClientesPage() {
         />
       ) : (
         <>
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {paginatedCustomers.map((customer) => (
-              <li key={customer.id}>
-                <CustomerCard
-                  customer={customer}
-                  orders={ordersByCustomer.get(customer.id) ?? []}
-                  summary={summariesByCustomer.get(customer.id)}
-                  score={scoresByCustomer.get(customer.id)}
-                  zone={customer.zona_id ? (zonesMap.get(customer.zona_id) ?? null) : null}
-                  showAmounts={showAmounts}
-                  menuItems={buildCustomerMenu(customer)}
-                />
-              </li>
-            ))}
-          </ul>
+          {effectiveMode === "table" ? (
+            <DataLedgerTable<Customer>
+              ariaLabel="Tabla de clientes"
+              rows={paginatedCustomers}
+              getRowKey={(c) => c.id}
+              onRowClick={(c) => router.push(`/clientes/${c.id}`)}
+              columns={[
+                {
+                  key: "cliente",
+                  header: "Cliente",
+                  render: (c) => (
+                    <Link
+                      href={`/clientes/${c.id}`}
+                      className="font-bold text-foreground hover:text-primary transition-colors"
+                    >
+                      {c.nombre}
+                    </Link>
+                  ),
+                },
+                {
+                  key: "zona",
+                  header: "Zona / Dirección",
+                  render: (c) => {
+                    const zone = c.zona_id ? zonesMap.get(c.zona_id) : null;
+                    return (
+                      <span className="text-muted">
+                        {zone ? <strong className="text-foreground font-semibold">{zone.nombre} · </strong> : null}
+                        {c.direccion}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: "score",
+                  header: "Score",
+                  render: (c) => {
+                    const sum = summariesByCustomer.get(c.id);
+                    const sc = scoresByCustomer.get(c.id) ?? 50;
+                    return (
+                      <CreditScoreRing
+                        score={sc}
+                        ordersCount={sum?.pedidos ?? 0}
+                        daysSinceLastOrder={sum?.diasUltimoPedido ?? null}
+                      />
+                    );
+                  },
+                },
+                {
+                  key: "pedidos",
+                  header: "Pedidos",
+                  align: "right",
+                  render: (c) => {
+                    const sum = summariesByCustomer.get(c.id);
+                    return (
+                      <span className="font-mono tabular-nums font-semibold text-foreground">
+                        {formatNumber(sum?.pedidos ?? 0)}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: "estado_financiero",
+                  header: "Cartera",
+                  align: "right",
+                  render: (c) => {
+                    const sum = summariesByCustomer.get(c.id);
+                    const hasDebt =
+                      sum &&
+                      (sum.deudaEstado === "vencido" ||
+                        sum.deudaEstado === "pagando" ||
+                        sum.deudaEstado === "pendiente");
+                    return (
+                      <div className="flex items-center justify-end gap-1.5">
+                        {c.saldo_a_favor_usd && c.saldo_a_favor_usd > 0 ? (
+                          <Badge tone="success" size="sm">
+                            Billetera {showAmounts ? formatRef(c.saldo_a_favor_usd) : ""}
+                          </Badge>
+                        ) : null}
+                        {hasDebt && sum ? (
+                          <Badge
+                            tone={sum.deudaEstado === "vencido" ? "danger" : "warning"}
+                            size="sm"
+                          >
+                            Deuda {showAmounts && sum.deudaUsd > 0 ? formatRef(sum.deudaUsd) : ""}
+                          </Badge>
+                        ) : (
+                          <span className="text-muted">Al día</span>
+                        )}
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: "acciones",
+                  header: "Acción",
+                  align: "right",
+                  render: (c) => (
+                    <div className="flex items-center justify-end">
+                      <CardMenu
+                        items={buildCustomerMenu(c)}
+                        className="min-h-[44px] min-w-[44px]"
+                      />
+                    </div>
+                  ),
+                },
+              ]}
+            />
+          ) : (
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {paginatedCustomers.map((customer) => (
+                <li key={customer.id}>
+                  <CustomerCard
+                    customer={customer}
+                    orders={ordersByCustomer.get(customer.id) ?? []}
+                    summary={summariesByCustomer.get(customer.id)}
+                    score={scoresByCustomer.get(customer.id)}
+                    zone={customer.zona_id ? (zonesMap.get(customer.zona_id) ?? null) : null}
+                    showAmounts={showAmounts}
+                    menuItems={buildCustomerMenu(customer)}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
           {hasMoreCustomers ? (
             <div ref={customersSentinelRef} className="flex justify-center pt-2">
               <Button
@@ -179,7 +302,7 @@ export default function ClientesPage() {
       {filtersModalOpen ? (
         <Modal
           open={filtersModalOpen}
-          titulo="Filtros y orden de clientes"
+          title="Filtros y orden de clientes"
           onClose={() => setFiltersModalOpen(false)}
         >
           <div className="flex flex-col gap-4">
@@ -291,18 +414,16 @@ export default function ClientesPage() {
               </Field>
             </div>
 
-            <div className="flex gap-3 pt-1">
-              <Button
-                variant="secondary"
-                className="flex-1"
-                onClick={() => setFilters(INITIAL_CUSTOMER_FILTERS)}
-                disabled={!hasActiveFilters && filters.orden === "nombre_asc"}
-              >
-                Restablecer
-              </Button>
-              <Button className="flex-[2]" onClick={() => setFiltersModalOpen(false)}>
-                Ver {formatNumber(results.length)} clientes
-              </Button>
+            <div className="pt-1">
+              <FormActionBar
+                submitType="button"
+                size="md"
+                cancelLabel="Limpiar"
+                submitLabel={`Aplicar (${formatNumber(results.length)})`}
+                cancelDisabled={!hasActiveFilters && filters.orden === "nombre_asc"}
+                onCancel={() => setFilters(INITIAL_CUSTOMER_FILTERS)}
+                onSubmit={() => setFiltersModalOpen(false)}
+              />
             </div>
           </div>
         </Modal>
@@ -311,7 +432,7 @@ export default function ClientesPage() {
       {customerToDelete ? (
         <Modal
           open={Boolean(customerToDelete)}
-          titulo="Eliminar cliente"
+          title="Eliminar cliente"
           onClose={() => setCustomerToDelete(null)}
         >
           <div className="flex flex-col gap-4">
@@ -323,24 +444,15 @@ export default function ClientesPage() {
             {deleteError ? (
               <p className="rounded-xl bg-danger-soft p-3 text-sm text-danger">{deleteError}</p>
             ) : null}
-            <div className="flex gap-3">
-              <Button
-                variant="secondary"
-                className="flex-1"
-                onClick={() => setCustomerToDelete(null)}
-                disabled={deleting}
-              >
-                Cancelar
-              </Button>
-              <Button
-                variant="danger"
-                className="flex-1"
-                disabled={deleting}
-                onClick={() => void confirmDelete()}
-              >
-                Sí, eliminar
-              </Button>
-            </div>
+            <FormActionBar
+              submitType="button"
+              submitVariant="danger"
+              cancelLabel="Cancelar"
+              submitLabel="Eliminar"
+              loading={deleting}
+              onCancel={() => setCustomerToDelete(null)}
+              onSubmit={() => void confirmDelete()}
+            />
           </div>
         </Modal>
       ) : null}

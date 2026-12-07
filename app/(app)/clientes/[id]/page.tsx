@@ -1,12 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
 import {
   Ban,
-  ChevronRight,
-  CreditCard,
   FileWarning,
   Pencil,
   ShoppingCart,
@@ -15,31 +13,36 @@ import {
 import { CardMenu, type CardAction } from "@/components/ui/action-menu";
 import { PhotoThumbnail } from "@/components/customers/photo-thumbnail";
 import { CustomerInfoHeader } from "@/components/customers/customer-info-header";
-import { Badge } from "@/components/ui/badge";
+import { OrderCard } from "@/components/orders/order-card";
+import { buildOrderMenuItems } from "@/components/orders/build-order-menu";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen } from "@/components/ui/spinner";
-import { formatDate, formatNumber } from "@/lib/utils/format";
+import { getDataProvider } from "@/lib/data";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
-import { getShortOrderId } from "@/lib/domain/orders";
+import { useOrderActions } from "@/lib/hooks/use-order-actions";
 import {
-  DEUDA_ESTADO_LABELS,
-  DEUDA_ESTADO_TONE,
-  TIPO_VENTA_LABELS,
-} from "@/lib/utils/labels";
-import {
+  canDeliverOrder,
   canEditCustomer,
   canDeleteCustomer,
+  canEvaluateOrder,
   canRegisterCustomerPayment,
 } from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
 import { useCustomerDetail } from "@/lib/hooks/use-customer-detail";
-import { getPendingBalanceUsd } from "@/types";
+import type { Order } from "@/types";
 
 const HIDDEN_ORDER_STATUSES: readonly string[] = ["cancelado", "rechazado"];
+
+const Modal = dynamic(
+  () => import("@/components/ui/modal").then((m) => m.Modal),
+  { ssr: false },
+);
+const OrderActionModals = dynamic(
+  () => import("@/components/orders/order-action-modals").then((m) => m.OrderActionModals),
+  { ssr: false },
+);
 
 export default function ClienteDetallePage() {
   const params = useParams<{ id: string }>();
@@ -49,7 +52,8 @@ export default function ClienteDetallePage() {
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [expandOrders, setExpandOrders] = useState(false);
-  const { formatWithEquivalent } = useCurrencyRef();
+  const [statusUpdating, setStatusUpdating] = useState(false);
+  const { formatRef } = useCurrencyRef();
 
   const {
     customer,
@@ -58,11 +62,31 @@ export default function ClienteDetallePage() {
     summary,
     score,
     showAmounts,
+    eligibleCollectors,
     accessAllowed,
     deleting,
     deleteError,
+    reload,
     deleteCustomer,
   } = useCustomerDetail(id, user);
+
+  const orderActions = useOrderActions({ user, onSuccess: reload });
+
+  async function changeOrderStatus(order: Order, nextStatus: Order["estado"]) {
+    if (!user) return;
+    setStatusUpdating(true);
+    try {
+      await getDataProvider().cambiarEstadoPedido({
+        pedido_id: order.id,
+        estado: nextStatus,
+        cambiado_por: user.id,
+        supervisor_id: user.role === "supervisor" ? user.id : order.supervisor_id,
+      });
+      await reload();
+    } finally {
+      setStatusUpdating(false);
+    }
+  }
 
   if (!user) return <LoadingScreen />;
   if (customer === undefined) return <LoadingScreen label="Cargando cliente…" />;
@@ -97,6 +121,8 @@ export default function ClienteDetallePage() {
 
   const canEdit = canEditCustomer(user.role, user.id, customer);
   const canDelete = canDeleteCustomer(user.role);
+  const canApprove = canEvaluateOrder(user.role);
+  const canDeliver = canDeliverOrder(user.role);
   const canCollect = canRegisterCustomerPayment(user.role);
 
   const customerActions: CardAction[] = [
@@ -138,7 +164,7 @@ export default function ClienteDetallePage() {
         subtitle={fullLocationPath}
         action={
           customerActions.length > 0 ? (
-            <CardMenu items={customerActions} />
+            <CardMenu items={customerActions} className="min-h-[44px] min-w-[44px]" />
           ) : null
         }
       />
@@ -148,26 +174,21 @@ export default function ClienteDetallePage() {
           <CustomerInfoHeader
             customer={customer}
             score={score}
-            summary={summary ?? { pedidos: 0, deudaUsd: 0, deudaEstado: null }}
+            summary={
+              summary ?? { pedidos: 0, deudaUsd: 0, deudaEstado: null, diasUltimoPedido: null }
+            }
             showAmounts={showAmounts}
           />
 
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              className="flex-1 whitespace-nowrap"
-              onClick={() => router.push("/pedidos/nuevo")}
-            >
-              <ShoppingCart className="h-4 w-4" aria-hidden />
-              Nuevo pedido
-            </Button>
-            {canCollect && (summary?.deudaUsd ?? 0) > 0 ? (
-              <Button className="flex-1 whitespace-nowrap" onClick={() => router.push("/cobros")}>
-                <CreditCard className="h-4 w-4" aria-hidden />
-                Cobrar
-              </Button>
-            ) : null}
-          </div>
+          <Button
+            variant="primary"
+            fullWidth
+            className="whitespace-nowrap"
+            onClick={() => router.push(`/pedidos/nuevo?clienteId=${customer.id}`)}
+          >
+            <ShoppingCart className="h-4 w-4" aria-hidden />
+            Nuevo pedido
+          </Button>
 
           {customer.foto_identidad || customer.foto_cliente ? (
             <section className="flex flex-col gap-2">
@@ -194,7 +215,7 @@ export default function ClienteDetallePage() {
           <section className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold text-foreground">Historial de pedidos</h2>
-              <span className="text-xs text-muted">
+              <span className="text-xs font-mono tabular-nums text-muted">
                 {customerOrders.length} {customerOrders.length === 1 ? "pedido" : "pedidos"}
               </span>
             </div>
@@ -205,64 +226,39 @@ export default function ClienteDetallePage() {
                 description="Este cliente aún no tiene pedidos registrados."
               />
             ) : (
-              <div className="flex flex-col gap-2">
-                <ul className="flex flex-col gap-2">
-                  {filteredOrders.map((p) => {
-                    const pendingBalance = getPendingBalanceUsd(p);
-                    const isDelivered = Boolean(p.fecha_entrega);
-                    const isPaid = p.deuda_estado === "pagado" || (p.estado === "cerrado" && pendingBalance <= 0);
-
-                    return (
-                      <li key={p.id}>
-                        <Link
-                          href={`/pedidos/${p.id}`}
-                          className="block transition-[transform,box-shadow,border-color] duration-160 ease-out hover:shadow-card hover:border-border-strong active:scale-[0.985]"
-                        >
-                          <Card className="flex flex-col gap-2.5 p-3.5 bg-surface">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex flex-col min-w-0">
-                                <span className="font-mono text-xs font-bold text-foreground">
-                                  {getShortOrderId(p.id)}
-                                </span>
-                                <span className="text-xs text-muted">
-                                  {formatDate(p.created_at || p.fecha_pedido)}
-                                </span>
-                              </div>
-                              <div className="flex flex-col items-end shrink-0">
-                                <span className="text-sm font-bold text-foreground">
-                                  {formatNumber(p.cantidad)} cajas
-                                </span>
-                                {showAmounts ? (
-                                  <span className="text-xs font-semibold text-muted flex items-baseline gap-1">
-                                    <span>{formatWithEquivalent(p.monto_total_usd).principal}</span>
-                                    <span className="text-xs text-muted">
-                                      {formatWithEquivalent(p.monto_total_usd).ves}
-                                    </span>
-                                  </span>
-                                ) : null}
-                              </div>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/40">
-                              <Badge tone={p.tipo_venta === "credito" ? "info" : "neutral"} size="sm">
-                                {TIPO_VENTA_LABELS[p.tipo_venta]}
-                              </Badge>
-                              <Badge tone={isDelivered ? "success" : "info"} size="sm">
-                                {isDelivered ? "Entregado" : "Por entregar"}
-                              </Badge>
-                              <Badge
-                                tone={isPaid ? "success" : DEUDA_ESTADO_TONE[p.deuda_estado]}
-                                size="sm"
-                              >
-                                {isPaid ? "Pagado" : DEUDA_ESTADO_LABELS[p.deuda_estado]}
-                              </Badge>
-                              <ChevronRight className="ml-auto h-4 w-4 text-muted shrink-0" />
-                            </div>
-                          </Card>
-                        </Link>
-                      </li>
-                    );
-                  })}
+              <div className="flex flex-col gap-3">
+                <ul className="flex flex-col gap-3">
+                  {filteredOrders.map((p) => (
+                    <li key={p.id}>
+                      <OrderCard
+                        order={p}
+                        customerName={customer.nombre}
+                        showAmounts={showAmounts}
+                        hideContactSlot={true}
+                        processing={statusUpdating || orderActions.processing}
+                        menuItems={buildOrderMenuItems({
+                          order: p,
+                          user,
+                          orderActions,
+                          router,
+                          formatRef,
+                        })}
+                        onApprove={
+                          canApprove && !statusUpdating
+                            ? (ord) => void changeOrderStatus(ord, "evaluado")
+                            : undefined
+                        }
+                        onDeliver={
+                          canDeliver && !statusUpdating
+                            ? (ord) => void changeOrderStatus(ord, "entregado")
+                            : undefined
+                        }
+                        onCollect={
+                          canCollect ? (ord) => orderActions.openPaymentModal(ord) : undefined
+                        }
+                      />
+                    </li>
+                  ))}
                 </ul>
 
                 {customerOrders.some((p) => HIDDEN_ORDER_STATUSES.includes(p.estado)) ? (
@@ -281,7 +277,7 @@ export default function ClienteDetallePage() {
         </div>
       </div>
 
-      <Modal open={deleteModalOpen} titulo="Eliminar cliente" onClose={() => setDeleteModalOpen(false)}>
+      <Modal open={deleteModalOpen} title="Eliminar cliente" onClose={() => setDeleteModalOpen(false)}>
         <div className="flex flex-col gap-4">
           <p className="text-sm text-foreground">
             Vas a eliminar a <span className="font-semibold">{customer.nombre}</span>. Esta acción no
@@ -310,6 +306,14 @@ export default function ClienteDetallePage() {
           </div>
         </div>
       </Modal>
+
+      <OrderActionModals
+        actions={orderActions}
+        getCustomerName={() => customer.nombre}
+        collectors={eligibleCollectors}
+        onPaymentSaved={() => void reload()}
+        onDeleted={() => void reload()}
+      />
     </div>
   );
 }

@@ -77,7 +77,7 @@ export function NumericKeypad({
         <button
           type="button"
           onClick={handleClear}
-          className={cn(fintechPillClass, "text-amber-600 dark:text-amber-400 font-extrabold text-base")}
+          className={cn(fintechPillClass, "text-warning font-bold text-base")}
           aria-label="Limpiar monto"
         >
           C
@@ -99,8 +99,8 @@ export function NumericKeypad({
           disabled={submitDisabled}
           className={cn(
             fintechPillClass,
-            "bg-[#a3e635] hover:bg-[#84cc16] text-slate-900 border-[#84cc16]/30 font-black shadow-xs",
-            submitDisabled && "opacity-40 cursor-not-allowed hover:bg-[#a3e635]",
+            "bg-confirm hover:bg-confirm-dark text-white border-confirm-dark/30 font-bold shadow-xs",
+            submitDisabled && "opacity-40 cursor-not-allowed hover:bg-confirm",
           )}
           aria-label={submitLabel}
         >
@@ -120,7 +120,7 @@ export function NumericKeypad({
         <button
           type="button"
           onClick={() => handlePress(",")}
-          className={cn(fintechPillClass, "font-black text-xl text-foreground/80")}
+          className={cn(fintechPillClass, "font-bold text-xl text-foreground/80")}
           aria-label="Coma decimal"
         >
           ,
@@ -160,7 +160,7 @@ export function NumericKeypad({
       <button
         type="button"
         onClick={handleClear}
-        className={cn(keyBaseClass, "text-amber-600 dark:text-amber-400 font-extrabold text-base")}
+        className={cn(keyBaseClass, "text-warning font-bold text-base")}
         aria-label="Limpiar monto"
       >
         C
@@ -198,7 +198,7 @@ export function NumericKeypad({
       <button
         type="button"
         onClick={() => handlePress(",")}
-        className={cn(keyBaseClass, "font-black text-xl text-foreground/80")}
+        className={cn(keyBaseClass, "font-bold text-xl text-foreground/80")}
         aria-label="Coma decimal"
       >
         ,
@@ -216,7 +216,7 @@ export function NumericKeypad({
         onClick={handleSubmit}
         disabled={submitDisabled}
         className={cn(
-          "col-span-2 flex h-12 sm:h-13 items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm sm:text-base shadow-soft active:scale-98 transition-all cursor-pointer",
+          "col-span-2 flex h-12 sm:h-13 items-center justify-center gap-1.5 rounded-2xl bg-confirm hover:bg-confirm-dark text-white font-bold text-sm sm:text-base shadow-soft active:scale-98 transition-all cursor-pointer",
           submitDisabled && "opacity-50 cursor-not-allowed",
         )}
         aria-label={submitLabel}

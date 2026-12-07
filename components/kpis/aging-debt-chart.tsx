@@ -48,13 +48,13 @@ export function AgingDebtChart({ aging }: AgingDebtChartProps) {
             Saldo vencido al cierre
           </p>
           <div className="flex flex-wrap items-baseline gap-1.5">
-            <span className="text-2xl font-bold tabular-nums text-danger">{totalEq.principal}</span>
-            <span className="text-xs font-semibold text-muted">{totalEq.ves}</span>
+            <span className="text-2xl font-bold font-mono tabular-nums text-danger">{totalEq.principal}</span>
+            <span className="text-xs font-semibold font-mono tabular-nums text-muted">{totalEq.ves}</span>
           </div>
         </div>
         <div className="text-right">
           <p className="text-xs text-muted">Pedidos vencidos</p>
-          <p className="text-lg font-bold tabular-nums text-foreground">
+          <p className="text-lg font-bold font-mono tabular-nums text-foreground">
             {formatNumber(aging.pedidos)}
           </p>
         </div>
@@ -71,7 +71,7 @@ export function AgingDebtChart({ aging }: AgingDebtChartProps) {
                 <div className="flex items-center gap-2">
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                      "rounded-full px-2 py-0.5 text-xs font-bold uppercase tracking-wide",
                       risk.fondo,
                       risk.texto,
                     )}
@@ -80,7 +80,7 @@ export function AgingDebtChart({ aging }: AgingDebtChartProps) {
                   </span>
                   <span className="text-xs font-medium text-foreground">{bucket.label}</span>
                 </div>
-                <span className="text-xs tabular-nums text-muted">
+                <span className="text-xs font-mono tabular-nums text-muted">
                   {formatRef(bucket.monto)} · {formatNumber(bucket.pedidos)} pedidos
                 </span>
               </div>

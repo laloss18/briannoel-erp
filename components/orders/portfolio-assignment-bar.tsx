@@ -47,7 +47,7 @@ export function PortfolioAssignmentBar({
     >
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface/95 p-3 sm:px-4 sm:py-3 shadow-float backdrop-blur-md">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary text-white font-bold text-xs">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold font-mono tabular-nums text-xs">
             {cantidadSeleccionada}
           </span>
           <div className="flex flex-col min-w-0">
@@ -56,7 +56,7 @@ export function PortfolioAssignmentBar({
                 ? "1 deuda seleccionada"
                 : `${cantidadSeleccionada} deudas seleccionadas`}
             </span>
-            <span className="text-sm font-bold text-foreground">
+            <span className="text-sm font-bold font-mono tabular-nums text-foreground">
               {formatearRef(totalSeleccionadoUsd)}
             </span>
           </div>
@@ -81,7 +81,7 @@ export function PortfolioAssignmentBar({
             size="sm"
             disabled={procesando}
             onClick={handleAssign}
-            className="min-h-[44px] text-xs font-bold gap-1.5 px-4 bg-primary hover:bg-primary/90 text-white shadow-sm active:scale-[0.98]"
+            className="min-h-[44px] text-xs font-bold gap-1.5 px-4 text-primary-foreground shadow-none active:scale-[0.98]"
           >
             {procesando ? (
               <>

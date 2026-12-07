@@ -57,10 +57,10 @@ export function CohortAnalysisTable({
 
   return (
     <div>
-      <div className="hidden md:block -mx-4 overflow-x-auto px-4">
+      <div className="hidden md:block -mx-4 px-4 scroll-fade-x">
         <table className="w-full min-w-[680px] border-collapse text-sm">
           <thead>
-            <tr className="text-xs font-semibold uppercase tracking-wide text-muted">
+            <tr className="border-b border-border text-xs font-semibold uppercase tracking-wide text-muted">
               <th className="py-2 pr-3 text-left font-semibold">
                 {dimension === "cobrador" ? "Cobrador" : "Supervisor"}
               </th>
@@ -94,7 +94,7 @@ export function CohortAnalysisTable({
                   )}
                 >
                   <td className="py-2.5 pr-3">
-                    <span className="block truncate font-medium text-foreground">{name}</span>
+                    <span className="block font-medium text-foreground">{name}</span>
                     {isUnassigned ? (
                       <span className="mt-1 flex flex-wrap items-center gap-1.5">
                         <Badge tone="warning" size="sm">
@@ -103,33 +103,33 @@ export function CohortAnalysisTable({
                         </Badge>
                         <Link
                           href="/pedidos?sinCobrador=1"
-                          className="text-[11px] font-semibold text-primary underline-offset-2 hover:underline"
+                          className="text-xs font-semibold text-primary underline-offset-2 hover:underline"
                         >
                           Reasignar
                         </Link>
                       </span>
                     ) : (
-                      <span className="block text-xs text-muted">
+                      <span className="block text-xs text-muted tabular-nums">
                         {profile ? ROLE_LABELS[profile.role] : "—"} · {formatNumber(person.clientes)}{" "}
                         clientes
                       </span>
                     )}
                   </td>
-                  <td className="px-2 py-2.5 text-right tabular-nums text-foreground">
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-foreground">
                     {formatNumber(person.pedidos)}
                   </td>
-                  <td className="px-2 py-2.5 text-right tabular-nums text-foreground">
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-foreground">
                     {formatRef(billed)}
                   </td>
-                  <td className="px-2 py-2.5 text-right tabular-nums font-semibold text-success">
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums font-semibold text-success">
                     {formatRef(collected)}
                   </td>
-                  <td className="px-2 py-2.5 text-right tabular-nums font-medium text-foreground">
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums font-medium text-foreground">
                     {formatRef(personBpp)}
                   </td>
                   <td
                     className={cn(
-                      "px-2 py-2.5 text-right tabular-nums font-semibold",
+                      "px-2 py-2.5 text-right font-mono tabular-nums font-semibold",
                       pending > 0 ? "text-warning" : "text-muted",
                     )}
                   >
@@ -137,7 +137,7 @@ export function CohortAnalysisTable({
                   </td>
                   <td
                     className={cn(
-                      "py-2.5 pl-2 text-right tabular-nums font-bold",
+                      "py-2.5 pl-2 text-right font-mono tabular-nums font-bold",
                       compliance >= 80
                         ? "text-success"
                         : compliance >= 50
@@ -179,7 +179,7 @@ export function CohortAnalysisTable({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <span className="truncate font-semibold text-sm text-foreground block">
+                  <span className="font-semibold text-sm text-foreground block break-words">
                     {name}
                   </span>
                   {isUnassigned ? (
@@ -195,13 +195,13 @@ export function CohortAnalysisTable({
                       </Link>
                     </span>
                   ) : (
-                    <span className="text-xs text-muted">
+                    <span className="text-xs text-muted tabular-nums">
                       {profile ? ROLE_LABELS[profile.role] : "—"} · {formatNumber(person.clientes)}{" "}
                       clientes · {formatNumber(person.pedidos)} ped.
                     </span>
                   )}
                 </div>
-                <Badge tone={complianceTone} className="shrink-0 font-bold">
+                <Badge tone={complianceTone} className="shrink-0 font-mono tabular-nums font-bold">
                   {formatNumber(Math.round(compliance))}%
                 </Badge>
               </div>
@@ -222,16 +222,16 @@ export function CohortAnalysisTable({
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="flex flex-col rounded-lg bg-surface-muted/50 p-2">
-                  <span className="text-[11px] text-muted font-medium">Cobrado</span>
-                  <span className="text-sm font-bold text-success">{formatRef(collected)}</span>
-                  <span className="text-[10px] text-muted">BPP: {formatRef(personBpp)}/ped.</span>
+                  <span className="text-xs text-muted font-medium">Cobrado</span>
+                  <span className="text-sm font-bold font-mono tabular-nums text-success">{formatRef(collected)}</span>
+                  <span className="text-xs font-mono tabular-nums text-muted">BPP: {formatRef(personBpp)}/ped.</span>
                 </div>
                 <div className="flex flex-col rounded-lg bg-surface-muted/50 p-2">
-                  <span className="text-[11px] text-muted font-medium">Facturado / Saldo</span>
-                  <span className="text-sm font-semibold text-foreground">{formatRef(billed)}</span>
+                  <span className="text-xs text-muted font-medium">Facturado / Saldo</span>
+                  <span className="text-sm font-semibold font-mono tabular-nums text-foreground">{formatRef(billed)}</span>
                   <span
                     className={cn(
-                      "text-[10px] font-semibold",
+                      "text-xs font-semibold font-mono tabular-nums",
                       pending > 0 ? "text-warning" : "text-muted",
                     )}
                   >

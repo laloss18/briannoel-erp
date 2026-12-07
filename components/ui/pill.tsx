@@ -20,18 +20,18 @@ const TONE_CLASSES: Record<PillTone, { base: string; active: string; iconBg: str
     iconBg: "bg-surface-muted text-muted",
   },
   primary: {
-    base: "bg-primary-soft text-primary border-primary/25 hover:bg-[#dbe8ff]",
+    base: "bg-primary-soft text-primary border-primary/25 hover:bg-primary-border/60",
     active: "bg-primary text-primary-foreground border-primary",
     iconBg: "bg-primary/10 text-primary",
   },
   success: {
-    base: "bg-success-soft text-success border-success/25 hover:bg-emerald-100/60",
-    active: "bg-success text-white border-success",
+    base: "bg-success-soft text-success border-success/25 hover:bg-success-border/60",
+    active: "bg-success text-success-foreground border-success",
     iconBg: "bg-success/15 text-success",
   },
   warning: {
-    base: "bg-warning-soft text-warning border-warning/25 hover:bg-amber-100/60",
-    active: "bg-warning text-white border-warning",
+    base: "bg-warning-soft text-warning border-warning/25 hover:bg-warning-border/60",
+    active: "bg-warning text-warning-foreground border-warning",
     iconBg: "bg-warning/15 text-warning",
   },
   muted: {
@@ -73,7 +73,7 @@ export function Pill({
         <span
           className={cn(
             "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs transition-colors",
-            active ? "bg-white/20 text-current" : currentTone.iconBg,
+            active ? "bg-surface/20 text-current" : currentTone.iconBg,
           )}
         >
           {icon}
@@ -83,7 +83,7 @@ export function Pill({
       <span className="truncate">{label}</span>
 
       {sublabel && (
-        <span className="rounded-full bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+        <span className="rounded-full bg-surface-muted/80 px-1.5 py-0.5 text-xs font-semibold text-muted">
           {sublabel}
         </span>
       )}

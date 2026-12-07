@@ -119,13 +119,13 @@ export function ExecutiveSummaryCard(props: ExecutiveSummaryCardProps) {
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-xs font-bold text-foreground">{periodLabel}</span>
                 {evaluatedDays ? (
-                  <span className="text-[10px] font-semibold text-primary bg-primary-soft/80 px-1.5 py-0.5 rounded-md">
+                  <span className="text-xs font-semibold font-mono tabular-nums text-primary bg-primary-soft/80 px-1.5 py-0.5 rounded-md">
                     {evaluatedDays} {evaluatedDays === 1 ? "día" : "días"} evaluados
                   </span>
                 ) : null}
               </div>
               {dateRange ? (
-                <span className="text-[11px] text-muted font-medium">
+                <span className="text-xs text-muted font-medium font-mono tabular-nums">
                   {formatDate(dateRange.inicio)} – {formatDate(dateRange.fin)}
                 </span>
               ) : null}
@@ -168,10 +168,10 @@ export function ExecutiveSummaryCard(props: ExecutiveSummaryCardProps) {
             <span className="text-xs text-muted flex items-center gap-1">
               <ShoppingBag className="h-3.5 w-3.5" aria-hidden /> Unidades
             </span>
-            <p className="text-xl font-bold text-foreground">
+            <p className="text-xl font-bold font-mono tabular-nums text-foreground">
               {formatNumber(promoterSales.unidades)}
             </p>
-            <span className="text-[11px] text-muted">
+            <span className="text-xs font-mono tabular-nums text-muted">
               {formatNumber(promoterSales.pedidos)} pedidos
             </span>
           </div>
@@ -180,26 +180,26 @@ export function ExecutiveSummaryCard(props: ExecutiveSummaryCardProps) {
             <span className="text-xs text-muted flex items-center gap-1">
               <Users className="h-3.5 w-3.5" aria-hidden /> Clientes atendidos
             </span>
-            <p className="text-xl font-bold text-foreground">
+            <p className="text-xl font-bold font-mono tabular-nums text-foreground">
               {formatNumber(promoterSales.clientes)}
             </p>
-            <span className="text-[11px] text-muted">en ruta activa</span>
+            <span className="text-xs text-muted">en ruta activa</span>
           </div>
 
           <div className="flex flex-col gap-1 rounded-xl bg-surface-muted p-3">
             <span className="text-xs text-muted">Clientes nuevos</span>
-            <p className="text-xl font-bold text-success">
+            <p className="text-xl font-bold font-mono tabular-nums text-success">
               +{formatNumber(newAndReactivated.nuevos)}
             </p>
-            <span className="text-[11px] text-muted">captados en período</span>
+            <span className="text-xs text-muted">captados en período</span>
           </div>
 
           <div className="flex flex-col gap-1 rounded-xl bg-surface-muted p-3">
             <span className="text-xs text-muted">Reactivados</span>
-            <p className="text-xl font-bold text-primary">
+            <p className="text-xl font-bold font-mono tabular-nums text-primary">
               +{formatNumber(newAndReactivated.reactivados)}
             </p>
-            <span className="text-[11px] text-muted">recompraron</span>
+            <span className="text-xs text-muted">recompraron</span>
           </div>
         </div>
       ) : isCollector ? (
@@ -208,8 +208,8 @@ export function ExecutiveSummaryCard(props: ExecutiveSummaryCardProps) {
             <span className="text-xs text-muted flex items-center gap-1">
               <DollarSign className="h-3.5 w-3.5 text-success" aria-hidden /> Cobranza acumulada
             </span>
-            <p className="text-xl font-bold text-success">{formatRef(metrics.cobranza)}</p>
-            <span className="text-[11px] text-muted">registrada en el período</span>
+            <p className="text-xl font-bold font-mono tabular-nums text-success">{formatRef(metrics.cobranza)}</p>
+            <span className="text-xs text-muted">registrada en el período</span>
           </div>
 
           <div className="flex flex-col gap-1 rounded-xl bg-surface-muted p-3">
@@ -217,19 +217,19 @@ export function ExecutiveSummaryCard(props: ExecutiveSummaryCardProps) {
               <AlertCircle className="h-3.5 w-3.5 text-warning" aria-hidden /> Cartera vencida
             </span>
             <p
-              className={`text-xl font-bold ${metrics.carteraVencida > 0 ? "text-warning" : "text-foreground"}`}
+              className={`text-xl font-bold font-mono tabular-nums ${metrics.carteraVencida > 0 ? "text-warning" : "text-foreground"}`}
             >
               {formatRef(metrics.carteraVencida)}
             </p>
-            <span className="text-[11px] text-muted">pendiente en asignación</span>
+            <span className="text-xs text-muted">pendiente en asignación</span>
           </div>
 
           <div className="flex flex-col gap-1 rounded-xl bg-surface-muted p-3">
             <span className="text-xs text-muted flex items-center gap-1">
               <TrendingUp className="h-3.5 w-3.5 text-primary" aria-hidden /> Efectividad
             </span>
-            <p className="text-xl font-bold text-foreground">{formatPercentage(recoveryRate)}</p>
-            <span className="text-[11px] text-muted">cobrado vs saldo total</span>
+            <p className="text-xl font-bold font-mono tabular-nums text-foreground">{formatPercentage(recoveryRate)}</p>
+            <span className="text-xs text-muted">cobrado vs saldo total</span>
           </div>
         </div>
       ) : (
@@ -238,8 +238,8 @@ export function ExecutiveSummaryCard(props: ExecutiveSummaryCardProps) {
             <span className="text-xs text-muted flex items-center gap-1">
               <ShoppingBag className="h-3.5 w-3.5 text-primary" aria-hidden /> Ventas
             </span>
-            <p className="text-xl font-bold text-foreground">{formatRef(metrics.ventas)}</p>
-            <span className="text-[11px] text-muted">
+            <p className="text-xl font-bold font-mono tabular-nums text-foreground">{formatRef(metrics.ventas)}</p>
+            <span className="text-xs font-mono tabular-nums text-muted">
               {formatNumber(metrics.unidadesDespachadas)} unidades
             </span>
           </div>
@@ -248,8 +248,8 @@ export function ExecutiveSummaryCard(props: ExecutiveSummaryCardProps) {
             <span className="text-xs text-muted flex items-center gap-1">
               <DollarSign className="h-3.5 w-3.5 text-success" aria-hidden /> Cobranza
             </span>
-            <p className="text-xl font-bold text-success">{formatRef(metrics.cobranza)}</p>
-            <span className="text-[11px] text-muted">
+            <p className="text-xl font-bold font-mono tabular-nums text-success">{formatRef(metrics.cobranza)}</p>
+            <span className="text-xs font-mono tabular-nums text-muted">
               {formatPercentage(recoveryRate)} efectividad
             </span>
           </div>
@@ -259,26 +259,26 @@ export function ExecutiveSummaryCard(props: ExecutiveSummaryCardProps) {
               <AlertCircle className="h-3.5 w-3.5 text-warning" aria-hidden /> Cartera vencida
             </span>
             <p
-              className={`text-xl font-bold ${metrics.carteraVencida > 0 ? "text-warning" : "text-foreground"}`}
+              className={`text-xl font-bold font-mono tabular-nums ${metrics.carteraVencida > 0 ? "text-warning" : "text-foreground"}`}
             >
               {formatRef(metrics.carteraVencida)}
             </p>
-            <span className="text-[11px] text-muted">saldo en mora o vencido</span>
+            <span className="text-xs text-muted">saldo en mora o vencido</span>
           </div>
 
           <div className="flex flex-col gap-1 rounded-xl bg-surface-muted p-3">
-            <span className="text-xs text-muted flex items-center justify-between">
+            <span className="text-xs text-muted flex flex-wrap items-center justify-between gap-1">
               <span className="flex items-center gap-1">
                 <Users className="h-3.5 w-3.5 text-foreground" aria-hidden /> Clientes activos
               </span>
-              <span className="text-[10px] font-semibold text-primary">
+              <span className="text-xs font-semibold font-mono tabular-nums text-primary">
                 +{formatNumber(newAndReactivated.reactivados)} react.
               </span>
             </span>
-            <p className="text-xl font-bold text-foreground">
+            <p className="text-xl font-bold font-mono tabular-nums text-foreground">
               {formatNumber(metrics.clientesActivos)}
             </p>
-            <span className="text-[11px] text-muted truncate">
+            <span className="text-xs font-mono tabular-nums text-muted leading-snug">
               +{formatNumber(newAndReactivated.nuevos)} nuevos · +
               {formatNumber(newAndReactivated.reactivados)} reactivados
             </span>
@@ -290,17 +290,17 @@ export function ExecutiveSummaryCard(props: ExecutiveSummaryCardProps) {
                 <span className="text-xs text-muted flex items-center gap-1">
                   <DollarSign className="h-3.5 w-3.5 text-success" aria-hidden /> BPP
                 </span>
-                <p className="text-xl font-bold text-foreground">{formatRef(bppValue)}</p>
-                <span className="text-[11px] text-muted">Cobranza por pedido</span>
+                <p className="text-xl font-bold font-mono tabular-nums text-foreground">{formatRef(bppValue)}</p>
+                <span className="text-xs text-muted">Cobranza por pedido</span>
               </div>
               <div className="flex flex-col gap-1 rounded-xl bg-surface-muted p-3">
                 <span className="text-xs text-muted flex items-center gap-1">
                   <Percent className="h-3.5 w-3.5 text-primary" aria-hidden /> Recaudación
                 </span>
-                <p className="text-xl font-bold text-foreground">
+                <p className="text-xl font-bold font-mono tabular-nums text-foreground">
                   {formatPercentage(collectionIndex)}
                 </p>
-                <span className="text-[11px] text-muted">
+                <span className="text-xs font-mono tabular-nums text-muted">
                   Ticket: {formatRef(averageTicket)}
                 </span>
               </div>

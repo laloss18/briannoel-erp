@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import {
   Ban,
   CheckCircle2,
+  ChevronDown,
   CreditCard,
   Edit,
   FileWarning,
@@ -25,31 +26,36 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
-import { Select } from "@/components/ui/input";
+import { SearchableListPopover } from "@/components/ui/searchable-list-popover";
 import { LoadingScreen, Spinner } from "@/components/ui/spinner";
 import { OrderInfoHeader } from "@/components/orders/order-info-header";
 import { OrderFinancialSummaryCard } from "@/components/orders/order-financial-summary-card";
+import { OrderPrizeCard } from "@/components/orders/order-prize-card";
 import { OrderPaymentsList } from "@/components/orders/order-payments-list";
 import { OrderHistoryTimeline } from "@/components/orders/order-history-timeline";
-import { formatNumber, formatUsd } from "@/lib/utils/format";
+import { formatNumber } from "@/lib/utils/format";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import {
   ESTADO_PEDIDO_LABELS,
   ESTADO_PEDIDO_TONE,
   TIPO_VENTA_TONE,
 } from "@/lib/utils/labels";
-import { isCollectibleOrder, getShortOrderId } from "@/lib/domain/orders";
+import { isCollectibleOrder, formatOrderNumber } from "@/lib/domain/orders";
 import {
   canAssignCollector,
   canCancelOrder,
-  canManualCloseOrder,
+  canCloseOrderManually,
   canEditPayment,
   canEditDiscount,
   canEditOrder,
   canDeleteOrder,
   canDeliverOrder,
   canEvaluateOrder,
+  canGrantPrizeConcession,
+  canRedeemPrize,
   canRegisterCustomerPayment,
+  canRevokePrizeRedemption,
+  canToggleOrderPrizeMode,
   canVerifyPayment,
 } from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
@@ -92,14 +98,47 @@ const ReceiptModal = dynamic(
   () => import("@/components/payments/receipt-modal").then((m) => m.ReceiptModal),
   { ssr: false },
 );
+const RedeemPrizeModal = dynamic(
+  () => import("@/components/orders/modals/redeem-prize-modal").then((m) => m.RedeemPrizeModal),
+  { ssr: false },
+);
+const PrizeConcessionModal = dynamic(
+  () =>
+    import("@/components/orders/modals/prize-concession-modal").then(
+      (m) => m.PrizeConcessionModal,
+    ),
+  { ssr: false },
+);
 
 export default function PedidoDetallePage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
   const { user } = useSession();
   const router = useRouter();
-  const { formatRef } = useCurrencyRef();
+  const { formatRef, formatWithEquivalent } = useCurrencyRef();
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  const [collectorPopoverOpen, setCollectorPopoverOpen] = useState(false);
+  const [collectorSearch, setCollectorSearch] = useState("");
+
+  useEffect(() => {
+    if (!collectorPopoverOpen) return;
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-collector-popover]")) return;
+      setCollectorPopoverOpen(false);
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setCollectorPopoverOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [collectorPopoverOpen]);
 
   const {
     order,
@@ -140,6 +179,14 @@ export default function PedidoDetallePage() {
     togglePaymentVerification,
     confirmDeletePayment,
     confirmDeleteOrder,
+    prizes,
+    prizeRedemptions,
+    prizeEvaluation,
+    redeemPrize,
+    revokePrizeRedemption,
+    grantPrizeConcession,
+    revokePrizeConcession,
+    toggleOrderPrizeMode,
   } = useOrderDetail(id, user);
 
   const [paymentForReceipt, setPaymentForReceipt] = useState<Payment | null>(null);
@@ -188,7 +235,7 @@ export default function PedidoDetallePage() {
   const canDelete = canDeleteOrder(user.role);
   const closeThreshold = 1.0;
   const canCloseManually =
-    canManualCloseOrder(user.role) &&
+    canCloseOrderManually(user.role) &&
     order.estado === "entregado" &&
     pendingBalance > 0 &&
     pendingBalance <= closeThreshold;
@@ -248,9 +295,9 @@ export default function PedidoDetallePage() {
     if (canCloseManually) {
       items.push({
         key: "cerrar_manual",
-        label: `Cerrar cuenta (${formatUsd(pendingBalance)})`,
+        label: `Cerrar cuenta (${formatRef(pendingBalance)})`,
         icon: CheckCircle2,
-        ariaLabel: `Cerrar cuenta condonando ${formatUsd(pendingBalance)}`,
+        ariaLabel: `Cerrar cuenta condonando ${formatRef(pendingBalance)}`,
         disabled: processing,
         separator: hasConstructiveItems && !resolutionDividerAdded,
         onSelect: () => setModal("cerrar_manual"),
@@ -309,7 +356,7 @@ export default function PedidoDetallePage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title={getShortOrderId(order.id)}
+        title={`Pedido ${formatOrderNumber(order)}`}
         action={
           <div className="flex items-center gap-1.5 shrink-0">
             <Badge tone={ESTADO_PEDIDO_TONE[order.estado]}>
@@ -318,7 +365,7 @@ export default function PedidoDetallePage() {
             <Badge tone={TIPO_VENTA_TONE[order.tipo_venta]}>
               {order.tipo_venta === "credito" ? "Crédito" : "Contado"}
             </Badge>
-            <CardMenu items={secondaryActions} />
+            <CardMenu items={secondaryActions} className="min-h-[44px] min-w-[44px]" />
           </div>
         }
       />
@@ -333,31 +380,91 @@ export default function PedidoDetallePage() {
           />
 
           {order.items && order.items.length > 0 ? (
-            <Card className="flex flex-col gap-3 p-4 sm:p-5 bg-surface shadow-card">
-              <div className="flex items-center justify-between pb-2 border-b border-border/50">
+            <Card className="flex flex-col gap-3 p-4 sm:p-5 bg-surface">
+              <div className="pb-2 border-b border-border/60">
                 <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                  Renglones del Pedido ({order.items.length})
-                </span>
-                <span className="text-xs font-semibold text-foreground">
-                  {formatNumber(order.cantidad)} cajas
+                  Renglones del pedido
                 </span>
               </div>
-              <div className="flex flex-col divide-y divide-border/40">
-                {order.items.map((it) => (
-                  <div key={it.id} className="flex items-center justify-between py-2 text-xs">
-                    <div className="flex flex-col min-w-0 flex-1 pr-2">
-                      <span className="font-bold text-foreground truncate">{it.producto_nombre}</span>
-                      <span className="text-muted text-xs">
-                        {formatNumber(it.cantidad)} {it.cantidad === 1 ? "caja" : "cajas"}
-                        {showAmounts ? ` · ${formatUsd(it.precio_unitario_usd)} c/u` : ""}
-                      </span>
+
+              <div className="flex flex-col gap-3">
+                {order.items.map((it) => {
+                  const lineEq = formatWithEquivalent(it.subtotal_usd);
+                  return (
+                    <div
+                      key={it.id}
+                      className="flex flex-col gap-2.5 rounded-2xl border border-border/65 bg-surface-muted/30 p-3"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary-soft/75 text-primary mt-0.5">
+                          <Package className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <span className="text-sm font-bold text-foreground leading-snug break-words pt-1">
+                          {it.producto_nombre}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col divide-y divide-border/50 rounded-xl border border-border/50 bg-surface overflow-hidden">
+                        <div className="flex items-center justify-between gap-3 px-3 py-2">
+                          <span className="text-xs font-semibold text-muted">Unidades</span>
+                          <span className="text-sm font-bold font-mono tabular-nums text-foreground">
+                            {formatNumber(it.cantidad)}{" "}
+                            {it.cantidad === 1 ? "unidad" : "unidades"}
+                          </span>
+                        </div>
+
+                        {showAmounts ? (
+                          <>
+                            <div className="flex items-center justify-between gap-3 px-3 py-2">
+                              <span className="text-xs font-semibold text-muted">
+                                Precio unitario
+                              </span>
+                              <span className="text-sm font-bold font-mono tabular-nums text-foreground">
+                                {formatRef(it.precio_unitario_usd, 4)}
+                              </span>
+                            </div>
+
+                            <div className="flex items-start justify-between gap-3 px-3 py-2.5">
+                              <span className="text-xs font-semibold text-muted pt-0.5">
+                                Subtotal
+                              </span>
+                              <div className="flex flex-col items-end text-right gap-0.5">
+                                <span className="text-base font-extrabold font-mono tabular-nums text-foreground leading-tight">
+                                  {lineEq.principal}
+                                </span>
+                                {lineEq.ves ? (
+                                  <span className="text-xs font-medium font-mono tabular-nums text-muted">
+                                    {lineEq.ves}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                          </>
+                        ) : null}
+                      </div>
                     </div>
-                    {showAmounts ? (
-                      <span className="font-bold text-foreground shrink-0">{formatUsd(it.subtotal_usd)}</span>
+                  );
+                })}
+              </div>
+
+              {showAmounts && order.items.length > 1 ? (
+                <div className="flex items-start justify-between gap-2 pt-2.5 border-t border-border/60 text-xs">
+                  <span className="font-semibold text-muted pt-0.5">
+                    Subtotal ({formatNumber(order.cantidad)}{" "}
+                    {order.cantidad === 1 ? "unidad" : "unidades"})
+                  </span>
+                  <div className="flex flex-col items-end text-right gap-0.5">
+                    <span className="text-base font-extrabold font-mono tabular-nums text-foreground leading-tight">
+                      {formatWithEquivalent(order.subtotal_usd).principal}
+                    </span>
+                    {formatWithEquivalent(order.subtotal_usd).ves ? (
+                      <span className="text-xs font-medium font-mono tabular-nums text-muted">
+                        {formatWithEquivalent(order.subtotal_usd).ves}
+                      </span>
                     ) : null}
                   </div>
-                ))}
-              </div>
+                </div>
+              ) : null}
             </Card>
           ) : null}
 
@@ -376,19 +483,64 @@ export default function PedidoDetallePage() {
                 htmlFor="cobrador-pedido"
                 hint="Esta deuda está vencida. Asígnale un cobrador; cada deuda se gestiona por separado."
               >
-                <Select
-                  id="cobrador-pedido"
-                  value={order.cobrador_asignado_id ?? ""}
-                  disabled={processing}
-                  onChange={(e) => void saveCollector(e.target.value)}
-                >
-                  <option value="">Sin cobrador</option>
-                  {collectors.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
+                <div data-collector-popover className="relative w-full">
+                  <button
+                    id="cobrador-pedido"
+                    type="button"
+                    disabled={processing}
+                    aria-expanded={collectorPopoverOpen}
+                    aria-haspopup="listbox"
+                    onClick={() => {
+                      setCollectorSearch("");
+                      setCollectorPopoverOpen((prev) => !prev);
+                    }}
+                    className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer text-left disabled:opacity-60 disabled:cursor-not-allowed ${
+                      collectorPopoverOpen
+                        ? "border-primary bg-primary/5 text-primary shadow-2xs"
+                        : "border-border/80 bg-surface text-foreground hover:bg-surface-muted/50"
+                    }`}
+                  >
+                    <span className="truncate">
+                      {order.cobrador_asignado_id
+                        ? getProfileName(order.cobrador_asignado_id)
+                        : "Sin cobrador"}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-muted transition-transform duration-150 ${
+                        collectorPopoverOpen ? "rotate-180 text-primary" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {collectorPopoverOpen && (
+                    <SearchableListPopover
+                      title="Asignar a un cobrador"
+                      closeAriaLabel="Cerrar selector de cobrador"
+                      listboxAriaLabel="Lista de cobradores"
+                      searchPlaceholder="Buscar cobrador..."
+                      searchAriaLabel="Buscar cobrador"
+                      searchValue={collectorSearch}
+                      onSearchChange={setCollectorSearch}
+                      options={[
+                        { id: "", label: "Sin cobrador" },
+                        ...[...collectors]
+                          .sort((a, b) =>
+                            a.name.localeCompare(b.name, "es", { sensitivity: "base" }),
+                          )
+                          .map((c) => ({ id: c.id, label: c.name })),
+                      ]}
+                      selectedId={order.cobrador_asignado_id ?? ""}
+                      emptyLabel="No se encontraron cobradores"
+                      onSelect={(collectorId) => {
+                        setCollectorPopoverOpen(false);
+                        void saveCollector(collectorId);
+                      }}
+                      onClose={() => setCollectorPopoverOpen(false)}
+                      className="sm:w-full"
+                    />
+                  )}
+                </div>
               </Field>
             </Card>
           ) : null}
@@ -401,6 +553,28 @@ export default function PedidoDetallePage() {
               canCloseManually={canCloseManually}
               closeThreshold={closeThreshold}
               onManualClose={() => setModal("cerrar_manual")}
+            />
+          ) : null}
+
+          {prizeEvaluation ? (
+            <OrderPrizeCard
+              order={order}
+              customer={customer}
+              evaluation={prizeEvaluation}
+              redemptions={prizeRedemptions}
+              prizes={prizes}
+              showAmounts={showAmounts}
+              canRedeem={canRedeemPrize(user.role)}
+              canGrantConcession={canGrantPrizeConcession(user.role)}
+              canToggleMode={canToggleOrderPrizeMode(user.role)}
+              canRevokeRedemption={canRevokePrizeRedemption(user.role)}
+              processing={processing}
+              getProfileName={getProfileName}
+              onOpenRedeemModal={() => setModal("canjear_premio")}
+              onOpenConcessionModal={() => setModal("concesion_premio")}
+              onRevokeConcession={revokePrizeConcession}
+              onTogglePrizeMode={toggleOrderPrizeMode}
+              onRevokeRedemption={revokePrizeRedemption}
             />
           ) : null}
 
@@ -430,7 +604,7 @@ export default function PedidoDetallePage() {
                   variant="success"
                   fullWidth
                   disabled={processing}
-                  className="min-h-12 shadow-sm"
+                  className="min-h-12 shadow-none border border-success"
                   onClick={() =>
                     changeStatus("evaluado", {
                       supervisor_id:
@@ -446,7 +620,7 @@ export default function PedidoDetallePage() {
                   size="lg"
                   fullWidth
                   disabled={processing}
-                  className="min-h-12 shadow-sm"
+                  className="min-h-12 shadow-none border border-primary"
                   onClick={() => {
                     if (isManagement) {
                       setDeliveryError(null);
@@ -463,7 +637,7 @@ export default function PedidoDetallePage() {
                 <>
                   <Button size="lg" fullWidth onClick={() => setModal("cobrar")}>
                     <CreditCard className="h-5 w-5" aria-hidden />
-                    Cobrar saldo ({formatUsd(pendingBalance)})
+                    Cobrar saldo ({formatRef(pendingBalance)})
                   </Button>
                   {canCloseManually ? (
                     <Button
@@ -475,7 +649,7 @@ export default function PedidoDetallePage() {
                       onClick={() => setModal("cerrar_manual")}
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden />
-                      Cerrar cuenta y condonar {formatUsd(pendingBalance)}
+                      Cerrar cuenta y condonar {formatRef(pendingBalance)}
                     </Button>
                   ) : null}
                 </>
@@ -489,7 +663,7 @@ export default function PedidoDetallePage() {
                   onClick={() => setModal("cerrar_manual")}
                 >
                   <CheckCircle2 className="h-4 w-4" aria-hidden />
-                  Cerrar cuenta y condonar {formatUsd(pendingBalance)}
+                  Cerrar cuenta y condonar {formatRef(pendingBalance)}
                 </Button>
               ) : null}
             </div>
@@ -583,7 +757,7 @@ export default function PedidoDetallePage() {
         />
       )}
 
-      <Modal open={modal === "cobrar"} titulo="Registrar cobro" onClose={() => setModal(null)}>
+      <Modal open={modal === "cobrar"} title="Registrar cobro" onClose={() => setModal(null)}>
         {modal === "cobrar" ? (
           <PaymentForm
             orders={[order]}
@@ -599,7 +773,7 @@ export default function PedidoDetallePage() {
 
       <Modal
         open={Boolean(paymentToEdit)}
-        titulo="Editar cobro"
+        title="Editar cobro"
         onClose={() => setPaymentToEdit(null)}
       >
         {paymentToEdit ? (
@@ -618,15 +792,17 @@ export default function PedidoDetallePage() {
 
       <Modal
         open={Boolean(paymentToDelete)}
-        titulo="Eliminar cobro"
+        title="Eliminar cobro"
         onClose={() => setPaymentToDelete(null)}
       >
         <div className="flex flex-col gap-4">
           <p className="text-sm text-foreground">
             Vas a eliminar el cobro de{" "}
             <span className="font-semibold">{customer?.nombre ?? "Cliente"}</span> por{" "}
-            <span className="font-semibold">{formatRef(paymentToDelete?.monto_usd ?? 0)}</span>. El saldo del
-            pedido se recalculará.
+            <span className="font-semibold font-mono tabular-nums">
+              {formatRef(paymentToDelete?.monto_usd ?? 0)}
+            </span>
+            . El saldo del pedido se recalculará.
           </p>
           <div className="flex gap-3">
             <Button
@@ -699,6 +875,32 @@ export default function PedidoDetallePage() {
           payment={paymentForReceipt}
           customer={customer}
           order={order}
+        />
+      ) : null}
+
+      {modal === "canjear_premio" && prizeEvaluation ? (
+        <RedeemPrizeModal
+          open={true}
+          onClose={() => setModal(null)}
+          prizes={prizes}
+          maxQuantity={prizeEvaluation.remainingPrizes}
+          isConcession={prizeEvaluation.isConcession}
+          requestedPrizeId={order.premio_solicitado_id}
+          requestedPrizeName={order.premio_solicitado_nombre}
+          processing={processing}
+          onConfirm={redeemPrize}
+        />
+      ) : null}
+
+      {modal === "concesion_premio" && prizeEvaluation ? (
+        <PrizeConcessionModal
+          open={true}
+          onClose={() => setModal(null)}
+          customerName={customer?.nombre ?? "Cliente"}
+          isHabitualConcession={Boolean(customer?.concesion_premio_habitual)}
+          isFullyPaid={prizeEvaluation.isFullyPaid}
+          processing={processing}
+          onConfirm={grantPrizeConcession}
         />
       ) : null}
     </div>

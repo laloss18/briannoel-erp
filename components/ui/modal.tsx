@@ -3,21 +3,21 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useBodyScrollLock } from "@/lib/hooks/use-body-scroll-lock";
 import { cn } from "@/lib/utils/cn";
 
 const emptySubscribe = () => () => {};
 
 export interface ModalProps {
   open: boolean;
-  titulo?: string;
-  title?: string;
+  title: string;
   onClose: () => void;
   children: ReactNode;
   className?: string;
 }
 
-export function Modal({ open, titulo, title, onClose, children, className }: ModalProps) {
-  const modalTitle = titulo ?? title ?? "";
+export function Modal({ open, title, onClose, children, className }: ModalProps) {
+  useBodyScrollLock(open);
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -40,10 +40,10 @@ export function Modal({ open, titulo, title, onClose, children, className }: Mod
 
   const content = (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/40 backdrop-blur-[2px] sm:items-center sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-foreground/40 backdrop-blur-[2px] sm:items-center sm:p-4 animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
-      aria-label={modalTitle}
+      aria-label={title}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) {
           e.preventDefault();
@@ -54,14 +54,14 @@ export function Modal({ open, titulo, title, onClose, children, className }: Mod
     >
       <div
         className={cn(
-          "flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-[28px] bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-float sm:rounded-[28px] sm:pb-4 animate-in slide-in-from-bottom-4 duration-200",
+          "flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-[var(--radius-sheet)] bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-float sm:rounded-[var(--radius-sheet)] sm:pb-4 animate-in slide-in-from-bottom-4 duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
           className,
         )}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border-strong sm:hidden" aria-hidden />
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold tracking-[-0.01em] text-foreground">{modalTitle}</h2>
+          <h2 className="text-lg font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
           <button
             type="button"
             onClick={(e) => {
@@ -70,7 +70,7 @@ export function Modal({ open, titulo, title, onClose, children, className }: Mod
               onClose();
             }}
             aria-label="Cerrar"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-muted hover:text-foreground active:scale-95"
+            className="flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-muted hover:text-foreground active:scale-95"
           >
             <X className="h-5 w-5" aria-hidden />
           </button>

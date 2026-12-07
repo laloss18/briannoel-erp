@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Ban, FileWarning } from "lucide-react";
+import { AlertCircle, Ban, FileWarning } from "lucide-react";
 import {
   CustomerForm,
   NEW_ZONE_VALUE,
@@ -12,8 +12,9 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen } from "@/components/ui/spinner";
+import { StatusBanner } from "@/components/ui/status-banner";
 import { getDataProvider } from "@/lib/data";
-import { canEditCustomer, canManageCredit } from "@/lib/domain/permissions";
+import { canEditCustomer, canGrantPrizeConcession, canManageCredit } from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
 import type { Customer, Estado, Municipio, Zona } from "@/types";
 
@@ -29,14 +30,16 @@ function toFormValues(customer: Customer, zones: Zona[]): CustomerFormValues {
     zona_id: customer.zona_id ?? "",
     zona_nueva: "",
     limite_credito: String(customer.limite_credito),
+    concesion_premio_habitual: Boolean(customer.concesion_premio_habitual),
     consentimiento: customer.consentimiento,
     foto_fachada: customer.foto_fachada,
     foto_cliente: customer.foto_cliente,
     foto_identidad: customer.foto_identidad,
     ubicacion: {
-      latitud: String(customer.latitud),
-      longitud: String(customer.longitud),
+      latitud: customer.latitud !== null ? String(customer.latitud) : "",
+      longitud: customer.longitud !== null ? String(customer.longitud) : "",
       fuente: customer.ubicacion_fuente,
+      omitida: customer.latitud === null || customer.longitud === null,
     },
   };
 }
@@ -51,6 +54,7 @@ export default function EditarClientePage() {
   const [municipalities, setMunicipalities] = useState<Municipio[]>([]);
   const [zones, setZones] = useState<Zona[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [generalError, setGeneralError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -107,6 +111,7 @@ export default function EditarClientePage() {
   async function handleSave(values: CustomerFormValues) {
     if (!customer) return;
     setSubmitting(true);
+    setGeneralError(null);
     try {
       const provider = getDataProvider();
       let zoneId = values.zona_id || null;
@@ -123,9 +128,9 @@ export default function EditarClientePage() {
         cedula_tipo: values.cedula_tipo,
         cedula_numero: values.cedula_numero.trim(),
         direccion: values.direccion.trim(),
-        latitud: Number(values.ubicacion.latitud),
-        longitud: Number(values.ubicacion.longitud),
-        ubicacion_fuente: values.ubicacion.fuente ?? "manual",
+        latitud: values.ubicacion.omitida ? null : Number(values.ubicacion.latitud),
+        longitud: values.ubicacion.omitida ? null : Number(values.ubicacion.longitud),
+        ubicacion_fuente: values.ubicacion.omitida ? null : (values.ubicacion.fuente ?? "manual"),
         zona_id: zoneId,
         consentimiento: values.consentimiento,
         foto_fachada: values.foto_fachada,
@@ -135,8 +140,17 @@ export default function EditarClientePage() {
       if (managesCredit) {
         patch.limite_credito = Number(values.limite_credito);
       }
+      if (canGrantPrizeConcession(user!.role)) {
+        patch.concesion_premio_habitual = Boolean(values.concesion_premio_habitual);
+      }
       await provider.updateCliente(customer.id, patch);
       router.push(`/clientes/${customer.id}`);
+    } catch (error) {
+      setGeneralError(
+        error instanceof Error
+          ? error.message
+          : "No pudimos actualizar el cliente. Intenta nuevamente.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -145,13 +159,20 @@ export default function EditarClientePage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Editar cliente" subtitle={customer.nombre} />
+      {generalError ? (
+        <StatusBanner tone="danger" icon={AlertCircle}>
+          {generalError}
+        </StatusBanner>
+      ) : null}
       <CustomerForm
         mode="editar"
+        excludeCustomerId={customer.id}
         initialValues={toFormValues(customer, zones)}
         states={states}
         municipalities={municipalities}
         zones={zones}
         canManageCredit={managesCredit}
+        canManageConcession={canGrantPrizeConcession(user.role)}
         submitting={submitting}
         onCancel={() => router.push(`/clientes/${customer.id}`)}
         onSubmit={handleSave}

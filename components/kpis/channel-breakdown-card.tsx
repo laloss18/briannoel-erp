@@ -31,35 +31,35 @@ interface ChannelData {
 }
 
 const CHANNEL_COLORS: Record<PaymentMethod, string> = {
-  efectivo_usd: "bg-emerald-500",
-  pago_movil: "bg-blue-500",
-  transferencia: "bg-indigo-500",
-  efectivo_bs: "bg-amber-500",
-  zelle: "bg-purple-500",
-  binance: "bg-amber-600",
-  saldo_a_favor: "bg-teal-500",
-  efectivo_eur: "bg-sky-500",
-  transferencia_eur: "bg-cyan-500",
+  efectivo_usd: "bg-success",
+  pago_movil: "bg-primary",
+  transferencia: "bg-primary",
+  efectivo_bs: "bg-warning",
+  zelle: "bg-info",
+  binance: "bg-warning",
+  saldo_a_favor: "bg-primary",
+  efectivo_eur: "bg-info",
+  transferencia_eur: "bg-success",
 };
 
 function renderMethodIcon(method: PaymentMethod) {
   switch (method) {
     case "efectivo_usd":
-      return <Banknote className="h-4 w-4 text-emerald-600" aria-hidden />;
+      return <Banknote className="h-4 w-4 text-success" aria-hidden />;
     case "efectivo_eur":
-      return <Banknote className="h-4 w-4 text-sky-600" aria-hidden />;
+      return <Banknote className="h-4 w-4 text-info" aria-hidden />;
     case "pago_movil":
-      return <Smartphone className="h-4 w-4 text-blue-600" aria-hidden />;
+      return <Smartphone className="h-4 w-4 text-primary" aria-hidden />;
     case "transferencia":
-      return <CreditCard className="h-4 w-4 text-indigo-600" aria-hidden />;
+      return <CreditCard className="h-4 w-4 text-primary" aria-hidden />;
     case "transferencia_eur":
-      return <CreditCard className="h-4 w-4 text-cyan-600" aria-hidden />;
+      return <CreditCard className="h-4 w-4 text-info" aria-hidden />;
     case "efectivo_bs":
-      return <Coins className="h-4 w-4 text-amber-600" aria-hidden />;
+      return <Coins className="h-4 w-4 text-warning" aria-hidden />;
     case "zelle":
-      return <Wallet className="h-4 w-4 text-purple-600" aria-hidden />;
+      return <Wallet className="h-4 w-4 text-info" aria-hidden />;
     case "binance":
-      return <QrCode className="h-4 w-4 text-amber-600" aria-hidden />;
+      return <QrCode className="h-4 w-4 text-warning" aria-hidden />;
     default:
       return <Coins className="h-4 w-4 text-muted" aria-hidden />;
   }
@@ -163,21 +163,21 @@ export function ChannelBreakdownCard({
           <h3 className="text-base font-semibold text-foreground">
             Desglose por canal de recaudación
           </h3>
-          <p className="text-xs text-muted">
+          <p className="text-xs text-muted tabular-nums">
             Distribución del dinero recaudado por vía de pago ({formatNumber(totalTransactions)} cobros)
           </p>
         </div>
         <div className="flex flex-wrap items-baseline gap-3 self-start sm:self-auto">
           <div className="flex items-baseline gap-1.5">
             <span className="text-xs font-medium text-muted">Total {currencyRef}:</span>
-            <span className="text-base sm:text-lg font-bold text-foreground">
+            <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-foreground">
               {formatRef(totalCollectedUsd)}
             </span>
           </div>
           {totalCollectedBs > 0 && (
             <div className="flex items-baseline gap-1.5 border-l border-border/60 pl-3">
               <span className="text-xs font-medium text-muted">Total Bancos:</span>
-              <span className="text-base sm:text-lg font-bold text-primary">
+              <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-primary">
                 {formatVes(totalCollectedBs)}
               </span>
             </div>
@@ -211,43 +211,43 @@ export function ChannelBreakdownCard({
                   </div>
                   <span className="text-sm font-semibold text-foreground">{c.label}</span>
                 </div>
-                <span className="text-xs font-bold text-muted">{formatPercentage(c.pctDelTotal)}</span>
+                <span className="text-xs font-bold font-mono tabular-nums text-muted">{formatPercentage(c.pctDelTotal)}</span>
               </div>
 
               <div className="mt-3 flex flex-col gap-0.5">
-                <div className="flex items-baseline justify-between">
+                <div className="flex items-baseline justify-between gap-2">
                   {c.monedaOriginal === "VES" ? (
-                    <span className="text-base font-bold text-foreground">
+                    <span className="text-base font-bold font-mono tabular-nums text-foreground">
                       {formatVes(c.totalOriginal)}
                     </span>
                   ) : (
-                    <span className="text-base font-bold text-foreground">
+                    <span className="text-base font-bold font-mono tabular-nums text-foreground">
                       {formatRef(c.totalUsd)}
                     </span>
                   )}
-                  <span className="text-xs text-muted">
+                  <span className="text-xs font-mono tabular-nums text-muted">
                     {formatNumber(c.count)} {c.count === 1 ? "cobro" : "cobros"}
                   </span>
                 </div>
                 {c.monedaOriginal === "VES" ? (
-                  <span className="text-xs font-medium text-muted">
+                  <span className="text-xs font-medium font-mono tabular-nums text-muted">
                     Ref. {currencyRef}: {formatRef(c.totalUsd)}
                   </span>
                 ) : null}
               </div>
 
-              <div className="mt-2.5 flex items-center justify-between border-t border-border/50 pt-2 text-[11px]">
+              <div className="mt-2.5 flex items-center justify-between border-t border-border/50 pt-2 text-xs">
                 <span className="text-muted">Verificación</span>
                 {verifiedRate >= 100 ? (
-                  <Badge tone="success" className="gap-1 px-1.5 py-0 text-[10px]">
+                  <Badge tone="success" className="gap-1 px-1.5 py-0 text-xs">
                     <CheckCircle2 className="h-3 w-3" aria-hidden /> 100% verif.
                   </Badge>
                 ) : verifiedRate > 0 ? (
-                  <Badge tone="warning" className="gap-1 px-1.5 py-0 text-[10px]">
+                  <Badge tone="warning" className="gap-1 px-1.5 py-0 text-xs">
                     {formatPercentage(verifiedRate)} verif.
                   </Badge>
                 ) : (
-                  <Badge tone="neutral" className="gap-1 px-1.5 py-0 text-[10px]">
+                  <Badge tone="neutral" className="gap-1 px-1.5 py-0 text-xs">
                     <ShieldAlert className="h-3 w-3 text-muted" aria-hidden /> Sin verificar
                   </Badge>
                 )}

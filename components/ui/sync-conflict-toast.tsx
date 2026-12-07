@@ -1,10 +1,21 @@
 "use client";
 
+import { useEffect } from "react";
 import { AlertTriangle, X } from "lucide-react";
 import { useSync } from "@/lib/sync/sync-context";
 
+const AUTO_DISMISS_MS = 4000;
+
 export function SyncConflictToast() {
   const { conflictoActual, descartarConflicto } = useSync();
+
+  useEffect(() => {
+    if (!conflictoActual) return;
+    const timer = setTimeout(() => {
+      descartarConflicto();
+    }, AUTO_DISMISS_MS);
+    return () => clearTimeout(timer);
+  }, [conflictoActual, descartarConflicto]);
 
   if (!conflictoActual) return null;
 

@@ -1,23 +1,37 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
-import { Camera, Check, DollarSign, MapPin } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import {
+  AlertCircle,
+  Camera,
+  Check,
+  ChevronDown,
+  DollarSign,
+  ExternalLink,
+  MapPin,
+  Plus,
+  X,
+} from "lucide-react";
 import { AttributeChipRow } from "@/components/ui/attribute-chip-row";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Combobox } from "@/components/ui/combobox";
 import { CompactFieldRow } from "@/components/ui/compact-field-row";
 import { Field } from "@/components/ui/field";
-import { Input, Select } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
+import { FormActionBar } from "@/components/ui/form-action-bar";
+import { Input } from "@/components/ui/input";
+import { SearchableListPopover } from "@/components/ui/searchable-list-popover";
+import { getDataProvider } from "@/lib/data";
+import { validateVenezuelanPhone } from "@/lib/domain/customer-validation";
 import {
   getMunicipalitiesByState,
   getMunicipalityForZone,
   getZonesByMunicipality,
 } from "@/lib/domain/geo";
+import { cn } from "@/lib/utils/cn";
 import {
   DOCUMENT_TYPES,
   DOCUMENT_TYPE_LABELS,
+  type Customer,
   type DocumentType,
   type Municipality,
   type State,
@@ -39,6 +53,7 @@ export interface CustomerFormValues {
   zona_id: string;
   zona_nueva: string;
   limite_credito: string;
+  concesion_premio_habitual?: boolean;
   consentimiento: boolean;
   foto_fachada: string | null;
   foto_cliente: string | null;
@@ -59,8 +74,10 @@ export interface CustomerFormProps {
   zones?: Zone[];
   puedeGestionarCredito?: boolean;
   canManageCredit?: boolean;
+  canManageConcession?: boolean;
   enviando?: boolean;
   submitting?: boolean;
+  excludeCustomerId?: string;
   onCancelar?: () => void;
   onCancel?: () => void;
   onSubmit: (values: CustomerFormValues) => void | Promise<void>;
@@ -74,7 +91,10 @@ function validateCustomerForm(
 ): ValidationErrors {
   const errors: ValidationErrors = {};
   if (!values.nombre.trim()) errors.nombre = "Escribe el nombre del cliente o del negocio.";
-  if (!values.telefono.trim()) errors.telefono = "Escribe un número de teléfono.";
+  const phoneCheck = validateVenezuelanPhone(values.telefono);
+  if (!phoneCheck.valid) {
+    errors.telefono = phoneCheck.error;
+  }
   if (!values.cedula_numero.trim()) {
     errors.cedula_numero = "Escribe el número de cédula o RIF.";
   } else if (!/^[0-9]+$/.test(values.cedula_numero.trim())) {
@@ -85,15 +105,17 @@ function validateCustomerForm(
     errors.zona_nueva = "Escribe el nombre del barrio o sector.";
   }
 
-  const lat = Number(values.ubicacion.latitud);
-  const lng = Number(values.ubicacion.longitud);
-  if (
-    !values.ubicacion.latitud.trim() ||
-    !values.ubicacion.longitud.trim() ||
-    Number.isNaN(lat) ||
-    Number.isNaN(lng)
-  ) {
-    errors.ubicacion = "Necesitamos la ubicación. Usa el botón de GPS o escríbela manualmente.";
+  if (!values.ubicacion.omitida) {
+    const lat = Number(values.ubicacion.latitud);
+    const lng = Number(values.ubicacion.longitud);
+    if (
+      !values.ubicacion.latitud.trim() ||
+      !values.ubicacion.longitud.trim() ||
+      Number.isNaN(lat) ||
+      Number.isNaN(lng)
+    ) {
+      errors.ubicacion = "Necesitamos la ubicación. Usa el botón de GPS o escríbela manualmente.";
+    }
   }
 
   if (!values.consentimiento) {
@@ -127,13 +149,14 @@ export function CustomerForm({
   zones,
   puedeGestionarCredito,
   canManageCredit,
+  canManageConcession = false,
   enviando,
   submitting,
+  excludeCustomerId,
   onCancelar,
   onCancel,
   onSubmit,
 }: CustomerFormProps) {
-  const activeMode = mode ?? modo ?? "crear";
   const activeInitial = initialValues ?? valoresIniciales!;
   const activeStates = states ?? estados ?? EMPTY_STATES;
   const activeMunicipalities = municipalities ?? municipios ?? EMPTY_MUNICIPALITIES;
@@ -141,12 +164,73 @@ export function CustomerForm({
   const activeCanManageCredit = Boolean(canManageCredit ?? puedeGestionarCredito);
   const activeSubmitting = Boolean(submitting ?? enviando);
   const handleCancel = onCancel ?? onCancelar ?? (() => {});
+  void modo;
+  void mode;
 
   const [values, setValues] = useState<CustomerFormValues>(activeInitial);
   const [errors, setErrors] = useState<ValidationErrors>({});
+  const [duplicateMatch, setDuplicateMatch] = useState<{
+    key: string;
+    customer: Customer;
+  } | null>(null);
   const [submittedOnce, setSubmittedOnce] = useState(false);
   const [showGeoSection, setShowGeoSection] = useState(true);
-  const [showPhotosSection, setShowPhotosSection] = useState(true);
+  const [showCreditSection, setShowCreditSection] = useState(false);
+  const [showPhotosSection, setShowPhotosSection] = useState(false);
+  const [showDocPopover, setShowDocPopover] = useState(false);
+  const [activeGeoPopover, setActiveGeoPopover] = useState<"estado" | "municipio" | "zona" | null>(
+    null,
+  );
+  const [geoSearch, setGeoSearch] = useState("");
+  const docBoxRef = useRef<HTMLDivElement>(null);
+  const estadoBoxRef = useRef<HTMLDivElement>(null);
+  const municipioBoxRef = useRef<HTMLDivElement>(null);
+  const zonaBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showDocPopover && !activeGeoPopover) return;
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node;
+      if (showDocPopover && docBoxRef.current && !docBoxRef.current.contains(target)) {
+        setShowDocPopover(false);
+      }
+      if (
+        activeGeoPopover === "estado" &&
+        estadoBoxRef.current &&
+        !estadoBoxRef.current.contains(target)
+      ) {
+        setActiveGeoPopover(null);
+      }
+      if (
+        activeGeoPopover === "municipio" &&
+        municipioBoxRef.current &&
+        !municipioBoxRef.current.contains(target)
+      ) {
+        setActiveGeoPopover(null);
+      }
+      if (
+        activeGeoPopover === "zona" &&
+        zonaBoxRef.current &&
+        !zonaBoxRef.current.contains(target)
+      ) {
+        setActiveGeoPopover(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowDocPopover(false);
+        setActiveGeoPopover(null);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showDocPopover, activeGeoPopover]);
 
   const initialZone = activeInitial.zona_id
     ? (activeZones.find((z) => z.id === activeInitial.zona_id) ?? null)
@@ -166,10 +250,55 @@ export function CustomerForm({
     [municipalityId, activeZones],
   );
 
-  const [zoneText, setZoneText] = useState(() => {
-    if (activeInitial.zona_id === NEW_ZONE_SENTINEL) return activeInitial.zona_nueva;
-    return activeZones.find((z) => z.id === activeInitial.zona_id)?.nombre ?? "";
-  });
+  const selectedStateName = useMemo(
+    () => activeStates.find((s) => s.id === stateId)?.nombre ?? "",
+    [activeStates, stateId],
+  );
+  const selectedMunicipalityName = useMemo(
+    () => filteredMunicipalities.find((m) => m.id === municipalityId)?.nombre ?? "",
+    [filteredMunicipalities, municipalityId],
+  );
+  const stateOptions = useMemo(
+    () => [
+      { id: "", label: "Sin estado" },
+      ...activeStates.map((s) => ({ id: s.id, label: s.nombre })),
+    ],
+    [activeStates],
+  );
+  const municipalityOptions = useMemo(
+    () => [
+      { id: "", label: "Sin municipio" },
+      ...filteredMunicipalities.map((m) => ({ id: m.id, label: m.nombre })),
+    ],
+    [filteredMunicipalities],
+  );
+  const zoneOptions = useMemo(
+    () => [
+      { id: "", label: "Sin zona" },
+      ...filteredZones.map((z) => ({ id: z.id, label: z.nombre })),
+    ],
+    [filteredZones],
+  );
+  const selectedZoneName = useMemo(() => {
+    if (values.zona_id === NEW_ZONE_SENTINEL) {
+      return values.zona_nueva.trim() || "Nueva zona";
+    }
+    if (!values.zona_id) return "";
+    return (
+      filteredZones.find((z) => z.id === values.zona_id)?.nombre ??
+      activeZones.find((z) => z.id === values.zona_id)?.nombre ??
+      ""
+    );
+  }, [values.zona_id, values.zona_nueva, filteredZones, activeZones]);
+  const hasExactZoneMatch = useMemo(() => {
+    const trimmed = geoSearch.trim().toLowerCase();
+    if (!trimmed) return false;
+    return filteredZones.some((z) => z.nombre.trim().toLowerCase() === trimmed);
+  }, [filteredZones, geoSearch]);
+  const photoCount =
+    Number(Boolean(values.foto_fachada)) +
+    Number(Boolean(values.foto_identidad)) +
+    Number(Boolean(values.foto_cliente));
 
   function setField<K extends keyof CustomerFormValues>(field: K, value: CustomerFormValues[K]) {
     setValues((prev) => ({ ...prev, [field]: value }));
@@ -178,24 +307,44 @@ export function CustomerForm({
     }
   }
 
-  function handleZoneTextChange(text: string) {
-    setZoneText(text);
-    if (!text.trim()) {
-      if (values.zona_id) setField("zona_id", "");
-      if (values.zona_nueva) setField("zona_nueva", "");
-      return;
-    }
-    if (values.zona_id === NEW_ZONE_SENTINEL) {
-      setField("zona_nueva", text);
-    } else if (values.zona_id) {
-      setField("zona_id", "");
-    }
-  }
+  const cleanDocNumber = values.cedula_numero.replace(/\D+/g, "");
+  const currentDocKey = cleanDocNumber.length >= 4 ? `${values.cedula_tipo}:${cleanDocNumber}` : "";
+  const duplicateCustomer =
+    currentDocKey && duplicateMatch?.key === currentDocKey ? duplicateMatch.customer : null;
+
+  useEffect(() => {
+    if (!currentDocKey) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      getDataProvider()
+        .findClienteByDocumento(values.cedula_tipo, cleanDocNumber)
+        .then((found) => {
+          if (cancelled) return;
+          if (found && !found.deleted_at && found.id !== excludeCustomerId) {
+            setDuplicateMatch({ key: currentDocKey, customer: found });
+          } else {
+            setDuplicateMatch(null);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setDuplicateMatch(null);
+        });
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [currentDocKey, values.cedula_tipo, cleanDocNumber, excludeCustomerId]);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmittedOnce(true);
     const validationResult = validateCustomerForm(values, activeCanManageCredit);
+    if (duplicateCustomer && !validationResult.cedula_numero) {
+      validationResult.cedula_numero = "Ya existe un cliente registrado con este documento.";
+    }
     setErrors(validationResult);
     if (Object.keys(validationResult).length === 0) {
       onSubmit(values);
@@ -205,11 +354,13 @@ export function CustomerForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex flex-col gap-5 pb-28 max-w-3xl mx-auto"
+      className="flex flex-col gap-4 pb-2 w-full min-w-0 max-w-3xl mx-auto"
       noValidate
     >
-      <Card className="flex flex-col gap-4 p-4 sm:p-5">
-        <h2 className="text-lg font-semibold text-foreground">1. Datos del cliente y contacto</h2>
+      <Card className="flex flex-col gap-4 p-4 sm:p-5 overflow-visible">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
+          1. Datos del cliente y contacto
+        </h2>
         <Field label="Nombre del cliente o negocio" htmlFor="nombre" required error={errors.nombre}>
           <Input
             id="nombre"
@@ -222,19 +373,76 @@ export function CustomerForm({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Cédula o RIF" htmlFor="cedula" required error={errors.cedula_numero}>
-            <div className="flex gap-2 items-center">
-              <Select
-                aria-label="Tipo de documento"
-                value={values.cedula_tipo}
-                onChange={(e) => setField("cedula_tipo", e.target.value as DocumentType)}
-                className="w-24 shrink-0 font-bold"
-              >
-                {DOCUMENT_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {DOCUMENT_TYPE_LABELS[type]}
-                  </option>
-                ))}
-              </Select>
+            <div className="flex gap-2 items-center min-w-0">
+              <div ref={docBoxRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  id="cedula-tipo"
+                  aria-label="Tipo de documento"
+                  aria-haspopup="listbox"
+                  aria-expanded={showDocPopover}
+                  onClick={() => setShowDocPopover((prev) => !prev)}
+                  className="flex h-12 w-[68px] items-center justify-between gap-1 rounded-xl border border-border/80 bg-surface-muted/40 px-2.5 text-sm font-bold text-foreground transition-colors hover:bg-surface-muted cursor-pointer"
+                >
+                  <span>{values.cedula_tipo}</span>
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 text-muted transition-transform duration-150",
+                      showDocPopover && "rotate-180 text-primary",
+                    )}
+                    aria-hidden
+                  />
+                </button>
+
+                {showDocPopover ? (
+                  <div
+                    role="listbox"
+                    aria-label="Tipos de documento"
+                    className="absolute left-0 top-full mt-1.5 z-40 w-52 rounded-2xl border border-border bg-surface p-2.5 shadow-xl text-xs text-foreground animate-in fade-in slide-in-from-top-1 duration-150"
+                  >
+                    <div className="flex items-center justify-between pb-2 px-1 border-b border-border/50">
+                      <span className="font-bold text-xs text-foreground">Tipo de documento</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowDocPopover(false)}
+                        className="h-6 w-6 flex items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-muted cursor-pointer"
+                        aria-label="Cerrar selector de documento"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex flex-col gap-1 pt-2">
+                      {DOCUMENT_TYPES.map((type) => {
+                        const active = values.cedula_tipo === type;
+                        return (
+                          <button
+                            key={type}
+                            type="button"
+                            role="option"
+                            aria-selected={active}
+                            onClick={() => {
+                              setField("cedula_tipo", type);
+                              setShowDocPopover(false);
+                            }}
+                            className={cn(
+                              "flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer",
+                              active
+                                ? "bg-primary/10 text-primary font-bold"
+                                : "text-foreground hover:bg-surface-muted",
+                            )}
+                          >
+                            <span>
+                              {type} · {DOCUMENT_TYPE_LABELS[type]}
+                            </span>
+                            {active ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden /> : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
               <Input
                 id="cedula"
                 inputMode="numeric"
@@ -244,6 +452,27 @@ export function CustomerForm({
                 className="flex-1 min-w-0"
               />
             </div>
+            {duplicateCustomer ? (
+              <div
+                role="alert"
+                className="mt-2 flex flex-col gap-1.5 rounded-xl border border-danger/30 bg-danger-soft/60 px-3 py-2.5 text-xs text-danger"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                  <span className="font-medium leading-snug">
+                    Ya existe un cliente con este documento:{" "}
+                    <strong className="font-semibold">{duplicateCustomer.nombre}</strong>
+                  </span>
+                </div>
+                <Link
+                  href={`/clientes/${duplicateCustomer.id}`}
+                  className="inline-flex items-center gap-1.5 self-start pl-5 font-semibold text-danger underline underline-offset-2 hover:opacity-80"
+                >
+                  <span>Ver cliente existente</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                </Link>
+              </div>
+            ) : null}
           </Field>
 
           <Field label="Teléfono" htmlFor="telefono" required error={errors.telefono}>
@@ -251,9 +480,10 @@ export function CustomerForm({
               id="telefono"
               type="tel"
               inputMode="tel"
+              maxLength={14}
               value={values.telefono}
               onChange={(e) => setField("telefono", e.target.value)}
-              placeholder="Ej: +58 412 000 0000"
+              placeholder="Ej: 0412 000 0000"
             />
           </Field>
         </div>
@@ -268,12 +498,13 @@ export function CustomerForm({
         </Field>
 
         <AttributeChipRow
+          compact
           chips={[
             {
               id: "geo",
-              label: stateId
-                ? `Estado: ${activeStates.find((s) => s.id === stateId)?.nombre ?? ""}`
-                : "Zona geográfica",
+              label: selectedStateName || "Zona",
+              ariaLabel: selectedStateName ? `Estado: ${selectedStateName}` : "Zona",
+              labelClassName: "truncate max-w-[96px] sm:max-w-[160px]",
               icon: <MapPin className="h-3.5 w-3.5" />,
               active: showGeoSection,
               onClick: () => setShowGeoSection((prev) => !prev),
@@ -282,16 +513,18 @@ export function CustomerForm({
               ? [
                   {
                     id: "credito",
-                    label: `Crédito: $${values.limite_credito || "0"} USD`,
+                    label: `Créd. $${values.limite_credito || "0"}`,
+                    ariaLabel: `Límite de crédito: $${values.limite_credito || "0"}`,
                     icon: <DollarSign className="h-3.5 w-3.5" />,
-                    active: true,
-                    onClick: () => {},
+                    active: showCreditSection || Boolean(errors.limite_credito),
+                    onClick: () => setShowCreditSection((prev) => !prev),
                   },
                 ]
               : []),
             {
               id: "fotos",
-              label: "Fotos opcionales",
+              label: "Fotos",
+              value: photoCount > 0 ? `${photoCount}/3` : undefined,
               icon: <Camera className="h-3.5 w-3.5" />,
               active: showPhotosSection,
               onClick: () => setShowPhotosSection((prev) => !prev),
@@ -300,85 +533,236 @@ export function CustomerForm({
         />
 
         {showGeoSection ? (
-          <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <CompactFieldRow label="Estado">
-                <Select
-                  id="estado"
-                  aria-label="Estado"
-                  value={stateId}
-                  onChange={(e) => {
-                    setStateId(e.target.value);
-                    setMunicipalityId("");
-                    setField("municipio_id", "");
-                    setField("zona_id", "");
-                    setField("zona_nueva", "");
-                    setZoneText("");
+          <div className="flex flex-col gap-3 min-w-0">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 min-w-0">
+              <div ref={estadoBoxRef} className="relative min-w-0">
+                <CompactFieldRow
+                  label="Estado"
+                  className="min-w-0"
+                  onClick={() => {
+                    setGeoSearch("");
+                    setShowDocPopover(false);
+                    setActiveGeoPopover((prev) => (prev === "estado" ? null : "estado"));
                   }}
-                  className="h-9 min-h-[36px] text-xs font-semibold"
                 >
-                  <option value="">Sin estado</option>
-                  {activeStates.map((state) => (
-                    <option key={state.id} value={state.id}>
-                      {state.nombre}
-                    </option>
-                  ))}
-                </Select>
-              </CompactFieldRow>
+                  <button
+                    type="button"
+                    id="estado"
+                    aria-label="Estado"
+                    aria-haspopup="listbox"
+                    aria-expanded={activeGeoPopover === "estado"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setGeoSearch("");
+                      setShowDocPopover(false);
+                      setActiveGeoPopover((prev) => (prev === "estado" ? null : "estado"));
+                    }}
+                    className="inline-flex min-h-[44px] items-center justify-end gap-1.5 text-xs font-bold text-foreground min-w-0 max-w-full cursor-pointer"
+                  >
+                    <span className={cn("truncate", !selectedStateName && "font-semibold text-muted")}>
+                      {selectedStateName || "Sin estado"}
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "h-4 w-4 shrink-0 text-muted transition-transform duration-150",
+                        activeGeoPopover === "estado" && "rotate-180 text-primary",
+                      )}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </CompactFieldRow>
 
-              <CompactFieldRow label="Municipio">
-                <Select
-                  id="municipio"
-                  aria-label="Municipio"
-                  value={municipalityId}
-                  disabled={!stateId}
-                  onChange={(e) => {
-                    setMunicipalityId(e.target.value);
-                    setField("municipio_id", e.target.value);
-                    setField("zona_id", "");
-                    setField("zona_nueva", "");
-                    setZoneText("");
-                  }}
-                  className="h-9 min-h-[36px] text-xs font-semibold"
+                {activeGeoPopover === "estado" ? (
+                  <SearchableListPopover
+                    title="Seleccionar estado"
+                    closeAriaLabel="Cerrar selector de estado"
+                    listboxAriaLabel="Lista de estados"
+                    searchPlaceholder="Buscar estado…"
+                    searchAriaLabel="Buscar estado"
+                    searchValue={geoSearch}
+                    onSearchChange={setGeoSearch}
+                    options={stateOptions}
+                    selectedId={stateId}
+                    emptyLabel="No se encontraron estados"
+                    onSelect={(nextStateId) => {
+                      setStateId(nextStateId);
+                      setMunicipalityId("");
+                      setField("municipio_id", "");
+                      setField("zona_id", "");
+                      setField("zona_nueva", "");
+                      setActiveGeoPopover(null);
+                    }}
+                    onClose={() => setActiveGeoPopover(null)}
+                    className="left-0 right-0 sm:w-full"
+                  />
+                ) : null}
+              </div>
+
+              <div ref={municipioBoxRef} className="relative min-w-0">
+                <CompactFieldRow
+                  label="Municipio"
+                  className={cn("min-w-0", !stateId && "opacity-60")}
+                  onClick={
+                    stateId
+                      ? () => {
+                          setGeoSearch("");
+                          setShowDocPopover(false);
+                          setActiveGeoPopover((prev) =>
+                            prev === "municipio" ? null : "municipio",
+                          );
+                        }
+                      : undefined
+                  }
                 >
-                  <option value="">Sin municipio</option>
-                  {filteredMunicipalities.map((municipality) => (
-                    <option key={municipality.id} value={municipality.id}>
-                      {municipality.nombre}
-                    </option>
-                  ))}
-                </Select>
-              </CompactFieldRow>
+                  <button
+                    type="button"
+                    id="municipio"
+                    aria-label="Municipio"
+                    aria-haspopup="listbox"
+                    aria-expanded={activeGeoPopover === "municipio"}
+                    disabled={!stateId}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!stateId) return;
+                      setGeoSearch("");
+                      setShowDocPopover(false);
+                      setActiveGeoPopover((prev) =>
+                        prev === "municipio" ? null : "municipio",
+                      );
+                    }}
+                    className="inline-flex min-h-[44px] items-center justify-end gap-1.5 text-xs font-bold text-foreground min-w-0 max-w-full cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <span
+                      className={cn(
+                        "truncate",
+                        !selectedMunicipalityName && "font-semibold text-muted",
+                      )}
+                    >
+                      {selectedMunicipalityName || "Sin municipio"}
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "h-4 w-4 shrink-0 text-muted transition-transform duration-150",
+                        activeGeoPopover === "municipio" && "rotate-180 text-primary",
+                      )}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </CompactFieldRow>
+
+                {activeGeoPopover === "municipio" ? (
+                  <SearchableListPopover
+                    title="Seleccionar municipio"
+                    closeAriaLabel="Cerrar selector de municipio"
+                    listboxAriaLabel="Lista de municipios"
+                    searchPlaceholder="Buscar municipio…"
+                    searchAriaLabel="Buscar municipio"
+                    searchValue={geoSearch}
+                    onSearchChange={setGeoSearch}
+                    options={municipalityOptions}
+                    selectedId={municipalityId}
+                    emptyLabel="No se encontraron municipios"
+                    onSelect={(nextMunicipalityId) => {
+                      setMunicipalityId(nextMunicipalityId);
+                      setField("municipio_id", nextMunicipalityId);
+                      setField("zona_id", "");
+                      setField("zona_nueva", "");
+                      setActiveGeoPopover(null);
+                    }}
+                    onClose={() => setActiveGeoPopover(null)}
+                    className="left-0 right-0 sm:w-full"
+                  />
+                ) : null}
+              </div>
             </div>
 
-            <Field
-              label="Zona"
-              htmlFor="zona"
-              hint="Escribe para buscar. Si no está en la lista, pulsa «Agregar zona nueva». Déjalo vacío si no aplica."
-            >
-              <Combobox
-                id="zona"
-                texto={zoneText}
-                onTextoChange={handleZoneTextChange}
-                valorSeleccion={values.zona_id}
-                opciones={filteredZones.map((z) => ({ value: z.id, label: z.nombre }))}
-                onSelect={(option) => {
-                  setZoneText(option.label);
-                  setField("zona_id", option.value);
-                  if (values.zona_id === NEW_ZONE_SENTINEL) setField("zona_nueva", "");
-                }}
-                onCrear={(text) => {
-                  setZoneText(text);
-                  setField("zona_id", NEW_ZONE_SENTINEL);
-                  setField("zona_nueva", text);
-                }}
-                etiquetaCrear={(text) => `Agregar zona nueva «${text}»`}
-                placeholder={
-                  municipalityId ? "Ej: Barrio San José" : "Elige el estado y el municipio"
+            <div ref={zonaBoxRef} className="relative min-w-0">
+              <CompactFieldRow
+                label="Zona"
+                className={cn("min-w-0", !municipalityId && "opacity-60")}
+                onClick={
+                  municipalityId
+                    ? () => {
+                        setGeoSearch("");
+                        setShowDocPopover(false);
+                        setActiveGeoPopover((prev) => (prev === "zona" ? null : "zona"));
+                      }
+                    : undefined
                 }
-                disabled={!municipalityId}
-              />
-            </Field>
+              >
+                <button
+                  type="button"
+                  id="zona"
+                  aria-label="Zona"
+                  aria-haspopup="listbox"
+                  aria-expanded={activeGeoPopover === "zona"}
+                  disabled={!municipalityId}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!municipalityId) return;
+                    setGeoSearch("");
+                    setShowDocPopover(false);
+                    setActiveGeoPopover((prev) => (prev === "zona" ? null : "zona"));
+                  }}
+                  className="inline-flex min-h-[44px] items-center justify-end gap-1.5 text-xs font-bold text-foreground min-w-0 max-w-full cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <span className={cn("truncate", !selectedZoneName && "font-semibold text-muted")}>
+                    {selectedZoneName ||
+                      (municipalityId ? "Sin zona" : "Elige estado y municipio")}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 shrink-0 text-muted transition-transform duration-150",
+                      activeGeoPopover === "zona" && "rotate-180 text-primary",
+                    )}
+                    aria-hidden="true"
+                  />
+                </button>
+              </CompactFieldRow>
+
+              {activeGeoPopover === "zona" ? (
+                <SearchableListPopover
+                  title="Seleccionar zona"
+                  closeAriaLabel="Cerrar selector de zona"
+                  listboxAriaLabel="Lista de zonas"
+                  searchPlaceholder="Buscar o escribir zona nueva…"
+                  searchAriaLabel="Buscar zona"
+                  searchValue={geoSearch}
+                  onSearchChange={setGeoSearch}
+                  options={zoneOptions}
+                  selectedId={values.zona_id === NEW_ZONE_SENTINEL ? "" : values.zona_id}
+                  emptyLabel="No se encontraron zonas"
+                  onSelect={(nextZoneId) => {
+                    setField("zona_id", nextZoneId);
+                    if (values.zona_nueva) setField("zona_nueva", "");
+                    setActiveGeoPopover(null);
+                  }}
+                  onClose={() => setActiveGeoPopover(null)}
+                  className="left-0 right-0 sm:w-full"
+                  footerAction={
+                    !hasExactZoneMatch ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const trimmed = geoSearch.trim();
+                          setField("zona_id", NEW_ZONE_SENTINEL);
+                          setField("zona_nueva", trimmed);
+                          setActiveGeoPopover(null);
+                        }}
+                        className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {geoSearch.trim()
+                            ? `Agregar zona nueva «${geoSearch.trim()}»`
+                            : "Agregar zona nueva"}
+                        </span>
+                      </button>
+                    ) : undefined
+                  }
+                />
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -406,9 +790,11 @@ export function CustomerForm({
         />
       </Card>
 
-      {puedeGestionarCredito ? (
-        <Card className="flex flex-col gap-4 p-4 sm:p-5">
-          <h2 className="text-lg font-semibold text-foreground">2. Condiciones de crédito</h2>
+      {activeCanManageCredit && (showCreditSection || Boolean(errors.limite_credito)) ? (
+        <Card className="flex flex-col gap-4 p-4 sm:p-5 overflow-hidden">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
+            2. Condiciones de crédito
+          </h2>
           <Field
             label="Límite de crédito (USD)"
             htmlFor="limite"
@@ -429,85 +815,96 @@ export function CustomerForm({
                   key={preset}
                   type="button"
                   onClick={() => setField("limite_credito", preset)}
-                  className={`px-3 py-1 text-xs font-bold rounded-full border transition-all cursor-pointer ${
+                  className={cn(
+                    "inline-flex min-h-[44px] items-center justify-center px-3.5 py-2 text-xs font-bold font-mono tabular-nums rounded-full border transition-all cursor-pointer active:scale-[0.97]",
                     values.limite_credito === preset
-                      ? "bg-primary text-white border-primary shadow-xs"
-                      : "bg-surface-muted/60 text-muted border-border/60 hover:border-primary/50"
-                  }`}
+                      ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                      : "bg-surface-muted/60 text-muted border-border/60 hover:border-primary/50",
+                  )}
                 >
                   ${preset} USD
                 </button>
               ))}
             </div>
           </Field>
-          <p className="text-sm text-muted">
+          <p className="text-xs text-muted">
             El score crediticio se calcula automáticamente según el comportamiento del cliente.
           </p>
+          {canManageConcession ? (
+            <label className="flex items-start gap-3 rounded-xl border border-border/70 bg-surface-muted/40 p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(values.concesion_premio_habitual)}
+                onChange={(e) => setField("concesion_premio_habitual", e.target.checked)}
+                className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+              />
+              <span className="flex flex-col gap-0.5 text-xs">
+                <span className="font-bold text-foreground">Concesión de premio habitual</span>
+                <span className="text-muted">
+                  Indicador informativo para gerencia al evaluar premios fuera del plazo de 15 días.
+                </span>
+              </span>
+            </label>
+          ) : null}
         </Card>
       ) : null}
 
-      <Card className="flex flex-col gap-4 p-4 sm:p-5">
-        <h2 className="text-lg font-semibold text-foreground">
-          {puedeGestionarCredito ? "3. Fotos" : "2. Fotos"}{" "}
-          <span className="text-sm font-normal text-muted">(puedes omitirlas)</span>
-        </h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <PhotoInput
-            etiqueta="Fachada del negocio"
-            value={values.foto_fachada}
-            onChange={(v) => setField("foto_fachada", v)}
-          />
-          <PhotoInput
-            etiqueta="Documento de identidad (frente)"
-            value={values.foto_identidad}
-            onChange={(v) => setField("foto_identidad", v)}
-          />
-          <PhotoInput
-            etiqueta="Cliente"
-            value={values.foto_cliente}
-            onChange={(v) => setField("foto_cliente", v)}
-          />
-        </div>
-      </Card>
+      {showPhotosSection ? (
+        <Card className="flex flex-col gap-4 p-4 sm:p-5 overflow-visible">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
+            {activeCanManageCredit ? "3. Fotos" : "2. Fotos"}{" "}
+            <span className="font-normal normal-case tracking-normal text-muted">(puedes omitirlas)</span>
+          </h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <PhotoInput
+              etiqueta="Fachada del negocio"
+              value={values.foto_fachada}
+              onChange={(v) => setField("foto_fachada", v)}
+            />
+            <PhotoInput
+              etiqueta="Documento de identidad (frente)"
+              value={values.foto_identidad}
+              onChange={(v) => setField("foto_identidad", v)}
+            />
+            <PhotoInput
+              etiqueta="Cliente"
+              value={values.foto_cliente}
+              onChange={(v) => setField("foto_cliente", v)}
+            />
+          </div>
+        </Card>
+      ) : null}
 
       <section>
-        <label className="flex items-start gap-3 rounded-2xl border border-border/80 bg-surface p-4 shadow-soft cursor-pointer">
+        <label className="flex items-start gap-3 rounded-2xl border border-border/80 bg-surface p-3.5 sm:p-4 shadow-2xs cursor-pointer">
           <input
             type="checkbox"
             checked={values.consentimiento}
             onChange={(e) => setField("consentimiento", e.target.checked)}
-            className="mt-0.5 h-6 w-6 shrink-0 accent-primary"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
           />
-          <span className="flex flex-col gap-1">
-            <span className="flex items-center gap-1.5 text-base font-medium text-foreground">
-              <Check className="h-4 w-4 text-success" aria-hidden />
+          <span className="flex flex-col gap-0.5 min-w-0">
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <Check className="h-4 w-4 shrink-0 text-success" aria-hidden />
               El cliente autoriza guardar sus datos
             </span>
-            <span className="text-sm text-muted">
+            <span className="text-xs text-muted">
               Fotos y datos personales se guardan de forma protegida.
             </span>
           </span>
         </label>
         {errors.consentimiento ? (
-          <p className="mt-1.5 text-sm font-medium text-danger">{errors.consentimiento}</p>
+          <p className="mt-1.5 text-xs font-medium text-danger">{errors.consentimiento}</p>
         ) : null}
       </section>
 
-      <div className="sticky bottom-4 z-20 -mx-2 rounded-2xl border border-border/80 bg-surface/95 p-3 shadow-float backdrop-blur-md flex gap-3">
-        <Button
-          variant="secondary"
-          size="lg"
-          onClick={handleCancel}
-          disabled={activeSubmitting}
-          className="flex-1"
-        >
-          Cancelar
-        </Button>
-        <Button type="submit" size="lg" disabled={activeSubmitting} className="flex-[2]">
-          {activeSubmitting ? <Spinner className="h-5 w-5" /> : null}
-          {activeMode === "crear" ? "Guardar cliente" : "Guardar cambios"}
-        </Button>
-      </div>
+      <FormActionBar
+        sticky
+        cancelLabel="Cancelar"
+        submitLabel="Guardar"
+        loading={activeSubmitting}
+        onCancel={handleCancel}
+      />
     </form>
   );
 }

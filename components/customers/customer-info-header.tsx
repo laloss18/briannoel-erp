@@ -1,6 +1,7 @@
 import { CreditCard, ExternalLink, IdCard, MapPin, Phone, ShoppingCart } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { isCustomerActive, type CustomerPortfolioSummary } from "@/lib/domain/customers";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import { cn } from "@/lib/utils/cn";
 import { buildGoogleMapsUrl } from "@/lib/utils/contact";
@@ -14,15 +15,17 @@ export interface CustomerInfoHeaderProps {
   cliente?: Customer;
   customer?: Customer;
   score: number;
-  resumen?: {
+  resumen?: CustomerPortfolioSummary | {
     pedidos: number;
     deudaUsd: number;
     deudaEstado: "pendiente" | "pagando" | "vencido" | "pagado" | null;
+    diasUltimoPedido?: number | null;
   };
-  summary?: {
+  summary?: CustomerPortfolioSummary | {
     pedidos: number;
     deudaUsd: number;
     deudaEstado: "pendiente" | "pagando" | "vencido" | "pagado" | null;
+    diasUltimoPedido?: number | null;
   };
   verMontos?: boolean;
   showAmounts?: boolean;
@@ -38,7 +41,18 @@ export function CustomerInfoHeader({
   showAmounts: showAmountsProp,
 }: CustomerInfoHeaderProps) {
   const cliente = customerProp ?? clienteProp!;
-  const resumen = summaryProp ?? resumenProp ?? { pedidos: 0, deudaUsd: 0, deudaEstado: null };
+  const resumen = summaryProp ?? resumenProp ?? {
+    pedidos: 0,
+    deudaUsd: 0,
+    deudaEstado: null,
+    diasUltimoPedido: null,
+  };
+  const isActive = isCustomerActive(cliente, {
+    pedidos: resumen.pedidos,
+    deudaUsd: resumen.deudaUsd,
+    deudaEstado: resumen.deudaEstado,
+    diasUltimoPedido: resumen.diasUltimoPedido ?? null,
+  });
   const verMontos = showAmountsProp !== undefined ? showAmountsProp : Boolean(verMontosProp);
   const { formatearRef, formatearConEquivalente } = useCurrencyRef();
   const mapHref = buildGoogleMapsUrl(cliente.latitud, cliente.longitud);
@@ -53,8 +67,8 @@ export function CustomerInfoHeader({
         <div className="flex flex-1 flex-col gap-1">
           <div className="flex items-center justify-between gap-2">
             <CreditScoreStars score={score} />
-            <Badge tone={cliente.activo ? "success" : "neutral"}>
-              {cliente.activo ? "Activo" : "Inactivo"}
+            <Badge tone={isActive ? "success" : "neutral"}>
+              {isActive ? "Activo" : "Inactivo"}
             </Badge>
           </div>
           <p className="flex items-start gap-1 text-sm text-muted">
@@ -63,12 +77,12 @@ export function CustomerInfoHeader({
           </p>
           <a
             href={`tel:${cliente.telefono}`}
-            className="flex items-center gap-1 text-sm font-medium text-primary"
+            className="inline-flex min-h-[44px] -my-2 items-center gap-1 text-sm font-medium text-primary"
           >
             <Phone className="h-3.5 w-3.5" aria-hidden />
-            {cliente.telefono}
+            <span className="font-mono tabular-nums">{cliente.telefono}</span>
           </a>
-          <p className="flex items-center gap-1 text-sm text-muted">
+          <p className="flex items-center gap-1 text-sm text-muted font-mono tabular-nums">
             <IdCard className="h-3.5 w-3.5" aria-hidden />
             {cliente.cedula_tipo}-{cliente.cedula_numero}
           </p>
@@ -84,10 +98,10 @@ export function CustomerInfoHeader({
             </span>
           </div>
           <div className="pt-2">
-            <p className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
+            <p className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-foreground tracking-tight">
               {formatNumber(resumen.pedidos)}
             </p>
-            <p className="text-[11px] font-medium text-muted">
+            <p className="text-xs font-medium text-muted">
               {resumen.pedidos === 1 ? "pedido registrado" : "pedidos registrados"}
             </p>
           </div>
@@ -108,26 +122,26 @@ export function CustomerInfoHeader({
             {resumen.deudaEstado && verMontos && resumen.deudaUsd > 0 ? (
               <>
                 <div className="flex flex-wrap items-baseline gap-1.5">
-                  <p className="text-2xl sm:text-3xl font-black text-danger tracking-tight">
+                  <p className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-danger tracking-tight">
                     {formatearConEquivalente(resumen.deudaUsd).principal}
                   </p>
-                  <span className="text-xs sm:text-sm font-semibold text-muted">
+                  <span className="text-xs sm:text-sm font-semibold font-mono tabular-nums text-muted">
                     {formatearConEquivalente(resumen.deudaUsd).ves}
                   </span>
                 </div>
-                <p className="text-[11px] font-medium text-muted">saldo pendiente</p>
+                <p className="text-xs font-medium text-muted">saldo pendiente</p>
               </>
             ) : (
               <>
                 <div className="flex flex-wrap items-baseline gap-1.5">
-                  <p className="text-2xl sm:text-3xl font-black text-success tracking-tight">
+                  <p className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-success tracking-tight">
                     {formatearConEquivalente(0).principal}
                   </p>
-                  <span className="text-xs sm:text-sm font-semibold text-muted">
+                  <span className="text-xs sm:text-sm font-semibold font-mono tabular-nums text-muted">
                     {formatearConEquivalente(0).ves}
                   </span>
                 </div>
-                <p className="text-[11px] font-medium text-muted">sin deuda pendiente</p>
+                <p className="text-xs font-medium text-muted">sin deuda pendiente</p>
               </>
             )}
           </div>
@@ -147,10 +161,10 @@ export function CustomerInfoHeader({
                 </span>
               </div>
               <div className="flex flex-col items-end">
-                <span className="text-lg sm:text-xl font-black text-foreground tracking-tight">
+                <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-foreground tracking-tight">
                   {formatearConEquivalente(cliente.limite_credito).principal}
                 </span>
-                <span className="text-[11px] font-medium text-muted">
+                <span className="text-xs font-medium font-mono tabular-nums text-muted">
                   {formatearConEquivalente(cliente.limite_credito).ves}
                 </span>
               </div>
@@ -162,7 +176,7 @@ export function CustomerInfoHeader({
                   <span className="text-muted">Crédito disponible</span>
                   <span
                     className={cn(
-                      "font-bold",
+                      "font-bold font-mono tabular-nums",
                       availableCredit > 0 ? "text-success" : "text-danger",
                     )}
                   >
@@ -187,11 +201,11 @@ export function CustomerInfoHeader({
           </div>
 
           {cliente.saldo_a_favor_usd && cliente.saldo_a_favor_usd > 0 ? (
-            <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/20 px-3.5 py-2.5 text-sm">
-              <span className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 text-xs sm:text-sm">
+            <div className="flex items-center justify-between rounded-xl border border-success-border bg-success-soft/70 px-3.5 py-2.5 text-sm">
+              <span className="font-semibold text-success flex items-center gap-1.5 text-xs sm:text-sm">
                 <span>💳</span> Saldo a favor (Billetera)
               </span>
-              <span className="font-bold text-emerald-700 dark:text-emerald-400 text-sm sm:text-base">
+              <span className="font-bold font-mono tabular-nums text-success text-sm sm:text-base">
                 {formatearRef(cliente.saldo_a_favor_usd)}
               </span>
             </div>

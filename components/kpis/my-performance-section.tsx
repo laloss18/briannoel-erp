@@ -1,7 +1,7 @@
 "use client";
 
 import { KpiSummaryCard } from "@/components/kpis/kpi-summary-card";
-import { Segmented } from "@/components/ui/segmented";
+import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { formatNumber, formatPercentage } from "@/lib/utils/format";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import type { BppMode, calculateBpp } from "@/lib/domain/kpis";
@@ -105,10 +105,11 @@ export function MyPerformanceSection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-foreground">Mi desempeño</h2>
         {!isPromoter ? (
-          <Segmented
+          <CapsuleToggle
             ariaLabel="Cálculo de recaudación"
             value={bppMode}
             onChange={onChangeBppMode}
+            className="[&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
             options={[
               { value: "base", label: "Sin recargos" },
               { value: "total", label: "Con recargos" },

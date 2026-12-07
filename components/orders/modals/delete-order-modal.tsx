@@ -1,11 +1,12 @@
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { formatShortId } from "@/lib/domain/orders";
+import { formatOrderNumber } from "@/lib/domain/orders";
 
 export interface DeleteOrderModalProps {
   open: boolean;
   pedidoId?: string;
   orderId?: string;
+  orderNumber?: number | null;
   clienteNombre?: string;
   customerName?: string;
   error?: string | null;
@@ -19,6 +20,7 @@ export function DeleteOrderModal({
   open,
   pedidoId: pedidoIdProp,
   orderId: orderIdProp,
+  orderNumber,
   clienteNombre: clienteNombreProp,
   customerName: customerNameProp,
   error,
@@ -32,11 +34,13 @@ export function DeleteOrderModal({
   const eliminando = deletingProp || eliminandoProp;
 
   return (
-    <Modal open={open} titulo="Eliminar pedido" onClose={onClose}>
+    <Modal open={open} title="Eliminar pedido" onClose={onClose}>
       <div className="flex flex-col gap-4">
         <p className="text-sm text-foreground">
           Vas a eliminar el pedido{" "}
-          <span className="font-semibold">{formatShortId(pedidoId)}</span> de{" "}
+          <span className="font-semibold font-mono tabular-nums">
+            {formatOrderNumber({ id: pedidoId, numero_pedido: orderNumber })}
+          </span> de{" "}
           <span className="font-semibold">{clienteNombre}</span>. Esta acción no se puede deshacer.
         </p>
         {error ? (

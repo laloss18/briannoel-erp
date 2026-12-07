@@ -43,7 +43,7 @@ export function HeroAmountDisplay({
         </span>
         <span
           className={cn(
-            "font-black tracking-tight text-foreground font-mono transition-all",
+            "font-extrabold tracking-tight text-foreground font-mono transition-all",
             size === "hero" ? "text-4xl sm:text-5xl" : "text-3xl sm:text-4xl",
           )}
         >

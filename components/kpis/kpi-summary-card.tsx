@@ -57,7 +57,7 @@ export function KpiSummaryCard({
       </div>
       <p
         className={cn(
-          "font-bold tabular-nums",
+          "font-mono font-bold tabular-nums tracking-tight",
           isLarge ? "text-3xl" : "text-2xl",
           TONE_CLASSES[effectiveTone],
         )}
@@ -67,7 +67,7 @@ export function KpiSummaryCard({
       {displayTrend ? (
         <p
           className={cn(
-            "text-xs font-medium",
+            "text-xs font-medium tabular-nums",
             displayTrend.tone === "success"
               ? "text-success"
               : displayTrend.tone === "danger"
@@ -78,7 +78,7 @@ export function KpiSummaryCard({
           {displayTrend.texto}
         </p>
       ) : null}
-      {displaySecondary ? <div className="text-xs text-muted">{displaySecondary}</div> : null}
+      {displaySecondary ? <div className="text-xs text-muted tabular-nums">{displaySecondary}</div> : null}
     </Card>
   );
 }

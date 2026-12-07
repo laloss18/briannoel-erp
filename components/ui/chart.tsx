@@ -242,7 +242,7 @@ export function LineChart({
                     cy={y(v)}
                     r={activeIndex === i ? 4 : 2.5}
                     style={{ fill: COLORES[s.color] }}
-                    stroke={activeIndex === i ? "var(--color-surface, #ffffff)" : undefined}
+                    stroke={activeIndex === i ? "var(--color-surface)" : undefined}
                     strokeWidth={activeIndex === i ? 1.5 : 0}
                   />
                 ))}

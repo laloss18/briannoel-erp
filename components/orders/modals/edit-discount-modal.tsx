@@ -37,7 +37,7 @@ export function EditDiscountModal({
   const procesando = processingProp || procesandoProp;
 
   return (
-    <Modal open={open} titulo="Descuento por pago en USD" onClose={onClose}>
+    <Modal open={open} title="Descuento por pago en USD" onClose={onClose}>
       <div className="flex flex-col gap-4">
         <Field
           label="Monto del descuento (USD)"
@@ -52,7 +52,9 @@ export function EditDiscountModal({
             placeholder="0"
           />
         </Field>
-        <p className="text-sm text-muted">Actual: {formatUsd(descuentoActual)}</p>
+        <p className="text-sm font-mono tabular-nums text-muted">
+          Actual: {formatUsd(descuentoActual)}
+        </p>
         <div className="flex gap-3">
           <Button variant="secondary" className="flex-1" onClick={onClose}>
             Cancelar

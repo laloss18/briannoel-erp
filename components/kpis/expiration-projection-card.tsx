@@ -42,7 +42,7 @@ export function ExpirationProjectionCard({
             label="Explicación del flujo proyectado a 7 días"
           />
         </div>
-        <span className="text-xs text-muted">
+        <span className="text-xs font-mono tabular-nums text-muted">
           {formatDate(projection.desde)} al {formatDate(projection.hasta)}
         </span>
       </div>
@@ -50,14 +50,14 @@ export function ExpirationProjectionCard({
       <div className="grid grid-cols-2 gap-3 sm:gap-4">
         <div className="flex flex-col rounded-xl bg-primary-soft/40 p-3">
           <span className="text-xs font-medium text-muted">Total a Vencer (7d)</span>
-          <span className="text-xl sm:text-2xl font-bold text-foreground">
+          <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-foreground">
             {totalEq.principal}
           </span>
-          <span className="text-xs font-semibold text-muted">{totalEq.ves}</span>
+          <span className="text-xs font-semibold font-mono tabular-nums text-muted">{totalEq.ves}</span>
         </div>
         <div className="flex flex-col rounded-xl bg-surface-muted p-3">
           <span className="text-xs font-medium text-muted">Pedidos por Cobrar</span>
-          <span className="text-xl sm:text-2xl font-bold text-foreground">
+          <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-foreground">
             {formatNumber(projection.totalPedidos)}
           </span>
         </div>
@@ -67,18 +67,18 @@ export function ExpirationProjectionCard({
         <span className="text-xs font-semibold uppercase tracking-wider text-muted">
           Vencimientos por Día
         </span>
-        <div className="grid grid-cols-7 gap-1 sm:gap-2">
+        <div className="flex gap-2 scroll-fade-x pb-1 md:grid md:grid-cols-7 md:overflow-visible">
           {(projection.dias ?? []).map((d: ExpirationProjectionDay) => {
             const pct = Math.round((d.montoUsd / maxDayAmount) * 100);
             return (
               <div
                 key={d.fecha}
-                className="flex flex-col items-center gap-1.5 rounded-xl bg-surface-muted/60 p-2 text-center"
+                className="flex min-w-[78px] shrink-0 md:min-w-0 flex-col items-center gap-1.5 rounded-xl bg-surface-muted/60 p-2 text-center"
               >
-                <span className="text-[11px] font-bold uppercase text-muted">
+                <span className="text-xs font-bold uppercase text-muted">
                   {d.diaSemana}
                 </span>
-                <span className="text-xs text-foreground font-semibold">
+                <span className="text-xs font-mono tabular-nums text-foreground font-semibold">
                   {formatShortDate(d.fecha).slice(0, 5)}
                 </span>
                 <div className="h-10 w-full flex items-end justify-center">
@@ -88,7 +88,7 @@ export function ExpirationProjectionCard({
                     title={`${formatRef(d.montoUsd)} (${d.pedidosCount} pedidos)`}
                   />
                 </div>
-                <span className="text-[10px] font-medium text-muted truncate w-full">
+                <span className="text-xs font-medium font-mono tabular-nums whitespace-nowrap text-muted">
                   {d.montoUsd > 0 ? formatRef(d.montoUsd) : "—"}
                 </span>
               </div>
@@ -106,18 +106,18 @@ export function ExpirationProjectionCard({
             {(projection.zonas ?? []).slice(0, 4).map((z: ExpirationProjectionZone) => (
               <div
                 key={z.zonaId}
-                className="flex items-center justify-between rounded-lg bg-surface-muted/40 px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-2 rounded-lg bg-surface-muted/40 px-3 py-2 text-xs"
               >
-                <div className="flex items-center gap-1.5 font-medium text-foreground">
+                <div className="flex items-center gap-1.5 font-medium text-foreground min-w-0">
                   <MapPin className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden />
                   <span>{z.zonaNombre}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-muted">
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-muted font-mono tabular-nums">
                     {formatNumber(z.pedidosCount)}{" "}
                     {z.pedidosCount === 1 ? "pedido" : "pedidos"}
                   </span>
-                  <span className="font-bold text-foreground">{formatRef(z.montoUsd)}</span>
+                  <span className="font-bold font-mono tabular-nums text-foreground whitespace-nowrap">{formatRef(z.montoUsd)}</span>
                 </div>
               </div>
             ))}

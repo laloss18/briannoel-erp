@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { FormActionBar } from "@/components/ui/form-action-bar";
 import { Input, Select } from "@/components/ui/input";
 import { SheetDrawer } from "@/components/ui/sheet-drawer";
 import { ProfileMultiSelect } from "@/components/ui/profile-multi-select";
@@ -85,8 +85,8 @@ export function OrderFiltersModal({
       title="Filtros Avanzados"
       onClose={onClose}
       headerExtra={
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-raised border border-border-subtle text-xs font-bold text-foreground">
-          <span className="h-2 w-2 rounded-full bg-brand-primary" />
+        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-raised border border-border text-xs font-bold text-foreground tabular-nums">
+          <span className="h-2 w-2 rounded-full bg-primary" />
           <span>{formatNumber(totalResultados)} pedidos</span>
         </div>
       }
@@ -256,7 +256,7 @@ export function OrderFiltersModal({
           </Field>
         </div>
 
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl bg-surface-raised border border-border-subtle px-3 py-2 text-sm text-foreground">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl bg-surface-raised border border-border px-3 py-2 text-sm text-foreground">
           <input
             type="checkbox"
             checked={filtros.sinCobrador}
@@ -266,18 +266,16 @@ export function OrderFiltersModal({
           Solo pedidos sin cobrador asignado
         </label>
 
-        <div className="sticky bottom-0 -mx-4 -mb-4 sm:-mx-6 sm:-mb-6 bg-surface/95 backdrop-blur-md p-4 border-t border-border-subtle flex gap-3">
-          <Button
-            variant="secondary"
-            className="flex-1"
-            onClick={onLimpiarFiltros}
-            disabled={!hayFiltros}
-          >
-            Limpiar filtros
-          </Button>
-          <Button className="flex-[2]" onClick={onClose}>
-            Ver {formatNumber(totalResultados)} pedidos
-          </Button>
+        <div className="sticky bottom-0 -mx-4 -mb-4 sm:-mx-6 sm:-mb-6 bg-surface/95 backdrop-blur-md p-4 border-t border-border">
+          <FormActionBar
+            submitType="button"
+            size="md"
+            cancelLabel="Limpiar"
+            submitLabel={`Aplicar (${formatNumber(totalResultados)})`}
+            cancelDisabled={!hayFiltros}
+            onCancel={onLimpiarFiltros}
+            onSubmit={onClose}
+          />
         </div>
       </div>
     </SheetDrawer>

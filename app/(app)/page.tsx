@@ -1,39 +1,65 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowRight,
   Clock,
+  Pencil,
   Plus,
-  Receipt,
   RefreshCw,
-  ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import type { CardAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
-import { Segmented } from "@/components/ui/segmented";
+import { CapsuleToggle } from "@/components/ui/capsule-toggle";
+import { CardGridSkeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { OrderCard } from "@/components/orders/order-card";
 import { buildOrderMenuItems } from "@/components/orders/build-order-menu";
 import { PaymentCard } from "@/components/payments/payment-card";
-import { ReceiptModal } from "@/components/payments/receipt-modal";
-import { OrderActionModals } from "@/components/orders/order-action-modals";
 import { ROLE_LABELS } from "@/lib/utils/labels";
-import { canCreateOrder, canEditExchangeRate, canVerifyPayment } from "@/lib/domain/permissions";
+import {
+  canCreateOrder,
+  canEditExchangeRate,
+  canEditPayment,
+  canVerifyPayment,
+} from "@/lib/domain/permissions";
 import { getCollectedById } from "@/lib/domain/payments";
 import { useSession } from "@/lib/session/session-provider";
 import { useDashboard } from "@/lib/hooks/use-dashboard";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import { useOrderActions } from "@/lib/hooks/use-order-actions";
 import { getDataProvider } from "@/lib/data";
-import { fetchOfficialBcvRate } from "@/lib/domain/exchange-rate";
+import { fetchLiveExchangeRate } from "@/lib/domain/exchange-rate";
 import { cn } from "@/lib/utils/cn";
 import type { Order, Payment } from "@/types";
+
+const PaymentForm = dynamic(
+  () => import("@/components/payments/payment-form").then((m) => m.PaymentForm),
+  { ssr: false }
+);
+const Modal = dynamic(
+  () => import("@/components/ui/modal").then((m) => m.Modal),
+  { ssr: false }
+);
+const SheetDrawer = dynamic(
+  () => import("@/components/ui/sheet-drawer").then((m) => m.SheetDrawer),
+  { ssr: false }
+);
+const ReceiptModal = dynamic(
+  () => import("@/components/payments/receipt-modal").then((m) => m.ReceiptModal),
+  { ssr: false }
+);
+const OrderActionModals = dynamic(
+  () => import("@/components/orders/order-action-modals").then((m) => m.OrderActionModals),
+  { ssr: false }
+);
 
 function getFirstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;
@@ -45,6 +71,10 @@ export default function HomePage() {
   const [fetchingBcvUsd, setFetchingBcvUsd] = useState(false);
   const [fetchingBcvEur, setFetchingBcvEur] = useState(false);
   const [paymentForReceipt, setPaymentForReceipt] = useState<Payment | null>(null);
+  const [paymentToEdit, setPaymentToEdit] = useState<Payment | null>(null);
+  const [paymentToDelete, setPaymentToDelete] = useState<Payment | null>(null);
+  const [deletingPayment, setDeletingPayment] = useState(false);
+  const [allOrders, setAllOrders] = useState<Order[]>([]);
   const { currencyRef, formatRef } = useCurrencyRef();
   const {
     stats,
@@ -71,6 +101,45 @@ export default function HomePage() {
   }, [profiles]);
 
   const canVerifyPayments = user ? canVerifyPayment(user.role) : false;
+  const canEditPayments = user ? canEditPayment(user.role) : false;
+
+  const handleOpenEditPayment = (payment: Payment) => {
+    getDataProvider().listPedidos().then(setAllOrders);
+    setPaymentToEdit(payment);
+  };
+
+  const handleConfirmDeletePayment = async () => {
+    if (!user || !paymentToDelete) return;
+    setDeletingPayment(true);
+    try {
+      await getDataProvider().deleteCobro(paymentToDelete.id);
+      setPaymentToDelete(null);
+      refresh();
+    } finally {
+      setDeletingPayment(false);
+    }
+  };
+
+  const buildPaymentActions = (payment: Payment, customerName: string): CardAction[] => {
+    if (!canEditPayments) return [];
+    return [
+      {
+        key: "editar",
+        label: "Editar",
+        icon: Pencil,
+        ariaLabel: `Editar cobro de ${customerName}`,
+        onSelect: () => handleOpenEditPayment(payment),
+      },
+      {
+        key: "eliminar",
+        label: "Eliminar",
+        icon: Trash2,
+        tone: "danger",
+        ariaLabel: `Eliminar cobro de ${customerName}`,
+        onSelect: () => setPaymentToDelete(payment),
+      },
+    ];
+  };
 
   const orderActions = useOrderActions({
     user,
@@ -110,7 +179,7 @@ export default function HomePage() {
     if (currency === "USD") setFetchingBcvUsd(true);
     else setFetchingBcvEur(true);
     try {
-      const officialRate = await fetchOfficialBcvRate(currency);
+      const officialRate = await fetchLiveExchangeRate(currency);
       if (officialRate && officialRate > 0) {
         await getDataProvider().createTasa({
           tasa: officialRate,
@@ -136,7 +205,7 @@ export default function HomePage() {
           canCreateOrder(user.role) ? (
             <Link
               href="/pedidos/nuevo"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-white shadow-2xs transition-all hover:opacity-95 active:scale-95"
+              className="hidden md:inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-2xs transition-all hover:opacity-95 active:scale-95"
             >
               <Plus className="h-4 w-4" aria-hidden />
               <span>Nuevo pedido</span>
@@ -145,74 +214,112 @@ export default function HomePage() {
         }
       />
 
-      <section
-        aria-label="Cotización del día"
-        className="flex items-center justify-between gap-2.5 rounded-2xl border border-border/60 bg-surface px-3.5 py-2.5 shadow-2xs text-xs"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-muted font-medium shrink-0">
-            Tasa del día:
-          </span>
-          <strong className="font-extrabold text-foreground font-mono text-xs sm:text-sm tracking-tight whitespace-nowrap">
-            {currencyRef === "USD"
-              ? currentRateUsd
-                ? `1$ = ${currentRateUsd.tasa.toFixed(2)} Bs`
-                : "No disponible"
-              : fetchingBcvEur
-                ? "Consultando..."
-                : currentRateEur
-                  ? `1€ = ${currentRateEur.tasa.toFixed(2)} Bs`
-                  : "Consultando..."}
-          </strong>
-        </div>
+      {/* Executive Bento Grid: Exchange Rate + Daily KPI Summary */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        <section
+          aria-label="Cotización del día"
+          className="lg:col-span-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border/90 bg-surface px-3.5 py-2.5 sm:p-4 shadow-card text-xs"
+        >
+          <div className="flex flex-col justify-between gap-1 lg:gap-2 min-w-0">
+            <span className="text-xs font-bold uppercase tracking-wider text-subtle">
+              Tasa del día:
+            </span>
+            <strong className="font-extrabold text-foreground font-mono tabular-nums text-lg sm:text-xl lg:text-2xl tracking-tight whitespace-nowrap">
+              {currencyRef === "USD"
+                ? currentRateUsd
+                  ? `1$ = ${currentRateUsd.tasa.toFixed(2)} Bs`
+                  : "No disponible"
+                : fetchingBcvEur
+                  ? "Consultando..."
+                  : currentRateEur
+                    ? `1€ = ${currentRateEur.tasa.toFixed(2)} Bs`
+                    : "Consultando..."}
+            </strong>
+          </div>
+          {canEditExchangeRate(user.role) ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => refreshBcvDirect(currencyRef)}
+              disabled={currencyRef === "USD" ? fetchingBcvUsd : fetchingBcvEur}
+              className="h-11 w-11 min-h-[44px] min-w-[44px] p-0 rounded-full text-primary shrink-0"
+              aria-label={`Actualizar tasa del día (${currencyRef})`}
+              title={`Consultar tasa oficial ahora (${currencyRef})`}
+            >
+              {(currencyRef === "USD" ? fetchingBcvUsd : fetchingBcvEur) ? (
+                <Spinner className="h-4 w-4 text-primary" />
+              ) : (
+                <RefreshCw className="h-4 w-4 text-primary" aria-hidden="true" />
+              )}
+            </Button>
+          ) : null}
+        </section>
 
-        {canEditExchangeRate(user.role) ? (
-          <Button
-            type="button"
-            variant="secondary"
-            size="compact"
-            onClick={() => refreshBcvDirect(currencyRef)}
-            disabled={currencyRef === "USD" ? fetchingBcvUsd : fetchingBcvEur}
-            className="rounded-full px-3 text-xs font-semibold text-primary"
-            title={`Consultar tasa oficial ahora (${currencyRef})`}
+        {stats && stats.length > 0 ? (
+          <section
+            aria-label="Resumen del día"
+            className="lg:col-span-8 flex flex-col justify-between gap-2.5 rounded-2xl border border-border/90 bg-surface p-4 shadow-card"
           >
-            {(currencyRef === "USD" ? fetchingBcvUsd : fetchingBcvEur) ? (
-              <>
-                <Spinner className="h-3.5 w-3.5 text-primary" />
-                <span className="text-xs">Actualizando...</span>
-              </>
-            ) : (
-              <>
-                <RefreshCw className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                <span className="text-xs font-semibold">Actualizar</span>
-              </>
-            )}
-          </Button>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-subtle">
+              Resumen del día
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {stats.map((s, idx) => {
+                const isHighlighted = idx === 0;
+                return (
+                  <div
+                    key={s.label}
+                    className={cn(
+                      "flex flex-col justify-between gap-1.5 rounded-xl border p-3 transition-all duration-160",
+                      isHighlighted
+                        ? "bg-primary-soft/60 border-primary-border/80"
+                        : "bg-surface-muted/40 border-border/70",
+                    )}
+                  >
+                    <span className="text-xs font-medium text-muted truncate">
+                      {s.label}
+                    </span>
+                    <div className="flex items-baseline gap-1 mt-0.5">
+                      <strong
+                        className={cn(
+                          "font-mono tabular-nums text-lg sm:text-xl font-bold tracking-tight",
+                          isHighlighted ? "text-primary" : "text-foreground",
+                        )}
+                      >
+                        {s.amountUsd !== undefined ? formatRef(s.amountUsd) : s.value}
+                      </strong>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         ) : null}
-      </section>
+      </div>
 
       {attentionItems && attentionItems.length > 0 ? (
-        <section className="flex flex-col gap-2.5">
+        <section className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-subtle flex items-center gap-1.5">
               <AlertCircle className="h-3.5 w-3.5 text-warning" aria-hidden />
               Requiere tu atención
             </h2>
-            <span className="text-xs font-bold text-warning font-mono bg-warning-soft px-2 py-0.5 rounded-full">
+            <span className="text-xs font-bold text-warning font-mono tabular-nums bg-warning-soft border border-warning-border px-2.5 py-0.5 rounded-full">
               {attentionItems.length}
             </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 divide-y divide-border/70 rounded-2xl border border-border/90 bg-surface shadow-card overflow-hidden sm:divide-y-0 sm:rounded-none sm:border-0 sm:bg-transparent sm:shadow-none sm:overflow-visible sm:grid-cols-2 sm:gap-2.5">
             {attentionItems.map((item) => (
               <Link
                 key={item.id}
                 href={item.href}
-                className="group flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-surface p-3.5 transition-all duration-160 ease-out hover:shadow-card hover:border-border-strong active:scale-[0.985] shadow-2xs"
+                className="group flex items-center justify-between gap-3 px-3.5 py-2.5 sm:rounded-2xl sm:border sm:border-border/90 sm:bg-surface sm:p-3.5 sm:shadow-card transition-all duration-160 ease-out hover:bg-surface-muted/40 sm:hover:bg-surface sm:hover:shadow-card sm:hover:border-border-strong active:scale-[0.99]"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span
                     className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold",
+                      "flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold font-mono tabular-nums",
                       item.tone === "danger"
                         ? "bg-danger-soft text-danger"
                         : item.tone === "warning"
@@ -238,43 +345,6 @@ export default function HomePage() {
         </section>
       ) : null}
 
-      {/* KPI Stats Grid */}
-      {stats && stats.length > 0 ? (
-        <section aria-label="Resumen del día" className="flex flex-col gap-2.5">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
-            Resumen del día
-          </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {stats.map((s, idx) => {
-              const isHighlighted = idx === 0;
-              return (
-                <Card
-                  key={s.label}
-                  className={cn(
-                    "flex flex-col justify-between gap-1.5 p-3.5 transition-all duration-160 rounded-2xl border-border/60 shadow-2xs",
-                    isHighlighted
-                      ? "bg-primary-soft/10 border-primary/40 ring-1 ring-primary/20"
-                      : "bg-surface",
-                  )}
-                >
-                  <span className="text-xs font-medium text-muted truncate">
-                    {s.label}
-                  </span>
-                  <div className="flex items-baseline gap-1 mt-0.5">
-                    <strong className={cn(
-                      "font-mono text-xl sm:text-2xl font-black tracking-tight",
-                      isHighlighted ? "text-primary" : "text-foreground",
-                    )}>
-                      {s.amountUsd !== undefined ? formatRef(s.amountUsd) : s.value}
-                    </strong>
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
-
       {/* Daily Shift Feed (Bandeja de la jornada) */}
       <section className="flex flex-col gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -290,10 +360,13 @@ export default function HomePage() {
           </div>
 
           <div className="w-full sm:w-auto">
-            <Segmented
+            <CapsuleToggle
+              size="sm"
+              fullWidth
               ariaLabel="Filtrar bandeja de la jornada"
               value={inboxTab}
               onChange={(val) => setInboxTab(val as "todos" | "pedidos" | "cobros")}
+              className="sm:w-auto"
               options={[
                 { value: "todos", label: `Todos (${totalItems})` },
                 { value: "pedidos", label: `Pedidos (${ordersCount})` },
@@ -303,23 +376,18 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="flex flex-col gap-3">
+        <div>
           {loading ? (
-            <Card className="flex h-32 items-center justify-center p-4">
-              <Spinner />
-            </Card>
+            <CardGridSkeleton count={3} />
           ) : shiftItems.length === 0 ? (
-            <Card className="flex flex-col items-center justify-center gap-2 p-8 text-center bg-surface-muted/30">
-              <Clock className="h-8 w-8 text-muted/60" aria-hidden />
-              <p className="text-sm font-semibold text-foreground">
-                Sin movimientos registrados hoy todavía
-              </p>
-              <p className="text-xs text-muted max-w-sm">
-                A medida que se carguen pedidos o cobros durante la jornada, aparecerán aquí para fácil consulta y auditoría.
-              </p>
-            </Card>
+            <EmptyState
+              icon={Clock}
+              title="Sin movimientos registrados hoy todavía"
+              description="A medida que se carguen pedidos o cobros durante la jornada, aparecerán aquí para fácil consulta y auditoría."
+            />
           ) : (
-            shiftItems.map((item) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {shiftItems.map((item) => {
               if (item.tipo === "pedido" && item.order) {
                 const order = item.order;
                 return (
@@ -347,32 +415,15 @@ export default function HomePage() {
               }
               if (item.tipo === "cobro" && item.payment) {
                 const payment = item.payment;
-                const paymentMenuItems: CardAction[] = [
-                  {
-                    key: "ver_comprobante",
-                    label: "Ver comprobante",
-                    icon: Receipt,
-                    ariaLabel: `Ver comprobante de cobro de ${item.customer?.nombre || item.titulo}`,
-                    onSelect: () => setPaymentForReceipt(payment),
-                  },
-                ];
-                if (canVerifyPayments) {
-                  paymentMenuItems.push({
-                    key: "alternar_verificado",
-                    label: payment.verificado ? "Marcar sin verificar" : "Verificar cobro",
-                    icon: ShieldCheck,
-                    ariaLabel: payment.verificado ? "Marcar sin verificar" : "Verificar cobro",
-                    onSelect: () => handleToggleVerified(payment),
-                  });
-                }
+                const customerTitle = item.customer?.nombre || item.titulo;
                 return (
                   <PaymentCard
                     key={item.id}
                     payment={payment}
-                    customerName={item.customer?.nombre || item.titulo}
+                    customerName={customerTitle}
                     getProfileName={getProfileName}
                     canVerify={canVerifyPayments}
-                    menuItems={paymentMenuItems}
+                    menuItems={buildPaymentActions(payment, customerTitle)}
                     onToggleVerified={handleToggleVerified}
                     onViewReceipt={(p) => setPaymentForReceipt(p)}
                     context="module"
@@ -383,7 +434,7 @@ export default function HomePage() {
                 <Link
                   key={item.id}
                   href={item.href}
-                  className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-3.5 shadow-xs transition-all duration-160 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-card active:scale-[0.99]"
+                  className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-3.5 transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover active:scale-[0.99]"
                 >
                   <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                     <div className="flex flex-col min-w-0 flex-1">
@@ -397,7 +448,7 @@ export default function HomePage() {
                   </div>
                   <div className="flex items-center justify-between sm:justify-end gap-3 border-t border-border/40 sm:border-0 pt-2 sm:pt-0">
                     {item.montoPrincipal && (
-                      <span className="text-sm font-bold tracking-tight text-foreground">
+                      <span className="text-sm font-bold font-mono tabular-nums tracking-tight text-foreground">
                         {item.montoPrincipalUsd !== undefined
                           ? formatRef(item.montoPrincipalUsd)
                           : item.montoPrincipal}
@@ -407,7 +458,8 @@ export default function HomePage() {
                   </div>
                 </Link>
               );
-            })
+              })}
+            </div>
           )}
         </div>
       </section>
@@ -436,6 +488,63 @@ export default function HomePage() {
         onPaymentSaved={refresh}
         onDeleted={refresh}
       />
+
+      <SheetDrawer
+        open={Boolean(paymentToEdit)}
+        onClose={() => setPaymentToEdit(null)}
+        title="Editar Cobro"
+        headerExtra={
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-warning-soft text-warning text-xs font-bold">
+            <span>Edición</span>
+          </div>
+        }
+      >
+        {paymentToEdit ? (
+          <PaymentForm
+            orders={allOrders}
+            initialPayment={paymentToEdit}
+            getCustomerName={(id) => shiftItems.find((i) => i.customer?.id === id)?.customer?.nombre || "Cliente"}
+            onSaved={() => {
+              setPaymentToEdit(null);
+              refresh();
+            }}
+            onCancel={() => setPaymentToEdit(null)}
+          />
+        ) : null}
+      </SheetDrawer>
+
+      <Modal
+        open={Boolean(paymentToDelete)}
+        title="Eliminar cobro"
+        onClose={() => setPaymentToDelete(null)}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-foreground">
+            Vas a eliminar el cobro por{" "}
+            <span className="font-semibold font-mono tabular-nums">{formatRef(paymentToDelete?.monto_usd ?? 0)}</span>.
+            El saldo del pedido se recalculará.
+          </p>
+          <div className="flex gap-3">
+            <Button
+              variant="secondary"
+              className="flex-1"
+              onClick={() => setPaymentToDelete(null)}
+              disabled={deletingPayment}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              className="flex-1"
+              onClick={() => void handleConfirmDeletePayment()}
+              disabled={deletingPayment}
+            >
+              {deletingPayment ? <Spinner className="h-5 w-5" /> : null}
+              Sí, eliminar
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

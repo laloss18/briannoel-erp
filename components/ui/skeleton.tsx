@@ -5,7 +5,7 @@ export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>
   return (
     <div
       aria-hidden="true"
-      className={cn("animate-pulse rounded-xl bg-surface-muted/90", className)}
+      className={cn("animate-pulse rounded-[var(--radius-control)] bg-surface-muted/90", className)}
       {...props}
     />
   );
@@ -21,7 +21,7 @@ export function CardGridSkeleton({ count = 6 }: { count?: number }) {
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-surface p-4 shadow-soft"
+          className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-border/80 bg-surface p-4 shadow-soft"
         >
           <div className="flex items-start justify-between gap-2">
             <Skeleton className="h-5 w-2/3" />

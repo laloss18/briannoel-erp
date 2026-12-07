@@ -32,7 +32,7 @@ export function DeliverOrderModal({
   const supervisores = supervisorsProp ?? supervisoresProp ?? [];
   const procesando = processingProp || procesandoProp;
   return (
-    <Modal open={open} titulo="Registrar entrega" onClose={onClose}>
+    <Modal open={open} title="Registrar entrega" onClose={onClose}>
       <div className="flex flex-col gap-4">
         <p className="text-sm text-muted">
           Confirma quién entregó el pedido. Desde ese momento empieza a correr el plazo de crédito.

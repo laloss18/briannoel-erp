@@ -75,7 +75,7 @@ export function InfoHint({ texto, label = "Más información", className }: Info
         aria-haspopup="true"
         onClick={toggleOpen}
         className={cn(
-          "relative inline-flex h-5 w-5 items-center justify-center rounded-full text-muted transition-colors hover:text-foreground after:absolute after:-inset-3 after:content-['']",
+          "relative inline-flex min-h-[44px] min-w-[44px] -m-3 p-3 items-center justify-center rounded-full text-muted transition-colors hover:text-foreground cursor-pointer",
           isOpen ? "text-primary" : "",
           className,
         )}
@@ -86,7 +86,7 @@ export function InfoHint({ texto, label = "Más información", className }: Info
         <span
           role="tooltip"
           style={{ left: coords.left, top: coords.top, width: coords.width }}
-          className="fixed z-[60] rounded-2xl bg-slate-900/95 p-3 text-xs font-normal leading-snug text-white shadow-float backdrop-blur"
+          className="fixed z-[60] rounded-[var(--radius-card)] bg-foreground/95 p-3 text-xs font-normal leading-snug text-surface shadow-float backdrop-blur"
         >
           {texto}
         </span>
