@@ -59,7 +59,7 @@ BEGIN
 END;
 $$;
 
--- 4. Inactivar clientes con 7 días sin pedidos y sin deuda abierta
+-- 4. Inactivar clientes con >15 días sin pedidos y sin saldo pendiente por cobrar
 CREATE OR REPLACE FUNCTION public.job_inactivar_clientes()
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
@@ -69,13 +69,15 @@ BEGIN
       version = c.version + 1
   WHERE c.deleted_at IS NULL
     AND c.activo = true
+    AND c.created_at < now() - INTERVAL '15 days'
     AND NOT EXISTS (
       SELECT 1 FROM public.pedidos p
       WHERE p.cliente_id = c.id
         AND p.deleted_at IS NULL
+        AND p.estado != 'cancelado'
         AND (
-          p.fecha_pedido >= now() - INTERVAL '7 days'
-          OR (p.monto_total_usd - p.monto_pagado_usd) > 0
+          p.fecha_pedido >= now() - INTERVAL '15 days'
+          OR (p.monto_total_usd - p.monto_pagado_usd - COALESCE(p.saldo_condonado_usd, 0)) > 0
         )
     );
 END;

@@ -43,10 +43,10 @@ findAvailablePort(basePort, (port) => {
   console.log("  - Red Wi-Fi:   \x1b[32m\x1b[1mhttp://" + lanIp + ":" + port + "\x1b[0m  (Abre este enlace en tu teléfono)\n");
 
   const isWin = process.platform === "win32";
-  const binary = isWin ? "cmd.exe" : "npx";
+  const binary = isWin ? "cmd.exe" : "pnpm";
   const args = isWin
-    ? ["/c", "npx", "next", "dev", "-H", "0.0.0.0", "-p", String(port)]
-    : ["next", "dev", "-H", "0.0.0.0", "-p", String(port)];
+    ? ["/c", "pnpm", "exec", "next", "dev", "-H", "0.0.0.0", "-p", String(port)]
+    : ["exec", "next", "dev", "-H", "0.0.0.0", "-p", String(port)];
 
   const child = spawn(binary, args, {
     stdio: "inherit",

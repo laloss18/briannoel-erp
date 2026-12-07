@@ -22,7 +22,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npm.cmd run start -- --port ${PORT}`,
+    command: `${process.platform === "win32" ? "pnpm.cmd" : "pnpm"} start -- --port ${PORT}`,
     url: baseURL,
     reuseExistingServer: true,
     timeout: 180_000,

@@ -17,6 +17,7 @@
 /playwright/.cache/
 /.playwright-cli/
 .vitest/
+/tests/visual-snapshots/
 
 # Next.js
 /.next/
@@ -67,7 +68,8 @@ venv/
 .windsurf/
 .cline/
 .roo/
-.antigravity/
+.antigravity/*
+!.antigravity/rules.md
 .agents/.cache/
 .agents/temp/
 .agents/sessions/
