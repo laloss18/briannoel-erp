@@ -34,12 +34,15 @@ test.describe("Vista y Componentes: Home & Navegación Global", () => {
 
   test("Accesos directos principales en Home", async ({ page }) => {
     await page.goto("/");
+    // Abrir menú lateral en móvil para acceder a los módulos principales
+    await page.getByRole("button", { name: /Abrir menú de navegación/i }).click();
+
     // Enlace a pedidos
     const pedidosLink = page.getByRole("link", { name: /Pedidos/i }).first();
     await expect(pedidosLink).toBeVisible();
 
     // Enlace a cobros
-    const cobrosLink = page.getByRole("link", { name: /Cobranzas|Cobros/i }).first();
+    const cobrosLink = page.getByRole("link", { name: /Cobros/i }).first();
     await expect(cobrosLink).toBeVisible();
   });
 

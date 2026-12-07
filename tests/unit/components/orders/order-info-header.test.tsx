@@ -70,7 +70,7 @@ describe("OrderInfoHeader", () => {
     );
 
     expect(screen.getByText("Distribuidora Panadería y Víveres La Gran Bendición C.A.")).toBeInTheDocument();
-    expect(screen.getByText("25 cajas")).toBeInTheDocument();
+    expect(screen.getByText("25 unidades")).toBeInTheDocument();
     expect(screen.getByText("Volumen:")).toBeInTheDocument();
     expect(screen.getByText("01/11/2026")).toBeInTheDocument();
   });

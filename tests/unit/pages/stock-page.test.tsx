@@ -27,6 +27,7 @@ vi.mock("@/lib/data", () => ({
     listProfiles: async () => [
       { id: "u-super", name: "Silvia Supervisor", role: "supervisor", activo: true },
     ],
+    listPremios: async () => [],
   }),
 }));
 
@@ -34,7 +35,7 @@ describe("StockPage", () => {
   it("displays hero with current stock and operation buttons", async () => {
     render(<StockPage />);
     expect(await screen.findByText("150")).toBeInTheDocument();
-    expect(screen.getAllByText(/cajas/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/unidades/i).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /cargar stock/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /descargar/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /transferir/i })).toBeInTheDocument();

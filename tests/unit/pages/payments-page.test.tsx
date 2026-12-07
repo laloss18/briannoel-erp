@@ -162,23 +162,27 @@ describe("PaymentsPage - Cash Close and Batch Reconciliation", () => {
     render(<CobrosPage />);
 
     expect(await screen.findByText("Arqueo de jornada")).toBeInTheDocument();
-    expect(screen.getAllByText("Comercial San José")[0]).toBeInTheDocument();
+    expect(screen.getAllByText("Comercial San José").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("activates selection mode, selects pending payments, and confirms batch verification", async () => {
+  it("activates selection mode via long-press, selects pending payments, and confirms batch verification", async () => {
     render(<CobrosPage />);
 
     expect(await screen.findByText("Arqueo de jornada")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^seleccionar$/i })).not.toBeInTheDocument();
 
-    const btnSelect = screen.getByRole("button", { name: /^seleccionar$/i });
-    fireEvent.click(btnSelect);
+    const receiptEl = screen.getAllByText(/REC-/i)[0];
+    fireEvent.pointerDown(receiptEl, { clientX: 100, clientY: 100, button: 0, pointerType: "touch" });
+    await new Promise((r) => setTimeout(r, 500));
+    fireEvent.pointerUp(receiptEl);
+
+    expect(await screen.findByRole("button", { name: /listo/i })).toBeInTheDocument();
+    expect(document.body.dataset.hideFab).toBe("true");
 
     const btnMarkPending = screen.getByRole("button", { name: /marcar pendientes/i });
     fireEvent.click(btnMarkPending);
 
-    expect(await screen.findByText(/verificar seleccionados/i)).toBeInTheDocument();
-
-    const btnVerifyBatch = screen.getByRole("button", { name: /verificar seleccionados/i });
+    const btnVerifyBatch = await screen.findByRole("button", { name: /verificar \(2\)/i });
     fireEvent.click(btnVerifyBatch);
 
     expect(await screen.findByText("Confirmar verificación masiva")).toBeInTheDocument();

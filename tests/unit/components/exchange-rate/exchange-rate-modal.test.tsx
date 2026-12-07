@@ -47,7 +47,7 @@ describe("ExchangeRateModal", () => {
     const input = screen.getByLabelText(/nueva tasa/i);
     fireEvent.change(input, { target: { value: "48.2" } });
 
-    const btn = screen.getByRole("button", { name: /actualizar tasa/i });
+    const btn = screen.getByRole("button", { name: /^guardar$/i });
     fireEvent.click(btn);
 
     await waitFor(() => {

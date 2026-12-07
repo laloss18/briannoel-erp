@@ -59,7 +59,9 @@ test.describe("Vista y Componentes: Cobros (/cobros, arqueo, conciliación y reg
 
   test("Desglose detallado por método de pago", async ({ page }) => {
     await page.goto("/cobros");
-    const desgloseBtn = page.getByRole("button", { name: /Ver desglose por método|Desglose/i });
+    const desgloseBtn = page
+      .getByTestId("cash-close-summary")
+      .getByRole("button", { name: /Ver desglose por método|Desglose/i });
     await expect(desgloseBtn).toBeVisible();
     await desgloseBtn.click();
 

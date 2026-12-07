@@ -20,10 +20,14 @@ describe("OrderConditionChips", () => {
       />,
     );
 
-    expect(screen.getByText("Cond:")).toBeInTheDocument();
-    expect(screen.getByText("IVA: 16%")).toBeInTheDocument();
-    expect(screen.getByText("Plazo: 15 d")).toBeInTheDocument();
-    expect(screen.getByText("Sin descuento")).toBeInTheDocument();
+    const ivaRow = screen.getByTestId("chip-iva");
+    expect(ivaRow.parentElement).toHaveClass("grid");
+    expect(screen.queryByText("Cond:")).not.toBeInTheDocument();
+    expect(screen.getByText("IVA")).toBeInTheDocument();
+    expect(screen.getByText("16%")).toBeInTheDocument();
+    expect(screen.getByText("Plazo")).toBeInTheDocument();
+    expect(screen.getByText("15 d")).toBeInTheDocument();
+    expect(screen.getByText("$0")).toBeInTheDocument();
 
     // Click IVA chip to open modal
     fireEvent.click(screen.getByTestId("chip-iva"));
@@ -93,7 +97,7 @@ describe("OrderConditionChips", () => {
       />,
     );
 
-    expect(screen.getByText("Desc: -$2.00")).toBeInTheDocument();
+    expect(screen.getByText("-$2.00")).toBeInTheDocument();
   });
 
   it("hides credit days chip when sale is contado", () => {
@@ -112,5 +116,62 @@ describe("OrderConditionChips", () => {
     expect(screen.getByTestId("chip-iva")).toBeInTheDocument();
     expect(screen.queryByTestId("chip-dias-credito")).not.toBeInTheDocument();
     expect(screen.getByTestId("chip-descuento")).toBeInTheDocument();
+  });
+
+  it("opens searchable prize picker modal from the single prize chip and selects a specific prize", () => {
+    const onSelectPrize = vi.fn();
+    const mockPrizes = [
+      {
+        id: "pr-1",
+        nombre: "Juego de ollas",
+        categoria: "Hogar",
+        sku: "PR-OLLAS",
+        stock_actual: 10,
+        costo_referencial_usd: 15,
+        activo: true,
+        version: 1,
+        deleted_at: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+      {
+        id: "pr-2",
+        nombre: "Plancha de cabello",
+        categoria: "Cuidado personal",
+        sku: "PR-PLANCHA",
+        stock_actual: 5,
+        costo_referencial_usd: 12,
+        activo: true,
+        version: 1,
+        deleted_at: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+    ];
+
+    render(
+      <OrderConditionChips
+        ivaPct="16"
+        onIvaChange={vi.fn()}
+        creditDays="15"
+        onCreditDaysChange={vi.fn()}
+        discount="0"
+        onDiscountChange={vi.fn()}
+        isCredit={true}
+        conPremio={false}
+        prizes={mockPrizes}
+        onSelectPrize={onSelectPrize}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("chip-con-premio"));
+    expect(screen.getByText("Premio del pedido")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Buscar premio"), { target: { value: "ollas" } });
+    expect(screen.getByText("Juego de ollas")).toBeInTheDocument();
+    expect(screen.queryByText("Plancha de cabello")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Juego de ollas"));
+    expect(onSelectPrize).toHaveBeenCalledWith({ id: "pr-1", nombre: "Juego de ollas" });
   });
 });

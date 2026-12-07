@@ -20,25 +20,59 @@ describe("NewOrderPage - Multi-product", () => {
         updated_at: new Date().toISOString(),
       },
       ready: true,
+      authMode: "mock",
       signIn: vi.fn(),
+      signInWithPassword: vi.fn(async () => ({ error: null })),
+      sendPasswordReset: vi.fn(async () => ({ error: null })),
+      updatePassword: vi.fn(async () => ({ error: null })),
       signOut: vi.fn(),
       updateUser: vi.fn(),
     });
   });
 
-  it("renders order products section and allows adding multiple line items", async () => {
+  it("renders compact product row, opens Add Product sheet with searchable list, and adds multiple products", async () => {
     render(<NuevoPedidoPage />);
 
     await waitFor(() => {
       expect(screen.getByText("Productos del pedido")).toBeInTheDocument();
     }, { timeout: 4000 });
 
-    expect(screen.getByDisplayValue(/Galletas Trigo de Oro/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Editar producto Galletas Trigo de Oro/i }),
+    ).toBeInTheDocument();
 
-    const addBtn = screen.getByRole("button", { name: /agregar producto/i });
-    fireEvent.click(addBtn);
+    // Add a second product via "+ Agregar producto" sheet
+    fireEvent.click(screen.getByRole("button", { name: "Agregar producto" }));
+    expect(screen.getByRole("heading", { name: "Agregar producto" })).toBeInTheDocument();
 
-    expect(screen.getAllByRole("button", { name: /quitar renglón/i }).length).toBe(2);
+    fireEvent.click(screen.getByText("Producto").closest("div")!);
+    fireEvent.change(screen.getByLabelText("Buscar producto"), { target: { value: "Chocolate" } });
+    fireEvent.click(screen.getByRole("option", { name: /Chocolate/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
+
+    expect(screen.getByText(/2 productos · 2 unidades/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ordenar" })).toBeInTheDocument();
+  }, 15000);
+
+  it("shows quick search filter when order scales beyond 5 products", async () => {
+    render(<NuevoPedidoPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Productos del pedido")).toBeInTheDocument();
+    }, { timeout: 4000 });
+
+    // Add 5 more products (total 6)
+    for (let i = 0; i < 5; i++) {
+      fireEvent.click(screen.getByRole("button", { name: "Agregar producto" }));
+      fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
+    }
+
+    expect(screen.getByText(/6 productos · 6 unidades/i)).toBeInTheDocument();
+    const filterInput = screen.getByLabelText("Buscar en productos del pedido");
+    expect(filterInput).toBeInTheDocument();
+
+    fireEvent.change(filterInput, { target: { value: "inexistente" } });
+    expect(screen.getByText(/Ningún producto coincide/i)).toBeInTheDocument();
   }, 15000);
 
   it("compacts customer section 1 without open suggestions when empty, and shows direct 'Nuevo' button", async () => {
@@ -48,13 +82,9 @@ describe("NewOrderPage - Multi-product", () => {
       expect(screen.getByPlaceholderText(/buscar cliente por nombre/i)).toBeInTheDocument();
     });
 
-    // Verify suggestions are NOT shown when field is empty
     expect(screen.queryByText("Doña Carmen — Almacén La Esquina")).not.toBeInTheDocument();
-
-    // Verify direct 'Nuevo' button is present
     expect(screen.getByRole("button", { name: /nuevo/i })).toBeInTheDocument();
 
-    // Type query to show matching suggestions
     const searchInput = screen.getByPlaceholderText(/buscar cliente por nombre/i);
     fireEvent.change(searchInput, { target: { value: "Carmen" } });
 
@@ -63,21 +93,22 @@ describe("NewOrderPage - Multi-product", () => {
     });
   }, 15000);
 
-  it("reflects entered line item unit price and quantity in financial summary with accounting format", async () => {
+  it("updates financial summary when editing unit price inside the product editor sheet", async () => {
     render(<NuevoPedidoPage />);
 
     await waitFor(() => {
       expect(screen.getByText("3. Resumen financiero")).toBeInTheDocument();
     });
 
-    // Check quantity row is displayed
     expect(screen.getByText("Cantidad de unidades")).toBeInTheDocument();
 
-    // Change unit price on Renglón #1
-    const priceInput = screen.getByPlaceholderText("2.00");
-    fireEvent.change(priceInput, { target: { value: "3.50" } });
+    // Open Edit Product sheet and set unit price to 3.50 via keypad
+    fireEvent.click(screen.getByRole("button", { name: /Editar producto/i }));
+    fireEvent.click(screen.getByRole("button", { name: "3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Coma decimal" }));
+    fireEvent.click(screen.getByRole("button", { name: "5" }));
+    fireEvent.click(screen.getByRole("button", { name: "Listo" }));
 
-    // Financial summary must reflect $3.50
     await waitFor(() => {
       expect(screen.getAllByText("$3.50").length).toBeGreaterThan(0);
     });
@@ -92,30 +123,23 @@ describe("NewOrderPage - Multi-product", () => {
       expect(screen.getByTestId("chip-descuento")).toBeInTheDocument();
     });
 
-    // 1. Check default labels
-    expect(screen.getByText("IVA: 16%")).toBeInTheDocument();
-    expect(screen.getByText("Plazo: 15 d")).toBeInTheDocument();
-    expect(screen.getByText("Sin descuento")).toBeInTheDocument();
+    expect(screen.getByTestId("chip-iva")).toHaveTextContent(/IVA\s*16%/);
+    expect(screen.getByTestId("chip-dias-credito")).toHaveTextContent(/Plazo\s*15 d/);
+    expect(screen.getByTestId("chip-descuento")).toHaveTextContent(/Descuento\s*\$0/);
 
-    // 2. Click IVA chip to toggle to 0% Exento
     fireEvent.click(screen.getByTestId("chip-iva"));
     const exentoBtn = await screen.findByRole("button", { name: /0% Exento/i });
     fireEvent.click(exentoBtn);
+    expect(screen.getByTestId("chip-iva")).toHaveTextContent(/IVA\s*0%/);
 
-    expect(screen.getByText("IVA: 0%")).toBeInTheDocument();
-
-    // 3. Click Credit Days chip to select 21d
     fireEvent.click(screen.getByTestId("chip-dias-credito"));
     const days21Btn = await screen.findByRole("button", { name: "21d" });
     fireEvent.click(days21Btn);
+    expect(screen.getByTestId("chip-dias-credito")).toHaveTextContent(/Plazo\s*21 d/);
 
-    expect(screen.getByText("Plazo: 21 d")).toBeInTheDocument();
-
-    // 4. Click Discount chip to select $2
     fireEvent.click(screen.getByTestId("chip-descuento"));
     const desc2Btn = await screen.findByRole("button", { name: "$2" });
     fireEvent.click(desc2Btn);
-
-    expect(screen.getByText("Desc: -$2.00")).toBeInTheDocument();
+    expect(screen.getByTestId("chip-descuento")).toHaveTextContent(/Descuento\s*-\$2\.00/);
   }, 15000);
 });

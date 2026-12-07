@@ -65,27 +65,23 @@ const mockMovements: CashFlowMovement[] = [
 ];
 
 describe("MovementList", () => {
-  it("renders movements and allows reviewing pending items when canApprove is true", () => {
-    const reviewSpy = vi.fn();
-
+  it("renders movements cleanly without approve/reject review controls", () => {
     render(
       <MovementList
         movements={mockMovements}
         accounts={mockAccounts}
         profiles={mockProfiles}
         canApprove={true}
-        onReviewMovement={reviewSpy}
       />,
     );
 
+    expect(screen.getByText("1 Nov 2026")).toBeInTheDocument();
+    expect(screen.getAllByText("+$100.00").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("-$40.00").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Combustible")).toBeInTheDocument();
     expect(screen.getByText("Venta de Contado")).toBeInTheDocument();
-    expect(screen.getByText("Pendiente")).toBeInTheDocument();
-
-    const reviewBtn = screen.getByRole("button", { name: /revisar/i });
-    fireEvent.click(reviewBtn);
-
-    expect(reviewSpy).toHaveBeenCalledWith(mockMovements[0]);
+    expect(screen.queryByRole("button", { name: /pendientes/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /revisar/i })).not.toBeInTheDocument();
   });
 
   it("filters movements when clicking tabs", () => {
@@ -101,6 +97,8 @@ describe("MovementList", () => {
     const egresosTab = screen.getByRole("button", { name: /egresos/i });
     fireEvent.click(egresosTab);
 
+    expect(screen.getByText("1 Nov 2026")).toBeInTheDocument();
+    expect(screen.getAllByText("-$40.00").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Combustible")).toBeInTheDocument();
     expect(screen.queryByText("Venta de Contado")).not.toBeInTheDocument();
   });
@@ -113,16 +111,59 @@ describe("MovementList", () => {
         accounts={mockAccounts}
         profiles={mockProfiles}
         canApprove={true}
-        activeTab="pendientes"
+        activeTab="ingresos"
         onTabChange={tabChangeSpy}
       />,
     );
 
-    expect(screen.getByText("Combustible")).toBeInTheDocument();
-    expect(screen.queryByText("Venta de Contado")).not.toBeInTheDocument();
+    expect(screen.getByText("1 Nov 2026")).toBeInTheDocument();
+    expect(screen.getByText("Venta de Contado")).toBeInTheDocument();
+    expect(screen.queryByText("Combustible")).not.toBeInTheDocument();
 
     const egresosTab = screen.getByRole("button", { name: /egresos/i });
     fireEvent.click(egresosTab);
     expect(tabChangeSpy).toHaveBeenCalledWith("egresos");
+  });
+
+  it("shows pending payables in the Por liquidar tab and invokes onPayPayable", () => {
+    const onPayPayable = vi.fn();
+    render(
+      <MovementList
+        movements={mockMovements}
+        accounts={mockAccounts}
+        profiles={mockProfiles}
+        canApprove={true}
+        payables={[
+          {
+            id: "cxp-99",
+            proveedor_id: "",
+            tipo: "egreso",
+            contraparte_nombre: "Ferretería Sur",
+            concepto: "Repuestos camión",
+            monto_total: 150,
+            moneda: "USD",
+            monto_total_usd: 150,
+            monto_pagado_usd: 50,
+            saldo_pendiente_usd: 100,
+            tasa_aplicada: 40,
+            numero_cuotas: 3,
+            fecha_emision: "2026-11-01T00:00:00Z",
+            fecha_vencimiento: "2026-11-30T00:00:00Z",
+            estado: "pagando",
+            registrado_por: "sup-1",
+            created_at: "2026-11-01T00:00:00Z",
+            updated_at: "2026-11-01T00:00:00Z",
+          },
+        ]}
+        onPayPayable={onPayPayable}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /por liquidar \(1\)/i }));
+    expect(screen.getByText("Ferretería Sur")).toBeInTheDocument();
+    expect(screen.getByText(/Cuota 2 de 3/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /abonar cuota/i }));
+    expect(onPayPayable).toHaveBeenCalledTimes(1);
   });
 });

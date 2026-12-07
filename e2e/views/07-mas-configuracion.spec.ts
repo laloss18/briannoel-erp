@@ -49,7 +49,8 @@ test.describe("Vista y Componentes: Más & Configuración (/mas, perfil, ajustes
   test("Vista /mas/zonas con lista de zonas comerciales y municipios", async ({ page }) => {
     await page.goto("/mas/zonas");
     await expect(page.getByRole("heading", { name: /Zonas/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Nueva zona|\+ Zona/i }).first()).toBeVisible();
+    await expect(page.getByText(/zonas registradas/i)).toBeVisible();
+    await expect(page.getByRole("listitem").first()).toBeVisible();
   });
 
   test("Cierre de sesión redirige a /login limpiando credenciales", async ({ page }) => {

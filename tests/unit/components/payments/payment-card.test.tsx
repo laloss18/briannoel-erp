@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PaymentCard } from "@/components/payments/payment-card";
 import type { Payment } from "@/types";
@@ -30,7 +30,7 @@ const mockPayment: Payment = {
 };
 
 describe("PaymentCard", () => {
-  it("renders customer, receipt, amount, and payment method accurately", () => {
+  it("renders customer/order tooltip, receipt, collector, amount, and payment method + ref accurately", () => {
     render(
       <PaymentCard
         cobro={mockPayment}
@@ -39,11 +39,25 @@ describe("PaymentCard", () => {
       />,
     );
 
-    expect(screen.getByText("Abasto San José")).toBeInTheDocument();
     expect(screen.getByText("REC-00123")).toBeInTheDocument();
     expect(screen.getByText("$50.00")).toBeInTheDocument();
     expect(screen.getByText(/Pago Móvil/i)).toBeInTheDocument();
     expect(screen.getByText("Sin verificar")).toBeInTheDocument();
+    expect(screen.getByText("22/10/2026")).toBeInTheDocument();
+    expect(screen.getByText("123456")).toBeInTheDocument();
+    expect(screen.getByText("Cobrador:")).toBeInTheDocument();
+    expect(screen.getByText("Pedro Pérez")).toBeInTheDocument();
+
+    // Customer and order ID are displayed directly below receipt ID without a redundant (i) popover
+    expect(screen.getByText("Abasto San José")).toBeInTheDocument();
+    expect(screen.getByText(/#/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Detalles del pedido y cliente/i }),
+    ).not.toBeInTheDocument();
+
+    // Tapping reference copies and reveals bank in popover
+    fireEvent.click(screen.getByText("123456"));
+    expect(screen.getByText("Banesco")).toBeInTheDocument();
   });
 
   it("handles verification action when user has permissions", () => {
@@ -98,11 +112,11 @@ describe("PaymentCard", () => {
     expect(screen.queryByText("Abasto San José")).not.toBeInTheDocument();
     expect(screen.getByText("REC-00123")).toBeInTheDocument();
     expect(screen.getByText("$50.00")).toBeInTheDocument();
-    expect(screen.getByText(/Cobrado por/i)).toBeInTheDocument();
-    expect(screen.getByText(/Pedro Pérez/i)).toBeInTheDocument();
+    expect(screen.getByText("Cobrador:")).toBeInTheDocument();
+    expect(screen.getByText("Pedro Pérez")).toBeInTheDocument();
   });
 
-  it("displays exact captured VES amount and historical rate for VES payments", () => {
+  it("displays exact captured VES amount and historical rate in breakdown for VES payments", () => {
     render(
       <PaymentCard
         payment={mockPayment}
@@ -111,11 +125,15 @@ describe("PaymentCard", () => {
     );
 
     expect(screen.getByText("$50.00")).toBeInTheDocument();
-    expect(screen.getByText("(Bs 2.000,00)")).toBeInTheDocument();
-    expect(screen.getByText(/Tasa:\s+40\s+Bs\/\$/i)).toBeInTheDocument();
+
+    // Open financial tooltip breakdown
+    fireEvent.click(screen.getByRole("button", { name: /ver desglose financiero/i }));
+    expect(screen.getByText("Bs 2.000,00")).toBeInTheDocument();
+    expect(screen.getByText(/Tasa aplicada:/i)).toBeInTheDocument();
+    expect(screen.getByText(/40\s+Bs\/\$/i)).toBeInTheDocument();
   });
 
-  it("displays pure USD amount without inventing VES amounts for USD payments", () => {
+  it("displays USD amount, independent VES equivalent, and historical rate in breakdown for USD payments", () => {
     const usdPayment: Payment = {
       ...mockPayment,
       id: "cobro-usd",
@@ -136,8 +154,43 @@ describe("PaymentCard", () => {
     );
 
     expect(screen.getByText("$50.00")).toBeInTheDocument();
-    expect(screen.queryByText(/Bs/i)).not.toBeNull(); // For "Tasa del día: 42,5 Bs/$"
-    expect(screen.queryByText(/\(Bs/i)).not.toBeInTheDocument(); // No "(Bs ...)" amount!
-    expect(screen.getByText(/Tasa del día:\s+42,5\s+Bs\/\$/i)).toBeInTheDocument();
+
+    // Open financial tooltip breakdown
+    fireEvent.click(screen.getByRole("button", { name: /ver desglose financiero/i }));
+    expect(screen.getByText("Equivalente Bs:")).toBeInTheDocument();
+    expect(screen.getByText("Bs 2.125,00")).toBeInTheDocument();
+    expect(screen.getByText(/Tasa aplicada:/i)).toBeInTheDocument();
+    expect(screen.getByText(/42,5\s+Bs\/\$/i)).toBeInTheDocument();
+  });
+
+  it("triggers onLongPress after holding 450ms and cancels if pointer moves >10px", () => {
+    vi.useFakeTimers();
+    const onLongPress = vi.fn();
+    try {
+      render(
+        <PaymentCard
+          payment={mockPayment}
+          getProfileName={() => "Pedro Pérez"}
+          onLongPress={onLongPress}
+        />,
+      );
+
+      const receipt = screen.getByText("REC-00123");
+
+      // Moving >10px cancels long press
+      fireEvent.pointerDown(receipt, { clientX: 50, clientY: 50, button: 0, pointerType: "touch" });
+      fireEvent.pointerMove(receipt, { clientX: 50, clientY: 70 });
+      vi.advanceTimersByTime(500);
+      fireEvent.pointerUp(receipt);
+      expect(onLongPress).not.toHaveBeenCalled();
+
+      // Holding steady 450ms triggers onLongPress
+      fireEvent.pointerDown(receipt, { clientX: 50, clientY: 50, button: 0, pointerType: "touch" });
+      vi.advanceTimersByTime(460);
+      fireEvent.pointerUp(receipt);
+      expect(onLongPress).toHaveBeenCalledWith(mockPayment);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

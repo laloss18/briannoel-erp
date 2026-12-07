@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { saveLocalExchangeRate, fetchOfficialRate, getLocalExchangeRate } from "@/lib/domain/exchange-rate";
+import {
+  setStoredExchangeRate,
+  fetchLiveExchangeRate,
+  getStoredExchangeRate,
+} from "@/lib/domain/exchange-rate";
 
 describe("Network resilience and official rate validation (lib/domain/exchange-rate.ts)", () => {
   const originalFetch = global.fetch;
@@ -17,15 +21,15 @@ describe("Network resilience and official rate validation (lib/domain/exchange-r
     }
   });
 
-  it("rejects corrupted or out-of-range values in getLocalExchangeRate and saveLocalExchangeRate", () => {
+  it("rejects corrupted or out-of-range values in getStoredExchangeRate and setStoredExchangeRate", () => {
     window.localStorage.setItem("briannoel.tasa_usd", "-50");
-    expect(getLocalExchangeRate("USD")).toBeNull();
+    expect(getStoredExchangeRate("USD")).toBeNull();
 
     window.localStorage.setItem("briannoel.tasa_usd", "999999999");
-    expect(getLocalExchangeRate("USD")).toBeNull();
+    expect(getStoredExchangeRate("USD")).toBeNull();
 
-    saveLocalExchangeRate(42.5, "USD");
-    expect(getLocalExchangeRate("USD")).toBe(42.5);
+    setStoredExchangeRate(42.5, "USD");
+    expect(getStoredExchangeRate("USD")).toBe(42.5);
   });
 
   it("returns null immediately without calling fetch when navigator.onLine is false (LAN offline mode)", async () => {
@@ -36,7 +40,7 @@ describe("Network resilience and official rate validation (lib/domain/exchange-r
     const fetchSpy = vi.fn();
     global.fetch = fetchSpy as unknown as typeof fetch;
 
-    const result = await fetchOfficialRate("USD");
+    const result = await fetchLiveExchangeRate("USD");
     expect(result).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -60,8 +64,8 @@ describe("Network resilience and official rate validation (lib/domain/exchange-r
       return Promise.reject(new Error("Timeout"));
     }) as unknown as typeof fetch;
 
-    const rate = await fetchOfficialRate("USD");
+    const rate = await fetchLiveExchangeRate("USD");
     expect(rate).toBe(44.75);
-    expect(getLocalExchangeRate("USD")).toBe(44.75);
+    expect(getStoredExchangeRate("USD")).toBe(44.75);
   });
 });

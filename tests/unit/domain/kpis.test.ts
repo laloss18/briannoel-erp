@@ -290,3 +290,37 @@ describe("computePreventiveAlerts", () => {
     expect(alerts[0].saldoPendienteUsd).toBe(80);
   });
 });
+
+describe("computeActiveDays (supervisor client/order capture)", () => {
+  it("counts days where a supervisor captured an order as promotor_id even if another supervisor delivered it", () => {
+    const orders = [
+      makeOrder({
+        id: "p-captured-by-sup",
+        promotor_id: "sup-1",
+        supervisor_id: "sup-2",
+        fecha_pedido: "2025-01-12T10:00:00Z",
+        fecha_entrega: "2025-01-14T10:00:00Z",
+      }),
+      makeOrder({
+        id: "p-delivered-by-sup",
+        promotor_id: "prom-1",
+        supervisor_id: "sup-1",
+        fecha_pedido: "2025-01-15T10:00:00Z",
+        fecha_entrega: "2025-01-16T10:00:00Z",
+      }),
+    ];
+
+    const days = computeActiveDays({
+      pedidos: orders,
+      cobros: [],
+      userId: "sup-1",
+      rol: "supervisor",
+      inicio: "2025-01-01",
+      fin: "2025-01-31",
+    });
+
+    expect(days.has("2025-01-12")).toBe(true);
+    expect(days.has("2025-01-15")).toBe(true);
+    expect(days.has("2025-01-16")).toBe(true);
+  });
+});

@@ -64,14 +64,33 @@ test.describe("UJ-06: Matriz de Seguridad, Restricciones y Handoffs por Rol", ()
   });
 
   test("Caso Borde CB-06.3: Conciliación masiva y auditoría reservadas a Owner/Admin", async ({ page }) => {
-    // 1. Cobrador no puede conciliar por lote
+    // 1. Cobrador no puede activar selección por lote mediante pulsación prolongada
     await loginAs(page, /Luis Hernández/i);
     await page.goto("/cobros");
-    await expect(page.getByRole("button", { name: /Seleccionar/i })).toHaveCount(0);
+    const collectorReceipt = page.getByText(/REC-\d+/).first();
+    await collectorReceipt.scrollIntoViewIfNeeded();
+    const collectorBox = await collectorReceipt.boundingBox();
+    if (collectorBox) {
+      await page.mouse.move(collectorBox.x + collectorBox.width / 2, collectorBox.y + collectorBox.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(550);
+      await page.mouse.up();
+    }
+    await expect(page.getByRole("button", { name: /^Listo$/i })).toHaveCount(0);
 
-    // 2. Owner sí dispone de la herramienta de conciliación por lote
+    // 2. Owner sí dispone de la herramienta de conciliación por lote al mantener presionado
     await loginAs(page, /María Pérez/i);
     await page.goto("/cobros");
-    await expect(page.getByRole("button", { name: /Seleccionar/i })).toBeVisible();
+    const ownerReceipt = page.getByText(/REC-\d+/).first();
+    await ownerReceipt.scrollIntoViewIfNeeded();
+    const ownerBox = await ownerReceipt.boundingBox();
+    expect(ownerBox).not.toBeNull();
+    if (ownerBox) {
+      await page.mouse.move(ownerBox.x + ownerBox.width / 2, ownerBox.y + ownerBox.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(550);
+      await page.mouse.up();
+    }
+    await expect(page.getByRole("button", { name: /^Listo$/i })).toBeVisible();
   });
 });

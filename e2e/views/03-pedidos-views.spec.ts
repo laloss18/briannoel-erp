@@ -54,7 +54,7 @@ test.describe("Vista y Componentes: Pedidos (/pedidos, nuevo, detalle, modales d
 
     // Verificar ficha de pedido cargada
     await page.waitForURL((url) => url.pathname.includes("/pedidos/"));
-    await expect(page.getByRole("heading", { name: /#[a-zA-Z0-9]+/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /[a-zA-Z0-9]{6,}/i })).toBeVisible();
 
     // Verificar presencia de resumen financiero
     await expect(page.getByText(/Total/i).first()).toBeVisible();

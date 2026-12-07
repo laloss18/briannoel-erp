@@ -42,16 +42,20 @@ describe("NewExpenseModal (Rial Fintech Style)", () => {
       />
     );
 
-    expect(screen.getByText("Registrar Gasto")).toBeInTheDocument();
-    expect(screen.getByText("Egreso")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /\$ Dólares/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Bs Bolívares/i })).toBeInTheDocument();
+    expect(screen.getByText("Registrar Egreso")).toBeInTheDocument();
+    expect(screen.getAllByText("Egreso").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("button", { name: "Dólares" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bolívares" })).toBeInTheDocument();
     expect(screen.getByText(/Caja Bóveda USD/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Categoría/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Hoy" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "+ Referencia" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Combustible/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Fecha: Hoy" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Referencia/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^guardar$/i })).toBeInTheDocument();
+
+    // El teclado no se abre automáticamente; se despliega al dar click en el monto
+    expect(screen.queryByRole("dialog", { name: /teclado numérico/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Editar monto con teclado numérico/i }));
     expect(screen.getByRole("button", { name: "Doble cero" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Guardar Gasto" })).toBeInTheDocument();
   });
 
   it("updates hero amount via numeric keypad", () => {
@@ -69,6 +73,9 @@ describe("NewExpenseModal (Rial Fintech Style)", () => {
 
     // Initial amount display
     expect(screen.getByText("0,00")).toBeInTheDocument();
+
+    // Abrir teclado tocando el monto
+    fireEvent.click(screen.getByRole("button", { name: /Editar monto con teclado numérico/i }));
 
     // Tap 5, then comma, then 5
     fireEvent.click(screen.getByRole("button", { name: "5" }));
@@ -94,8 +101,8 @@ describe("NewExpenseModal (Rial Fintech Style)", () => {
     // Default currency is USD
     expect(screen.getByText("$")).toBeInTheDocument();
 
-    // Click Bs Bolívares
-    fireEvent.click(screen.getByRole("button", { name: /Bs Bolívares/i }));
+    // Click Bolívares
+    fireEvent.click(screen.getByRole("button", { name: "Bolívares" }));
     expect(screen.getByText("Bs")).toBeInTheDocument();
   });
 
@@ -115,16 +122,22 @@ describe("NewExpenseModal (Rial Fintech Style)", () => {
       />
     );
 
+    // Abrir teclado tocando el monto
+    fireEvent.click(screen.getByRole("button", { name: /Editar monto con teclado numérico/i }));
+
     // Enter amount 20 (tap 2, 0)
     fireEvent.click(screen.getByRole("button", { name: "2" }));
     fireEvent.click(screen.getByRole("button", { name: "0" }));
 
+    // Cerrar teclado para ver los campos del formulario
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar teclado" }));
+
     // Fill description
-    const descInput = screen.getByPlaceholderText(/Tu gasto o concepto.../i);
+    const descInput = screen.getByPlaceholderText(/Detalle del egreso o concepto/i);
     fireEvent.change(descInput, { target: { value: "Almuerzo de ruta" } });
 
-    // Submit via keypad submit button
-    const submitBtn = screen.getByRole("button", { name: "Guardar Gasto" });
+    // Submit via form submit button
+    const submitBtn = screen.getByRole("button", { name: /^guardar$/i });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
@@ -140,5 +153,88 @@ describe("NewExpenseModal (Rial Fintech Style)", () => {
         notas: "Almuerzo de ruta",
       })
     );
+  });
+
+  it("toggles to Ingreso mode, updates title, badge and submits as ingreso", async () => {
+    const handleSubmit = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <NewExpenseModal
+        open={true}
+        onClose={vi.fn()}
+        accounts={mockAccounts}
+        currentExchangeRate={40}
+        currentUserId="usr-1"
+        isSupervisorOnly={false}
+        onSubmit={handleSubmit}
+      />
+    );
+
+    // Switch to ingreso
+    fireEvent.click(screen.getByRole("button", { name: "Ingreso" }));
+
+    expect(screen.getByText("Registrar Ingreso")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Categoría: Cobro de Pedido/i })).toBeInTheDocument();
+
+    // Enter amount 50
+    fireEvent.click(screen.getByRole("button", { name: /Editar monto con teclado numérico/i }));
+    fireEvent.click(screen.getByRole("button", { name: "5" }));
+    fireEvent.click(screen.getByRole("button", { name: "0" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar teclado" }));
+
+    const submitBtn = screen.getByRole("button", { name: /^guardar$/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(handleSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tipo: "ingreso",
+          categoria: "cobro_pedido",
+          monto: 50,
+        })
+      );
+    });
+  });
+
+  it("allows selecting Reembolsos category when in Ingreso mode and submits as ingreso", async () => {
+    const handleSubmit = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <NewExpenseModal
+        open={true}
+        onClose={vi.fn()}
+        accounts={mockAccounts}
+        currentExchangeRate={40}
+        currentUserId="usr-1"
+        isSupervisorOnly={false}
+        onSubmit={handleSubmit}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Ingreso" }));
+
+    // Open category popover and pick Reembolsos
+    fireEvent.click(screen.getByRole("button", { name: /Categoría: Cobro de Pedido/i }));
+    fireEvent.click(screen.getByRole("option", { name: "Reembolsos" }));
+
+    expect(screen.getByRole("button", { name: /Categoría: Reembolsos/i })).toBeInTheDocument();
+
+    // Enter amount 35
+    fireEvent.click(screen.getByRole("button", { name: /Editar monto con teclado numérico/i }));
+    fireEvent.click(screen.getByRole("button", { name: "3" }));
+    fireEvent.click(screen.getByRole("button", { name: "5" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar teclado" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /^guardar$/i }));
+
+    await waitFor(() => {
+      expect(handleSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tipo: "ingreso",
+          categoria: "reembolso",
+          monto: 35,
+        })
+      );
+    });
   });
 });

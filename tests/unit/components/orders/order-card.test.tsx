@@ -100,16 +100,42 @@ describe("OrderCard", () => {
     expect(screen.queryByText(/Entregado 18\/10\/2026/i)).not.toBeInTheDocument();
   });
 
+  it("displays numeric correlative (#0042) when numero_pedido is present", () => {
+    render(
+      <OrderCard
+        pedido={{ ...mockOrder, numero_pedido: 42 }}
+        clienteNombre="Bodega Central"
+        verMontos={true}
+      />,
+    );
+    expect(screen.getByText("#0042")).toBeInTheDocument();
+  });
+
+  it("displays requested prize chip when con_premio is active", () => {
+    render(
+      <OrderCard
+        pedido={{
+          ...mockOrder,
+          con_premio: true,
+          premio_solicitado_id: "pr-1",
+          premio_solicitado_nombre: "Juego de ollas",
+        }}
+        clienteNombre="Bodega Central"
+        verMontos={true}
+      />,
+    );
+    expect(screen.getByTestId("order-requested-prize-chip")).toHaveTextContent("Juego de ollas");
+  });
+
   it("displays structured financial breakdown (Total, Pagado, Saldo)", () => {
     render(<OrderCard pedido={mockOrder} clienteNombre="Bodega Central" verMontos={true} />);
-    expect(screen.getByText("Total")).toBeInTheDocument();
-    expect(screen.getByText("Pagado")).toBeInTheDocument();
-    expect(screen.getByText(/Saldo|Por cobrar/i)).toBeInTheDocument();
+    expect(screen.getByText(/Total:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Saldo:/i)).toBeInTheDocument();
   });
 
   it("displays due date when pending", () => {
     render(<OrderCard pedido={mockOrder} clienteNombre="Bodega Central" verMontos={true} />);
-    expect(screen.getByText(/Vence:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vence/i)).toBeInTheDocument();
   });
 
   it("displays overdue status when overdue", () => {
@@ -119,7 +145,9 @@ describe("OrderCard", () => {
       fecha_vencimiento: "2026-10-20T10:00:00Z",
     };
     render(<OrderCard pedido={overdueOrder} clienteNombre="Bodega Central" verMontos={true} />);
-    expect(screen.getByText(/Vencido hace/i)).toBeInTheDocument();
+    const dueDate = screen.getByText("20/10/2026");
+    expect(dueDate).toBeInTheDocument();
+    expect(dueDate).toHaveClass("text-danger");
   });
 
   it("renders 1-tap contact buttons when phone is provided", () => {
@@ -131,11 +159,10 @@ describe("OrderCard", () => {
         verMontos={true}
       />,
     );
-    expect(screen.getByRole("link", { name: "Llamar a Bodega Central" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "WhatsApp a Bodega Central" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Contactar a Bodega Central" })).toBeInTheDocument();
   });
 
-  it("renders selection mode with accessible checkbox and collector info", () => {
+  it("renders selection mode with accessible checkbox", () => {
     const onToggle = vi.fn();
     const overdueOrder: Order = {
       ...mockOrder,
@@ -160,11 +187,9 @@ describe("OrderCard", () => {
     expect(checkbox).toHaveAttribute("aria-checked", "true");
     const banner = screen.getByTestId("order-collector-banner");
     expect(banner).toBeInTheDocument();
-    expect(banner).toHaveTextContent("Cobrador:");
-    expect(banner).toHaveTextContent("Carlos Cobrador");
   });
 
-  it("renders collector banner below expiration in default view", () => {
+  it("suppresses collector from card visual in default view", () => {
     const orderWithCollector: Order = {
       ...mockOrder,
       fecha_vencimiento: "2026-11-15T00:00:00Z",
@@ -180,15 +205,14 @@ describe("OrderCard", () => {
 
     const banner = screen.getByTestId("order-collector-banner");
     expect(banner).toBeInTheDocument();
-    expect(banner).toHaveTextContent("Cobrador:");
-    expect(banner).toHaveTextContent("Pedro Ramírez");
+    expect(banner).not.toHaveTextContent("Pedro Ramírez");
 
     // Verify collector is NOT in the status badges row
     const statusBadge = screen.getByTestId("order-status-badge");
     expect(statusBadge.parentElement).not.toHaveTextContent("Pedro Ramírez");
   });
 
-  it("renders 'Sin asignar' when no collector is assigned to the order", () => {
+  it("does not render collector when no collector is assigned to the order", () => {
     render(
       <OrderCard
         pedido={mockOrder}
@@ -200,8 +224,7 @@ describe("OrderCard", () => {
 
     const banner = screen.getByTestId("order-collector-banner");
     expect(banner).toBeInTheDocument();
-    expect(banner).toHaveTextContent("Cobrador:");
-    expect(banner).toHaveTextContent("Sin asignar");
+    expect(banner).not.toHaveTextContent("Sin asignar");
     expect(banner).not.toHaveTextContent("Pedro Ramírez");
   });
 
@@ -220,7 +243,7 @@ describe("OrderCard", () => {
       />,
     );
 
-    expect(screen.getByText("Saldo")).toBeInTheDocument();
+    expect(screen.getByText(/Saldo:/i)).toBeInTheDocument();
     expect(screen.getByText("$0.00")).toBeInTheDocument();
   });
 
@@ -238,11 +261,11 @@ describe("OrderCard", () => {
       />,
     );
 
-    expect(screen.getByText(/5 cajas/i)).toBeInTheDocument();
+    expect(screen.getByText(/5 unidades/i)).toBeInTheDocument();
     expect(screen.queryByText(/Trigo de Oro/i)).not.toBeInTheDocument();
   });
 
-  it("renders units count, expiration date, and collector in the unified 2-column header row", () => {
+  it("renders units count and expiration date in clean operational cluster", () => {
     const orderWithDetails: Order = {
       ...mockOrder,
       cantidad: 4,
@@ -257,10 +280,9 @@ describe("OrderCard", () => {
       />,
     );
 
-    expect(screen.getByText(/4 cajas/i)).toBeInTheDocument();
+    expect(screen.getByText(/4 unidades/i)).toBeInTheDocument();
     expect(screen.getByText(/Vence:/i)).toBeInTheDocument();
-    expect(screen.getByText("15/11/2026")).toBeInTheDocument();
-    expect(screen.getByText("Pedro Ramírez")).toBeInTheDocument();
+    expect(screen.getByText(/15\/11\/2026/)).toBeInTheDocument();
   });
 
   it("suppresses divider under summary when there is no collection button and shows it when collectible", () => {
@@ -300,7 +322,7 @@ describe("OrderCard", () => {
 
     const cobrarBtn = screen.getByRole("button", { name: /Cobrar/i });
     expect(cobrarBtn).toBeInTheDocument();
-    expect(cobrarBtn.parentElement?.className).toContain("border-t");
+    expect(screen.getByTestId("order-actions").className).toContain("border-t");
   });
 
   it("renders order ID in a rounded pill chip (rounded-full)", () => {
@@ -391,7 +413,7 @@ describe("OrderCard", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("aligns icons, labels, and data into a 3-column subgrid in the collector/expiration banner", () => {
+  it("renders expiration metadata cleanly in the clean financial banner", () => {
     const orderWithCollector: Order = {
       ...mockOrder,
       cobrador_asignado_id: "u-cobr",
@@ -411,10 +433,78 @@ describe("OrderCard", () => {
 
     const banner = screen.getByTestId("order-collector-banner");
     expect(banner).toBeInTheDocument();
-    expect(banner.className).toContain("grid-cols-[auto_auto_1fr]");
 
-    expect(screen.getByText("Vence:")).toBeInTheDocument();
-    expect(screen.getByText("Cobrador:")).toBeInTheDocument();
-    expect(screen.getByText("Luis Hernández")).toBeInTheDocument();
+    expect(screen.getByText(/Vence:/i)).toBeInTheDocument();
+    expect(screen.getByText(/13\/11\/2026/)).toBeInTheDocument();
+  });
+
+  it("omits contact slot and renders full-width Cobrar button when hideContactSlot is true", () => {
+    const collectibleOrder: Order = {
+      ...mockOrder,
+      estado: "entregado",
+      monto_total_usd: 15,
+      monto_pagado_usd: 5,
+      deuda_estado: "pagando",
+    };
+
+    const { rerender } = render(
+      <OrderCard
+        pedido={collectibleOrder}
+        clienteNombre="Abasto La Milagrosa"
+        verMontos={true}
+        hideContactSlot={true}
+        onCobrar={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(/Sin contacto/i)).not.toBeInTheDocument();
+    const cobrarBtn = screen.getByRole("button", { name: /Cobrar \$10\.00/i });
+    expect(cobrarBtn).toBeInTheDocument();
+    expect(cobrarBtn.className).toContain("w-full");
+
+    // When order has no applicable action (already paid), order-actions container is omitted
+    rerender(
+      <OrderCard
+        pedido={{ ...collectibleOrder, monto_pagado_usd: 15, deuda_estado: "pagado" }}
+        clienteNombre="Abasto La Milagrosa"
+        verMontos={true}
+        hideContactSlot={true}
+        onCobrar={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId("order-actions")).not.toBeInTheDocument();
+  });
+
+  it("renders quick direct action buttons for editing and return when props are provided", () => {
+    const onEditar = vi.fn();
+    const onDevolucion = vi.fn();
+
+    const deliveredOrder: Order = {
+      ...mockOrder,
+      estado: "entregado",
+      monto_total_usd: 45,
+      monto_pagado_usd: 15,
+      deuda_estado: "pagando",
+    };
+
+    render(
+      <OrderCard
+        pedido={deliveredOrder}
+        clienteNombre="Abasto La Milagrosa"
+        onEditar={onEditar}
+        onDevolucion={onDevolucion}
+      />,
+    );
+
+    const editBtn = screen.getByRole("button", { name: /Editar pedido/i });
+    expect(editBtn).toBeInTheDocument();
+    fireEvent.click(editBtn);
+    expect(onEditar).toHaveBeenCalledWith(deliveredOrder);
+
+    const returnBtn = screen.getByRole("button", { name: /Registrar devolución pedido/i });
+    expect(returnBtn).toBeInTheDocument();
+    fireEvent.click(returnBtn);
+    expect(onDevolucion).toHaveBeenCalledWith(deliveredOrder);
   });
 });

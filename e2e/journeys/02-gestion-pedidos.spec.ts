@@ -15,9 +15,12 @@ test.describe("UJ-02: Ciclo de Vida del Pedido (Venta Crédito / Contado)", () =
     await expect(primerClienteBoton).toBeVisible();
     await primerClienteBoton.click();
 
-    // Configurar cantidad
+    // Abrir formulario del renglón y configurar cantidad desde el popover del chip
+    await page.getByRole("button", { name: /Editar producto/i }).first().click();
+    await page.locator("#pedido-cantidad-chip").click();
     const inputCantidad = page.locator("#pedido-cantidad");
     await inputCantidad.fill("5");
+    await page.getByRole("button", { name: "Listo", exact: true }).click();
 
     // Guardar pedido
     const btnGuardar = page.getByRole("button", { name: /Confirmar pedido/i });

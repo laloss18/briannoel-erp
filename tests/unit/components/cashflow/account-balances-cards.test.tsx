@@ -29,8 +29,8 @@ const mockAccounts: CashAccount[] = [
 ];
 
 describe("AccountBalancesCards", () => {
-  it("renders consolidated total treasury and account cards", () => {
-    const filterSpy = vi.fn();
+  it("renders consolidated total treasury and opens account detail on click", () => {
+    const selectSpy = vi.fn();
 
     render(
       <AccountBalancesCards
@@ -39,7 +39,7 @@ describe("AccountBalancesCards", () => {
         consolidatedTotalVes={68000}
         pendingExpensesCount={2}
         pendingExpensesTotalUsd={80}
-        onFilterAccount={filterSpy}
+        onSelectAccount={selectSpy}
       />,
     );
 
@@ -47,11 +47,15 @@ describe("AccountBalancesCards", () => {
     expect(screen.getByText(/\$1,700\.00/i)).toBeInTheDocument();
     expect(screen.getByText(/2 gastos de ruta pendientes/i)).toBeInTheDocument();
 
+    // Expand accounts dropdown
+    fireEvent.click(screen.getByRole("button", { name: /ver cuentas/i }));
+
     expect(screen.getByText("Caja Bóveda USD")).toBeInTheDocument();
     expect(screen.getByText("Banesco Pago Móvil")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Caja Bóveda USD"));
-    expect(filterSpy).toHaveBeenCalledWith("acc-1");
+    expect(selectSpy).toHaveBeenCalledTimes(1);
+    expect(selectSpy).toHaveBeenCalledWith(mockAccounts[0]);
   });
 
   it("triggers onSelectPendingTab when clicking pending alert banner", () => {
@@ -88,5 +92,29 @@ describe("AccountBalancesCards", () => {
     const addBtn = screen.getByRole("button", { name: /crear cuenta/i });
     fireEvent.click(addBtn);
     expect(newAccSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("omits inline edit pencil button on account cards so editing happens via account details", () => {
+    const selectSpy = vi.fn();
+    const editSpy = vi.fn();
+
+    render(
+      <AccountBalancesCards
+        accounts={mockAccounts}
+        consolidatedTotalUsd={1700}
+        consolidatedTotalVes={68000}
+        pendingExpensesCount={0}
+        pendingExpensesTotalUsd={0}
+        onSelectAccount={selectSpy}
+        onEditAccount={editSpy}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /ver cuentas/i }));
+    expect(screen.queryByRole("button", { name: /editar caja bóveda usd/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Caja Bóveda USD"));
+    expect(selectSpy).toHaveBeenCalledWith(mockAccounts[0]);
+    expect(editSpy).not.toHaveBeenCalled();
   });
 });

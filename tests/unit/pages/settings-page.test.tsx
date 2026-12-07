@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import AjustesPage from "@/app/(app)/mas/ajustes/page";
+import AjustesPage from "@/app/(app)/ajustes/page";
 
 const mockUpdateConfigClave = vi.fn();
 
@@ -24,6 +24,8 @@ vi.mock("@/lib/data", () => ({
     getConfig: async () => [
       { id: "c-3", clave: "umbral_cierre_manual_usd", valor: 1.5, descripcion: null },
     ],
+    listTasas: async () => [],
+    getTasaActual: async () => null,
     updateConfigClave: (...args: [string, number | string | boolean]) =>
       mockUpdateConfigClave(...args),
   }),

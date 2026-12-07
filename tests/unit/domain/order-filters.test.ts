@@ -22,12 +22,27 @@ const EMPTY_FILTERS: OrderFilters = {
   telefono: "",
   documento: "",
   sinCobrador: false,
+  conPremio: false,
 };
 
 describe("order-filters", () => {
   it("contains key field presets", () => {
     const keys = ORDER_FILTER_PRESETS.map((p) => p.id);
-    expect(keys).toEqual(["todos", "por_entregar", "vencidos", "por_evaluar", "cerrados", "al_dia"]);
+    expect(keys).toEqual([
+      "todos",
+      "con_premio",
+      "por_entregar",
+      "vencidos",
+      "por_evaluar",
+      "cerrados",
+      "al_dia",
+    ]);
+  });
+
+  it("applying 'con_premio' preset activates conPremio filter", () => {
+    const next = applyOrderFilterPreset("con_premio", EMPTY_FILTERS);
+    expect(next.conPremio).toBe(true);
+    expect(resolveActiveOrderPreset(next)).toBe("con_premio");
   });
 
   it("applying 'por_entregar' preset sets estado to evaluado", () => {

@@ -130,11 +130,11 @@ describe("PortfolioPdfModal", () => {
     );
 
     expect(screen.getAllByText(/Hoja de Ruta/i)[0]).toBeInTheDocument();
-    expect(screen.getByText("Bodega La Bendición")).toBeInTheDocument();
-    expect(screen.getByText(/Av\. Bolívar #10/i)).toBeInTheDocument();
-    expect(screen.getByText(/Saldo Total Exigible/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Bodega La Bendición")[0]).toBeInTheDocument();
+    expect(screen.getAllByText(/Av\. Bolívar #10/i)[0]).toBeInTheDocument();
+    expect(screen.getAllByText(/Exigible/i).length).toBeGreaterThanOrEqual(1);
     // Verifies previous payment is listed under order
-    expect(screen.getByText(/Abonos previos \(1\):/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Abonos \(1\)/i)[0]).toBeInTheDocument();
     expect(screen.getByText(/EFEC-01/i)).toBeInTheDocument();
   });
 
@@ -161,16 +161,7 @@ describe("PortfolioPdfModal", () => {
     createElementSpy.mockRestore();
   });
 
-  it("opens a clean standalone document tab when clicking Vista PDF", () => {
-    const mockOpen = vi.fn().mockReturnValue({
-      document: {
-        open: vi.fn(),
-        write: vi.fn(),
-        close: vi.fn(),
-      },
-    });
-    vi.stubGlobal("open", mockOpen);
-
+  it("does not render Vista PDF button and optimizes single-order layout without duplicate balance", () => {
     render(
       <PortfolioPdfModal
         open={true}
@@ -184,10 +175,101 @@ describe("PortfolioPdfModal", () => {
       />,
     );
 
-    const pdfViewButton = screen.getAllByRole("button", { name: /vista pdf/i })[0];
-    fireEvent.click(pdfViewButton);
+    expect(screen.queryByRole("button", { name: /vista pdf/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /imprimir/i }).length).toBeGreaterThanOrEqual(1);
+    // Single-order card shows Exigible once in the header badge and Fact:/Abon: inline without repeating Resta:
+    expect(screen.getAllByText(/Exigible/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Resta:/i)).not.toBeInTheDocument();
+  });
 
-    expect(mockOpen).toHaveBeenCalledWith("", "_blank");
-    vi.unstubAllGlobals();
+  it("opens searchable collector dropdown sorted alphabetically and multi-select zone popover", () => {
+    const extraZones: Zone[] = [
+      ...mockZones,
+      {
+        id: "zone-2",
+        nombre: "Zona Sur - Naguanagua",
+        municipio_id: "m-2",
+        descripcion: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+    ];
+    const extraProfiles: Profile[] = [
+      ...mockProfiles,
+      {
+        id: "cobr-2",
+        name: "Andrés Cobrador",
+        role: "cobrador",
+        email: "andres@briannoel.com",
+        phone: "04120001123",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+    ];
+
+    render(
+      <PortfolioPdfModal
+        open={true}
+        onClose={vi.fn()}
+        orders={mockOrders}
+        customers={mockCustomers}
+        zones={extraZones}
+        payments={mockPayments}
+        profiles={extraProfiles}
+        currentExchangeRate={40}
+      />,
+    );
+
+    // Open collector searchable popover
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar por cobrador" }));
+    const collectorOptions = screen.getAllByRole("option");
+    expect(collectorOptions[0]).toHaveTextContent("Todos los cobradores");
+    expect(collectorOptions[1]).toHaveTextContent("Andrés Cobrador (cobrador)");
+    expect(collectorOptions[2]).toHaveTextContent("Carlos Cobrador (cobrador)");
+
+    // Open multi-select zone popover and select both zones
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar por zona" }));
+    expect(screen.getByPlaceholderText("Buscar entre todas las zonas...")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Seleccionar todas/i }));
+    expect(screen.getByRole("button", { name: "Filtrar por zona" })).toHaveTextContent("2 zonas");
+  });
+
+  it("supports due-date period selector, custom range, include prior overdue toggle, and sort selector", () => {
+    render(
+      <PortfolioPdfModal
+        open={true}
+        onClose={vi.fn()}
+        orders={mockOrders}
+        customers={mockCustomers}
+        zones={mockZones}
+        payments={mockPayments}
+        profiles={mockProfiles}
+        currentExchangeRate={40}
+      />,
+    );
+
+    // Default sort is due_date
+    expect(screen.getByRole("button", { name: "Ordenar hoja de ruta" })).toHaveTextContent(
+      "Vencimiento (más antiguo)",
+    );
+
+    // Select "Vence hoy" -> reveals "Incluir vencidos anteriores" toggle and shows period in header
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar por período de vencimiento" }));
+    fireEvent.click(screen.getByRole("option", { name: "Vence hoy" }));
+    expect(screen.getByLabelText("Incluir vencidos anteriores")).toBeInTheDocument();
+    expect(screen.getAllByText(/Vence hoy/i).length).toBeGreaterThanOrEqual(2);
+
+    // Select "Rango personalizado" -> reveals date inputs
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar por período de vencimiento" }));
+    fireEvent.click(screen.getByRole("option", { name: "Rango personalizado" }));
+    expect(screen.getByLabelText("Vencimiento desde")).toBeInTheDocument();
+    expect(screen.getByLabelText("Vencimiento hasta")).toBeInTheDocument();
+
+    // Change sort to "Mayor deuda"
+    fireEvent.click(screen.getByRole("button", { name: "Ordenar hoja de ruta" }));
+    fireEvent.click(screen.getByRole("option", { name: "Mayor deuda" }));
+    expect(screen.getByRole("button", { name: "Ordenar hoja de ruta" })).toHaveTextContent(
+      "Mayor deuda",
+    );
   });
 });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  convertUsdAmount,
-  getLocalExchangeRate,
-  saveLocalExchangeRate,
-  saveReferenceCurrency,
+  convertAmountFromUsd,
+  getStoredExchangeRate,
+  setStoredExchangeRate,
+  setReferenceCurrency,
   getReferenceCurrency,
 } from "@/lib/domain/exchange-rate";
 import { computePaymentUsd } from "@/types";
@@ -12,9 +12,9 @@ describe("lib/domain/exchange-rate and multi-currency", () => {
   it("converts USD amounts to VES, EUR, and USD accurately", () => {
     const rates = { usd: 40.0, eur: 48.0 };
 
-    expect(convertUsdAmount(100, "USD", rates)).toBe(100);
-    expect(convertUsdAmount(100, "VES", rates)).toBe(4000);
-    expect(convertUsdAmount(100, "EUR", rates)).toBe(83.33);
+    expect(convertAmountFromUsd(100, "USD", rates)).toBe(100);
+    expect(convertAmountFromUsd(100, "VES", rates)).toBe(4000);
+    expect(convertAmountFromUsd(100, "EUR", rates)).toBe(83.33);
   });
 
   it("calculates computePaymentUsd for EUR payments using settlement rate", () => {
@@ -24,18 +24,18 @@ describe("lib/domain/exchange-rate and multi-currency", () => {
   });
 
   it("persists and retrieves local rates for USD and EUR", () => {
-    saveLocalExchangeRate(43.5, "USD");
-    saveLocalExchangeRate(47.2, "EUR");
+    setStoredExchangeRate(43.5, "USD");
+    setStoredExchangeRate(47.2, "EUR");
 
-    expect(getLocalExchangeRate("USD")).toBe(43.5);
-    expect(getLocalExchangeRate("EUR")).toBe(47.2);
+    expect(getStoredExchangeRate("USD")).toBe(43.5);
+    expect(getStoredExchangeRate("EUR")).toBe(47.2);
   });
 
   it("persists and retrieves global reference currency", () => {
-    saveReferenceCurrency("EUR");
+    setReferenceCurrency("EUR");
     expect(getReferenceCurrency()).toBe("EUR");
 
-    saveReferenceCurrency("USD");
+    setReferenceCurrency("USD");
     expect(getReferenceCurrency()).toBe("USD");
   });
 });

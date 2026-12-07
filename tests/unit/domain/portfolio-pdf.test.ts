@@ -135,7 +135,7 @@ describe("buildPortfolioPdfData (ADR-41)", () => {
       dias_credito: 15,
       fecha_pedido: "2026-11-01T08:00:00Z",
       fecha_entrega: "2026-11-01T10:00:00Z",
-      fecha_vencimiento: "2026-11-16T10:00:00Z",
+      fecha_vencimiento: "2027-11-16T10:00:00Z",
       promotor_id: "prom-1",
       supervisor_id: "sup-1",
       cobrador_asignado_id: "cobr-1",
@@ -319,5 +319,163 @@ describe("buildPortfolioPdfData (ADR-41)", () => {
     expect(html).toContain("Bodega La Bendición");
     expect(html).toContain("TR-12345");
     expect(html).toContain("page-break-inside: avoid");
+  });
+
+  it("filters by due-date period (today, next_7_days, this_week, custom) with optional prior overdue", () => {
+    // Reference date: Wednesday 2026-12-02 (local)
+    const refDate = new Date(2026, 11, 2, 14, 0, 0);
+    const datedOrders: Order[] = [
+      {
+        ...mockOrders[0],
+        id: "ord-overdue",
+        cliente_id: "cust-1",
+        fecha_vencimiento: "2026-11-28",
+        deuda_estado: "vencido",
+        monto_total_usd: 50,
+        monto_pagado_usd: 0,
+      },
+      {
+        ...mockOrders[0],
+        id: "ord-today",
+        cliente_id: "cust-2",
+        fecha_vencimiento: "2026-12-02",
+        deuda_estado: "pendiente",
+        monto_total_usd: 80,
+        monto_pagado_usd: 0,
+      },
+      {
+        ...mockOrders[0],
+        id: "ord-sunday",
+        cliente_id: "cust-2",
+        fecha_vencimiento: "2026-12-06",
+        deuda_estado: "pendiente",
+        monto_total_usd: 40,
+        monto_pagado_usd: 0,
+      },
+      {
+        ...mockOrders[0],
+        id: "ord-next-month",
+        cliente_id: "cust-1",
+        fecha_vencimiento: "2026-12-20",
+        deuda_estado: "pendiente",
+        monto_total_usd: 120,
+        monto_pagado_usd: 0,
+      },
+    ];
+
+    // Strict "today": only ord-today (not flagged as overdue)
+    const todayOnly = buildPortfolioPdfData({
+      orders: datedOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+      duePeriod: "today",
+      referenceDate: refDate,
+    });
+    expect(todayOnly.summary.totalPedidos).toBe(1);
+    expect(todayOnly.items[0].pedidos[0].pedidoId).toBe("ord-today");
+    expect(todayOnly.items[0].pedidos[0].esVencido).toBe(false);
+    expect(todayOnly.summary.periodoLabel).toBe("Vence hoy (02/12/2026)");
+
+    // "today" + includePriorOverdue: ord-overdue + ord-today
+    const todayPlusOverdue = buildPortfolioPdfData({
+      orders: datedOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+      duePeriod: "today",
+      includePriorOverdue: true,
+      referenceDate: refDate,
+    });
+    expect(todayPlusOverdue.summary.totalPedidos).toBe(2);
+    expect(todayPlusOverdue.summary.periodoLabel).toContain("+ vencidos anteriores");
+
+    // "this_week" (Mon 30/11 – Sun 06/12): ord-today + ord-sunday
+    const thisWeek = buildPortfolioPdfData({
+      orders: datedOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+      duePeriod: "this_week",
+      referenceDate: refDate,
+    });
+    expect(thisWeek.summary.totalPedidos).toBe(2);
+    expect(thisWeek.items[0].pedidos.map((p) => p.pedidoId)).toEqual(["ord-today", "ord-sunday"]);
+
+    // "custom" range (inverted bounds auto-normalized)
+    const customRange = buildPortfolioPdfData({
+      orders: datedOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+      duePeriod: "custom",
+      dueFrom: "2026-12-20",
+      dueTo: "2026-12-06",
+      referenceDate: refDate,
+    });
+    expect(customRange.summary.totalPedidos).toBe(2);
+    expect(customRange.summary.periodoLabel).toBe("Vencimiento: 06/12/2026 – 20/12/2026");
+
+    const html = generateRouteSheetHtml(todayOnly);
+    expect(html).toContain("Vence hoy (02/12/2026)");
+  });
+
+  it("sorts customers by due_date, zone_customer, customer, and debt_desc", () => {
+    const sortOrders: Order[] = [
+      {
+        ...mockOrders[0],
+        id: "ord-a",
+        cliente_id: "cust-1", // Bodega La Bendición, Zona Norte, due 2026-12-10, debt $30
+        fecha_vencimiento: "2026-12-10",
+        deuda_estado: "pendiente",
+        monto_total_usd: 30,
+        monto_pagado_usd: 0,
+      },
+      {
+        ...mockOrders[0],
+        id: "ord-b",
+        cliente_id: "cust-2", // Supermercado San José, Zona Sur, due 2026-12-01, debt $200
+        fecha_vencimiento: "2026-12-01",
+        deuda_estado: "vencido",
+        monto_total_usd: 200,
+        monto_pagado_usd: 0,
+      },
+    ];
+
+    const byDueDate = buildPortfolioPdfData({
+      orders: sortOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+      sortBy: "due_date",
+    });
+    expect(byDueDate.items.map((i) => i.clienteId)).toEqual(["cust-2", "cust-1"]);
+
+    const byCustomer = buildPortfolioPdfData({
+      orders: sortOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+      sortBy: "customer",
+    });
+    expect(byCustomer.items.map((i) => i.clienteId)).toEqual(["cust-1", "cust-2"]);
+
+    const byZoneCustomer = buildPortfolioPdfData({
+      orders: sortOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+      sortBy: "zone_customer",
+    });
+    expect(byZoneCustomer.items.map((i) => i.clienteId)).toEqual(["cust-1", "cust-2"]);
+
+    const byDebtDesc = buildPortfolioPdfData({
+      orders: sortOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+      sortBy: "debt_desc",
+    });
+    expect(byDebtDesc.items.map((i) => i.clienteId)).toEqual(["cust-2", "cust-1"]);
   });
 });

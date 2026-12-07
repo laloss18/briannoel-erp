@@ -5,7 +5,7 @@ import { Modal } from "@/components/ui/modal";
 describe("Modal component", () => {
   it("renders title and content when open", () => {
     render(
-      <Modal open={true} titulo="Filtros avanzados" onClose={vi.fn()}>
+      <Modal open={true} title="Filtros avanzados" onClose={vi.fn()}>
         <p>Contenido de prueba</p>
       </Modal>,
     );
@@ -16,7 +16,7 @@ describe("Modal component", () => {
   it("calls onClose when close button is clicked", () => {
     const handleClose = vi.fn();
     render(
-      <Modal open={true} titulo="Filtros" onClose={handleClose}>
+      <Modal open={true} title="Filtros" onClose={handleClose}>
         <p>Test</p>
       </Modal>,
     );

@@ -98,13 +98,20 @@ describe("OrderPaymentsList", () => {
 
     expect(screen.getByText("$2.87")).toBeInTheDocument();
     expect(screen.getByText("REC-00962")).toBeInTheDocument();
-    expect(screen.getByText(/Héctor Morales/i)).toBeInTheDocument();
+    expect(screen.getByText("Cobrador:")).toBeInTheDocument();
+    expect(screen.getByText("Héctor Morales")).toBeInTheDocument();
 
     expect(screen.getByText("Transferencia")).toBeInTheDocument();
-    expect(screen.getByText("Banco de Venezuela")).toBeInTheDocument();
-    expect(screen.getByText("Ref: 900953")).toBeInTheDocument();
+    const refBtn = screen.getByText(/900953/);
+    expect(refBtn).toBeInTheDocument();
+    fireEvent.click(refBtn);
+    expect(screen.getByText(/Banco de Venezuela/i)).toBeInTheDocument();
     expect(screen.getByText("Verificado")).toBeInTheDocument();
     expect(screen.getByText("Editado")).toBeInTheDocument();
+
+    // Check financial tooltip contains VES breakdown
+    fireEvent.click(screen.getByRole("button", { name: /ver desglose financiero/i }));
+    expect(screen.getByText("Bs 2.555,00")).toBeInTheDocument();
 
     const verifyBtn = screen.getByRole("button", { name: /sin verificar/i });
     expect(verifyBtn).toBeInTheDocument();

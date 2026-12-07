@@ -17,7 +17,7 @@ test.describe("Motor Offline-First y Sincronización en Ruta (ADR-02, ADR-05, TR
     });
 
     // 4. Verificar que la interfaz detecta el estado offline en cabecera
-    await expect(page.getByRole("status")).toBeVisible({ timeout: 5000 });
+    await expect(page.getByTestId("offline-badge")).toBeVisible({ timeout: 5000 });
 
     // 5. Navegar a nuevo pedido mediante navegación SPA
     const linkNuevoPedido = page.locator('a[href="/pedidos/nuevo"]').first();
@@ -31,9 +31,12 @@ test.describe("Motor Offline-First y Sincronización en Ruta (ADR-02, ADR-05, TR
     await expect(primerClienteBoton).toBeVisible();
     await primerClienteBoton.click();
 
-    // Configurar cantidad
+    // Abrir editor de producto y configurar cantidad
+    await page.getByRole("button", { name: /Editar producto/i }).first().click();
+    await page.locator("#pedido-cantidad-chip").click();
     const inputCantidad = page.locator("#pedido-cantidad");
     await inputCantidad.fill("4");
+    await page.getByRole("button", { name: "Listo", exact: true }).click();
 
     // Confirmar pedido offline
     const btnGuardar = page.getByRole("button", { name: /Confirmar pedido/i });

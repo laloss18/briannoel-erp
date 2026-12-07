@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  canManageCustomers,
+  isCustomerManagementRole,
   canEditPayment,
-  canEditPrices,
+  canEditProductPrices,
   canEditExchangeRate,
   canDeleteCustomer,
   canDeleteOrder,
@@ -35,7 +35,7 @@ describe("payment permissions (ADR-24)", () => {
     for (const role of ROLES) {
       const expected = role === "owner" || role === "admin";
       expect(canEditExchangeRate(role)).toBe(expected);
-      expect(canEditPrices(role)).toBe(expected);
+      expect(canEditProductPrices(role)).toBe(expected);
     }
   });
 });
@@ -70,10 +70,10 @@ describe("role visibility", () => {
   });
 
   it("supervisor, admin, and owner have global customer visibility", () => {
-    expect(canManageCustomers("supervisor")).toBe(true);
-    expect(canManageCustomers("admin")).toBe(true);
-    expect(canManageCustomers("owner")).toBe(true);
-    expect(canManageCustomers("promotor")).toBe(false);
-    expect(canManageCustomers("cobrador")).toBe(false);
+    expect(isCustomerManagementRole("supervisor")).toBe(true);
+    expect(isCustomerManagementRole("admin")).toBe(true);
+    expect(isCustomerManagementRole("owner")).toBe(true);
+    expect(isCustomerManagementRole("promotor")).toBe(false);
+    expect(isCustomerManagementRole("cobrador")).toBe(false);
   });
 });

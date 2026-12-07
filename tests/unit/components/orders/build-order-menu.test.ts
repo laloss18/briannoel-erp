@@ -44,7 +44,7 @@ const mockOwner: Profile = {
 };
 
 describe("buildOrderMenuItems", () => {
-  it("builds menu items including ver_detalle, editar, asignar_cobrador for owner", () => {
+  it("builds operational menu items omitting ver_detalle (since card click navigates) and including editar", () => {
     const router = { push: vi.fn() };
     const items = buildOrderMenuItems({
       order: mockOrder,
@@ -53,12 +53,26 @@ describe("buildOrderMenuItems", () => {
     });
 
     const keys = items.map((i) => i.key);
-    expect(keys).toContain("ver_detalle");
+    expect(keys).not.toContain("ver_detalle");
     expect(keys).toContain("editar");
 
-    const detailItem = items.find((i) => i.key === "ver_detalle");
-    detailItem?.onSelect();
-    expect(router.push).toHaveBeenCalledWith("/pedidos/ped-200");
+    const editItem = items.find((i) => i.key === "editar");
+    editItem?.onSelect();
+    expect(router.push).toHaveBeenCalledWith("/pedidos/ped-200/editar");
+  });
+
+  it("omits direct actions (editar and devolucion) when excludeDirectActions is true", () => {
+    const router = { push: vi.fn() };
+    const items = buildOrderMenuItems({
+      order: { ...mockOrder, estado: "entregado" },
+      user: mockOwner,
+      router,
+      excludeDirectActions: true,
+    });
+
+    const keys = items.map((i) => i.key);
+    expect(keys).not.toContain("editar");
+    expect(keys).not.toContain("devolucion");
   });
 
   it("returns empty array when user is null", () => {

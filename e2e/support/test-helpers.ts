@@ -12,6 +12,7 @@ export const ROLE_ACCOUNTS: Record<Role, { name: string; role: Role }> = {
   promotor: { name: "Ana López", role: "promotor" },
   supervisor: { name: "José García", role: "supervisor" },
   cobrador: { name: "Luis Hernández", role: "cobrador" },
+  almacen: { name: "Roberto Almacén", role: "almacen" },
   admin: { name: "Carlos Rodríguez", role: "admin" },
   owner: { name: "María Pérez", role: "owner" },
 };

@@ -50,7 +50,7 @@ describe("AppHeader", () => {
     expect(screen.queryByRole("button", { name: "Volver a la vista anterior" })).not.toBeInTheDocument();
     unmount();
 
-    currentPathname = "/mas/flujo-efectivo";
+    currentPathname = "/flujo-efectivo";
     render(<AppHeader />);
     expect(screen.queryByRole("button", { name: "Volver a la vista anterior" })).not.toBeInTheDocument();
   });

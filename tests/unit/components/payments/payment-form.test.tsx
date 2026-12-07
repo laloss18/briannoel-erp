@@ -14,8 +14,8 @@ vi.mock("@/lib/domain/exchange-rate", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/domain/exchange-rate")>();
   return {
     ...actual,
-    fetchOfficialExchangeRate: vi.fn().mockResolvedValue(45.0),
-    getLocalExchangeRate: vi.fn().mockReturnValue(45.0),
+    fetchLiveExchangeRate: vi.fn().mockResolvedValue(45.0),
+    getStoredExchangeRate: vi.fn().mockReturnValue(45.0),
   };
 });
 
@@ -50,8 +50,8 @@ const mockOrder: Order = {
   updated_at: "2026-10-20T10:00:00Z",
 };
 
-describe("PaymentForm - Change Assistant", () => {
-  it("calculates and displays change in USD and Bs when amount received exceeds payment", async () => {
+describe("PaymentForm - Fintech Refactor", () => {
+  it("hides keypad by default, opens floating keypad on amount tap, and closes on Listo", async () => {
     render(
       <PaymentForm
         pedidos={[mockOrder]}
@@ -61,28 +61,38 @@ describe("PaymentForm - Change Assistant", () => {
       />,
     );
 
-    const btnUsd = screen.getByRole("button", { name: "Dólares" });
+    // Keypad starts hidden while Guardar button is always visible
+    expect(screen.queryByRole("group", { name: "Teclado numérico" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeInTheDocument();
+
+    const amountTrigger = screen.getByRole("button", { name: /Editar monto con teclado numérico/i });
     await act(async () => {
-      fireEvent.click(btnUsd);
+      fireEvent.click(amountTrigger);
     });
 
-    const inputAmount = screen.getByLabelText(/Monto en Dólares/i);
-    await act(async () => {
-      fireEvent.change(inputAmount, { target: { value: "15" } });
-    });
+    expect(screen.getByRole("group", { name: "Teclado numérico" })).toBeInTheDocument();
 
-    const inputReceived = screen.getByLabelText(/Monto recibido del cliente/i);
+    const key1 = screen.getByRole("button", { name: "1" });
+    const key5 = screen.getByRole("button", { name: "5" });
     await act(async () => {
-      fireEvent.change(inputReceived, { target: { value: "20" } });
+      fireEvent.click(key1);
+      fireEvent.click(key5);
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/Vuelto a entregar al cliente/i)).toBeInTheDocument();
-      expect(screen.getByText("$5.00")).toBeInTheDocument();
+      expect(screen.getAllByText("15").length).toBeGreaterThanOrEqual(1);
     });
+
+    // Dismiss floating keypad with Listo
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Listo" }));
+    });
+
+    expect(screen.queryByRole("group", { name: "Teclado numérico" })).not.toBeInTheDocument();
+    expect(screen.getByText("15")).toBeInTheDocument();
   });
 
-  it("offers Official BCV rate selector by default and allows switching to Custom on VES payments", async () => {
+  it("renders single-line official rate cluster directly below payment method on VES", async () => {
     render(
       <PaymentForm
         pedidos={[mockOrder]}
@@ -92,28 +102,150 @@ describe("PaymentForm - Change Assistant", () => {
       />,
     );
 
-    const btnVes = screen.getByRole("button", { name: "Bolívares" });
     await act(async () => {
-      fireEvent.click(btnVes);
+      fireEvent.click(screen.getByRole("button", { name: "Bolívares" }));
     });
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Oficial BCV" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Personalizada" })).toBeInTheDocument();
-      expect(screen.getByText(/Tasa oficial BCV:/i)).toBeInTheDocument();
-    });
+    const methodBtn = await screen.findByRole("button", { name: "Pago Móvil" });
+    const rateLabel = await screen.findByText(/Tasa oficial:/i);
 
-    const btnCustom = screen.getByRole("button", { name: "Personalizada" });
+    expect(
+      methodBtn.compareDocumentPosition(rateLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
     await act(async () => {
-      fireEvent.click(btnCustom);
+      fireEvent.click(screen.getByRole("button", { name: "Personalizada" }));
     });
 
-    const inputRate = await screen.findByLabelText(/Tasa personalizada \(Bs por 1 USD\)/i);
-    expect(inputRate).toBeInTheDocument();
-
+    const inputRate = await screen.findByLabelText(/Tasa personalizada/i);
     await act(async () => {
       fireEvent.change(inputRate, { target: { value: "60" } });
     });
     expect(inputRate).toHaveValue("60");
+  });
+
+  it("filters methods by currency and displays explanation card when Billetera is selected", async () => {
+    render(
+      <PaymentForm
+        pedidos={[mockOrder]}
+        pedidoIdInicial={mockOrder.id}
+        nombreCliente={() => "Comercial Los Andes"}
+        onGuardado={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Efectivo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zelle" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Binance" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Billetera" })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Billetera" }));
+    });
+
+    expect(screen.getByText(/Uso de Billetera \(Saldo a favor\)/i)).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Bolívares" }));
+    });
+
+    expect(screen.getByRole("button", { name: "Pago Móvil" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Transferencia" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Zelle" })).not.toBeInTheDocument();
+  });
+
+  it("opens date popover with inline calendar and Hoy/Ayer/Mañana chips", async () => {
+    render(
+      <PaymentForm
+        pedidos={[mockOrder]}
+        pedidoIdInicial={mockOrder.id}
+        nombreCliente={() => "Comercial Los Andes"}
+        onGuardado={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Fecha:/i }));
+    });
+
+    expect(screen.getByRole("button", { name: "Hoy" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ayer" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mañana" })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Mañana" }));
+    });
+
+    expect(screen.getByRole("button", { name: /Fecha: Mañana/i })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Calendario" })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^15 de /i }));
+    });
+
+    expect(screen.queryByRole("region", { name: "Calendario" })).not.toBeInTheDocument();
+  });
+
+  it("supports searchable collector popover and bank + reference chips in the same row for Pago Móvil", async () => {
+    render(
+      <PaymentForm
+        pedidos={[mockOrder]}
+        pedidoIdInicial={mockOrder.id}
+        nombreCliente={() => "Comercial Los Andes"}
+        onGuardado={vi.fn()}
+      />,
+    );
+
+    // Searchable collector popover
+    const collectorChip = await screen.findByRole("button", { name: /Cobrado por:/i });
+    await act(async () => {
+      fireEvent.click(collectorChip);
+    });
+
+    const collectorSearchInput = screen.getByLabelText("Buscar cobrador");
+    await act(async () => {
+      fireEvent.change(collectorSearchInput, { target: { value: "jose" } });
+    });
+    expect(screen.getByRole("option", { name: /José/i })).toBeInTheDocument();
+
+    // Switch to Bolívares -> Pago Móvil to expose Banco & Ref chips in the same AttributeChipRow
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Bolívares" }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Pago Móvil" }));
+    });
+
+    const bankChip = screen.getByRole("button", { name: /Seleccionar banco emisor/i });
+    const refChip = screen.getByRole("button", { name: /Ingresar número de transacción/i });
+    expect(bankChip).toBeInTheDocument();
+    expect(refChip).toBeInTheDocument();
+
+    // Search inside bank popover
+    await act(async () => {
+      fireEvent.click(bankChip);
+    });
+    const bankSearchInput = screen.getByLabelText("Buscar banco");
+    await act(async () => {
+      fireEvent.change(bankSearchInput, { target: { value: "banesco" } });
+    });
+    const banescoOption = screen.getByRole("option", { name: "Banesco" });
+    await act(async () => {
+      fireEvent.click(banescoOption);
+    });
+    expect(screen.getByRole("button", { name: /Banco emisor: Banesco/i })).toBeInTheDocument();
+
+    // Enter reference inside Ref popover
+    await act(async () => {
+      fireEvent.click(refChip);
+    });
+    const refInput = screen.getByLabelText("Número de transacción");
+    await act(async () => {
+      fireEvent.change(refInput, { target: { value: "987654" } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Listo" }));
+    });
+    expect(screen.getByRole("button", { name: /Número de transacción: 987654/i })).toBeInTheDocument();
   });
 });

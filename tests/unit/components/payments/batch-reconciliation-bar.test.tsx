@@ -16,7 +16,7 @@ describe("BatchReconciliationBar", () => {
 
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByText("$150.00")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /verificar seleccionados/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /verificar \(3\)/i })).toBeInTheDocument();
   });
 
   it("calls onVerificar when clicking confirmation button", () => {
@@ -31,7 +31,7 @@ describe("BatchReconciliationBar", () => {
       />,
     );
 
-    const btn = screen.getByRole("button", { name: /verificar seleccionados/i });
+    const btn = screen.getByRole("button", { name: /verificar \(2\)/i });
     fireEvent.click(btn);
     expect(onVerificar).toHaveBeenCalledTimes(1);
   });

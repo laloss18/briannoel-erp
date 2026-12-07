@@ -134,4 +134,23 @@ describe("MobileDrawerNav", () => {
     expect(mockSignOut).toHaveBeenCalled();
     expect(mockReplace).toHaveBeenCalledWith("/login");
   });
+
+  it("remains visible on tablet viewports (lg:hidden, not md:hidden) matching SideNav breakpoint", () => {
+    vi.mocked(useSession).mockReturnValue({
+      user: {
+        id: "usr-1",
+        name: "Carlos Rodríguez",
+        role: "owner",
+        email: "carlos@briannoel.test",
+        phone: "+584121234567",
+        active: true,
+      },
+      signOut: mockSignOut,
+    } as unknown as ReturnType<typeof useSession>);
+
+    render(<MobileDrawerNav open={true} onClose={mockOnClose} />);
+    const dialog = screen.getByRole("dialog", { name: "Menú de Navegación Principal" });
+    expect(dialog.className).toContain("lg:hidden");
+    expect(dialog.className).not.toContain("md:hidden");
+  });
 });

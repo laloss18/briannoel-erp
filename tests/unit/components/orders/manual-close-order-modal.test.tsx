@@ -71,6 +71,58 @@ describe("ManualCloseOrderModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("requires mandatory reason and explicit loss-assumption checkbox when pending balance exceeds threshold ($1.00)", () => {
+    const onConfirm = vi.fn();
+    const orderOverThreshold: Order = {
+      ...mockOrder,
+      monto_total_usd: 20,
+      monto_pagado_usd: 18.2, // $1.80 pending (> $1.00 threshold)
+    };
+
+    const { rerender } = render(
+      <ManualCloseOrderModal
+        open={true}
+        pedido={orderOverThreshold}
+        motivo=""
+        onMotivoChange={vi.fn()}
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+        procesando={false}
+      />,
+    );
+
+    expect(screen.getByText(/Cerrar cuenta asumiendo pérdida/i)).toBeInTheDocument();
+    expect(screen.getByText(/Excede el umbral estándar \(\$1\.00\)/i)).toBeInTheDocument();
+
+    const confirmBtn = screen.getByRole("button", { name: /Confirmar cierre/i });
+    expect(confirmBtn).toBeDisabled();
+
+    // Provide a mandatory reason via rerender
+    rerender(
+      <ManualCloseOrderModal
+        open={true}
+        pedido={orderOverThreshold}
+        motivo="Diferencia incobrable autorizada"
+        onMotivoChange={vi.fn()}
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+        procesando={false}
+      />,
+    );
+
+    // Still disabled until checkbox is checked
+    expect(confirmBtn).toBeDisabled();
+
+    const checkbox = screen.getByRole("checkbox", {
+      name: /Asumir pérdida y condonar saldo de \$1\.80/i,
+    });
+    fireEvent.click(checkbox);
+
+    expect(confirmBtn).not.toBeDisabled();
+    fireEvent.click(confirmBtn);
+    expect(onConfirm).toHaveBeenCalled();
+  });
+
   it("renders nothing when pedido is null", () => {
     const { container } = render(
       <ManualCloseOrderModal

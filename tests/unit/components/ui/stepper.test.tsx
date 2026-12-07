@@ -4,11 +4,11 @@ import { Stepper } from "@/components/ui/stepper";
 
 describe("Stepper Component", () => {
   it("renders current value and increment/decrement buttons", () => {
-    render(<Stepper value={5} onChange={() => {}} ariaLabel="Cajas de galletas" />);
+    render(<Stepper value={5} onChange={() => {}} ariaLabel="Unidades de galletas" />);
 
     expect(screen.getByText("5")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /aumentar cajas de galletas/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /disminuir cajas de galletas/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /aumentar unidades de galletas/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /disminuir unidades de galletas/i })).toBeInTheDocument();
   });
 
   it("calls onChange with incremented and decremented values", () => {

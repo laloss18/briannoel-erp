@@ -20,8 +20,11 @@ describe("StatusBanner", () => {
 });
 
 describe("IdChip", () => {
-  it("displays identifier in monospace typography", () => {
-    render(<IdChip>#3F2A</IdChip>);
-    expect(screen.getByText("#3F2A")).toHaveClass("font-mono");
+  it("displays identifier in standard chip typography matching badges", () => {
+    render(<IdChip>3F2A</IdChip>);
+    const chip = screen.getByText("3F2A");
+    expect(chip).toHaveClass("font-bold");
+    expect(chip).toHaveClass("text-xs");
+    expect(chip).not.toHaveClass("font-mono");
   });
 });

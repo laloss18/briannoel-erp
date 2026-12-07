@@ -18,9 +18,8 @@ test.describe("UJ-01: Captación y Onboarding de Clientes", () => {
     // 2. Dirección
     await page.locator("#direccion").fill("Calle Principal con Esquina El Sol, Local #4");
 
-    // 3. Ubicación (Override Manual / Coordenadas)
-    await page.getByLabel("Latitud").fill("10.480594");
-    await page.getByLabel("Longitud").fill("-66.903606");
+    // 3. Ubicación (Pegado unificado de coordenadas)
+    await page.getByRole("textbox", { name: "Coordenadas" }).fill("10.480594, -66.903606");
 
     // 4. Consentimiento PII
     await page.locator("input[type='checkbox']").check();
@@ -39,17 +38,15 @@ test.describe("UJ-01: Captación y Onboarding de Clientes", () => {
     await page.goto("/clientes/nuevo");
     await expect(page.getByRole("heading", { name: "Capturar cliente" })).toBeVisible();
 
-    const latInput = page.getByLabel("Latitud");
-    const lngInput = page.getByLabel("Longitud");
-    await expect(latInput).toBeEnabled();
-    await expect(lngInput).toBeEnabled();
+    const coordsInput = page.getByRole("textbox", { name: "Coordenadas" });
+    await expect(coordsInput).toBeEnabled();
 
-    // Completar manualmente
-    await latInput.fill("10.490000");
-    await lngInput.fill("-66.880000");
+    // Pegar formato de Google Maps
+    await coordsInput.fill("10.490000, -66.880000");
 
-    // Debe reflejar origen manual
-    await expect(page.getByText(/Origen: Ingresada manualmente/i)).toBeVisible();
+    // Debe mostrar el botón de limpiar y ocultar el de pegar al tener datos
+    await expect(coordsInput).toHaveValue("10.490000, -66.880000");
+    await expect(page.getByRole("button", { name: "Limpiar coordenadas" })).toBeVisible();
   });
 
   test("Caso Borde CB-01.2: Validación de campos requeridos y prevención de envío incompleto", async ({ page }) => {
@@ -82,5 +79,26 @@ test.describe("UJ-01: Captación y Onboarding de Clientes", () => {
       await btnAplicar.click();
       await expect(page.getByRole("dialog")).not.toBeVisible();
     }
+  });
+
+  test("Caso Borde: Registro de cliente fuera del local omitiendo ubicación y validando teléfono nacional", async ({ page }) => {
+    await page.goto("/clientes/nuevo");
+    await page.locator("#nombre").fill("Bodega Remota E2E");
+    await page.locator("#cedula").fill("19876543");
+    await page.locator("#telefono").fill("+58 412 123 4567");
+    await page.locator("#direccion").fill("Av. Lara con Calle 5");
+    await page.getByRole("switch", { name: /Fuera de ubicación/i }).click();
+    await expect(page.getByText(/Se guardará sin ubicación/i)).toBeVisible();
+    await page.locator("input[type='checkbox']").check();
+
+    // Rechaza +58
+    await page.locator("button[type='submit']").click();
+    await expect(page.getByText(/sin \+58/i)).toBeVisible();
+
+    // Acepta formato nacional de 11 dígitos
+    await page.locator("#telefono").fill("0412 987 6543");
+    await page.locator("button[type='submit']").click();
+    await page.waitForURL("**/clientes/**");
+    await expect(page.getByText("Bodega Remota E2E")).toBeVisible();
   });
 });

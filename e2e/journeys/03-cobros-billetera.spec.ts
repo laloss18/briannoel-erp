@@ -14,21 +14,25 @@ test.describe("UJ-03 y UJ-04: Cobranza, Billetera y Arqueo de Caja", () => {
     await expect(btnRegistrar).toBeEnabled();
     await btnRegistrar.click();
 
-    // Seleccionar quién cobró
-    const selectCobradoPor = page.locator("#cobro-cobrado-por");
-    if (await selectCobradoPor.isVisible()) {
-      await selectCobradoPor.selectOption({ index: 1 });
+    // Seleccionar quién cobró (chip popover)
+    const collectorChip = page.getByRole("button", { name: /Cobrado por:/i });
+    if (await collectorChip.isVisible()) {
+      await collectorChip.click();
+      await page.getByRole("option").first().click();
     }
 
-    // Seleccionar moneda USD y método Efectivo USD
+    // Seleccionar moneda USD y método Efectivo
     await page.getByRole("button", { name: "Dólares", exact: true }).click();
-    await page.getByRole("button", { name: "Efectivo USD", exact: true }).click();
+    await page.getByRole("button", { name: "Efectivo", exact: true }).click();
 
-    // Introducir monto
-    await page.locator("#cobro-monto").fill("20");
+    // Abrir teclado flotante tocando el monto, digitar 20 y confirmar con Listo
+    await page.getByRole("button", { name: /Editar monto con teclado numérico/i }).click();
+    await page.getByRole("button", { name: "2", exact: true }).click();
+    await page.getByRole("button", { name: "0", exact: true }).click();
+    await page.getByRole("button", { name: "Listo", exact: true }).click();
 
-    // Guardar cobro
-    const btnGuardar = page.getByRole("button", { name: "Guardar cobro" });
+    // Guardar cobro mediante el botón fijo del formulario
+    const btnGuardar = page.getByRole("button", { name: "Guardar", exact: true });
     await expect(btnGuardar).toBeEnabled();
     await btnGuardar.click();
 
@@ -45,15 +49,21 @@ test.describe("UJ-03 y UJ-04: Cobranza, Billetera y Arqueo de Caja", () => {
     await expect(btnRegistrar).toBeEnabled();
     await btnRegistrar.click();
 
-    // Seleccionar quién cobró
-    const selectCobradoPor = page.locator("#cobro-cobrado-por");
-    if (await selectCobradoPor.isVisible()) {
-      await selectCobradoPor.selectOption({ index: 1 });
+    // Seleccionar quién cobró (chip popover)
+    const collectorChip = page.getByRole("button", { name: /Cobrado por:/i });
+    if (await collectorChip.isVisible()) {
+      await collectorChip.click();
+      await page.getByRole("option").first().click();
     }
 
-    // Configurar en USD y colocar un monto muy superior al saldo del pedido seleccionado
+    // Configurar en USD y colocar un monto muy superior al saldo del pedido seleccionado (5000)
     await page.getByRole("button", { name: "Dólares", exact: true }).click();
-    await page.locator("#cobro-monto").fill("5000");
+    await page.getByRole("button", { name: /Editar monto con teclado numérico/i }).click();
+    await page.getByRole("button", { name: "5", exact: true }).click();
+    await page.getByRole("button", { name: "0", exact: true }).click();
+    await page.getByRole("button", { name: "Doble cero", exact: true }).click();
+    await page.getByRole("button", { name: "0", exact: true }).click();
+    await page.getByRole("button", { name: "Listo", exact: true }).click();
 
     // Debe mostrar la advertencia informativa de excedente acreditado a billetera
     await expect(page.getByText(/Excedente a favor del cliente/i)).toBeVisible();
@@ -63,11 +73,14 @@ test.describe("UJ-03 y UJ-04: Cobranza, Billetera y Arqueo de Caja", () => {
   test("Caso Borde ADR-38: Umbral Residual para Cierre Manual de Pedidos", async ({ page }) => {
     await loginAs(page, /María Pérez/i);
 
-    // Crear un pedido rápido de 2 cajas a crédito ($4.00), aprobarlo, entregarlo y abonar $3.50 para dejar saldo residual de $0.50
+    // Crear un pedido rápido de 2 unidades a crédito ($4.00), aprobarlo, entregarlo y abonar $3.50 para dejar saldo residual de $0.50
     await page.goto("/pedidos/nuevo");
     await page.getByPlaceholder(/Buscar cliente por nombre/i).fill("1");
     await page.locator("button:has-text('V-')").first().click();
+    await page.getByRole("button", { name: /Editar producto/i }).first().click();
+    await page.locator("#pedido-cantidad-chip").click();
     await page.locator("#pedido-cantidad").fill("2");
+    await page.getByRole("button", { name: "Listo", exact: true }).click();
     await page.getByRole("button", { name: /Confirmar pedido/i }).click();
     await page.waitForURL((url) => url.pathname.startsWith("/pedidos/") && url.pathname !== "/pedidos/nuevo");
 
@@ -83,14 +96,19 @@ test.describe("UJ-03 y UJ-04: Cobranza, Billetera y Arqueo de Caja", () => {
 
     // Registrar cobro dejando $0.50 de saldo residual ($4.00 - $3.50 = $0.50)
     await page.getByRole("button", { name: /Cobrar saldo/i }).first().click();
-    const selectCobradoPor = page.locator("#cobro-cobrado-por");
-    if (await selectCobradoPor.isVisible()) {
-      await selectCobradoPor.selectOption({ index: 1 });
+    const collectorChip = page.getByRole("button", { name: /Cobrado por:/i });
+    if (await collectorChip.isVisible()) {
+      await collectorChip.click();
+      await page.getByRole("option").first().click();
     }
     await page.getByRole("button", { name: "Dólares", exact: true }).click();
-    await page.getByRole("button", { name: "Efectivo USD", exact: true }).click();
-    await page.locator("#cobro-monto").fill("3.5");
-    await page.getByRole("button", { name: "Guardar cobro" }).click();
+    await page.getByRole("button", { name: "Efectivo", exact: true }).click();
+    await page.getByRole("button", { name: /Editar monto con teclado numérico/i }).click();
+    await page.getByRole("button", { name: "3", exact: true }).click();
+    await page.getByRole("button", { name: "Coma decimal", exact: true }).click();
+    await page.getByRole("button", { name: "5", exact: true }).click();
+    await page.getByRole("button", { name: "Listo", exact: true }).click();
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
 
     // Abrir menú de acciones y verificar la opción de cierre manual con saldo residual ($0.50)
     const botonMenu = page.getByRole("button", { name: /Más opciones/i }).first();
@@ -115,21 +133,25 @@ test.describe("UJ-03 y UJ-04: Cobranza, Billetera y Arqueo de Caja", () => {
     await expect(page.getByText("Arqueo de jornada")).toBeVisible();
 
     // Abrir desglose
-    const btnDesglose = page.getByRole("button", { name: /desglose/i });
+    const btnDesglose = page.getByTestId("cash-close-breakdown-toggle");
     await btnDesglose.click();
     await expect(page.getByText(/desglose por método de pago/i)).toBeVisible();
 
-    // Activar modo de selección
-    const btnSeleccionar = page.getByRole("button", { name: /^Seleccionar$/i });
-    await btnSeleccionar.click();
-
-    // Seleccionar primer checkbox
-    const primerCheckbox = page.getByRole("checkbox").first();
-    if (await primerCheckbox.isVisible()) {
-      await primerCheckbox.click();
-      const btnVerificarLote = page.getByRole("button", { name: /verificar seleccionados/i });
-      await expect(btnVerificarLote).toBeVisible();
+    // Activar modo de selección mediante pulsación prolongada en una tarjeta
+    const firstReceipt = page.getByText(/REC-\d+/).first();
+    await firstReceipt.scrollIntoViewIfNeeded();
+    const box = await firstReceipt.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(550);
+      await page.mouse.up();
     }
+
+    await expect(page.getByRole("button", { name: /^Listo$/i })).toBeVisible();
+    const btnVerificarLote = page.getByRole("button", { name: /verificar \(\d+\)/i });
+    await expect(btnVerificarLote).toBeVisible();
   });
 
   test("Caso Borde CB-03.1: Filtrado y seguimiento de pedidos con deuda vencida", async ({ page }) => {

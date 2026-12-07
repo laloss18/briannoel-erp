@@ -48,7 +48,7 @@ test.describe("Vista y Componentes: Clientes (/clientes, nuevo, detalle, editar)
     await expect(page.getByLabel(/Dirección/i)).toBeVisible();
 
     // Botón de guardar presente
-    await expect(page.getByRole("button", { name: /Guardar cliente/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Guardar$/i })).toBeVisible();
   });
 
   test("Ficha de detalle de cliente y acciones de contacto", async ({ page }) => {
@@ -65,6 +65,9 @@ test.describe("Vista y Componentes: Clientes (/clientes, nuevo, detalle, editar)
     // Ficha de detalle cargada
     await page.waitForURL((url) => url.pathname.includes("/clientes/"));
     await expect(page.getByRole("heading", { name: /Cliente|Minimarket|Bodegón|Abasto/i }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Nuevo pedido$/i })).toBeVisible();
+    await expect(page.locator("button:has-text('Nuevo pedido') + button:has-text('Cobrar')")).toHaveCount(0);
+    await expect(page.getByTestId("order-card").first()).toBeVisible();
   });
 
   test("Navegación a /clientes/[id]/editar con formulario precargado", async ({ page }) => {
@@ -78,5 +81,17 @@ test.describe("Vista y Componentes: Clientes (/clientes, nuevo, detalle, editar)
     const nameInput = page.getByLabel(/Nombre del cliente o negocio/i);
     await expect(nameInput).toBeVisible();
     expect(await nameInput.inputValue()).not.toBe("");
+  });
+
+  test("Tarjeta de cliente con score circular semáforo, tooltip al tocar y pedidos separados", async ({ page }) => {
+    await page.goto("/clientes");
+    const firstCard = page.getByTestId("customer-card").first();
+    await expect(firstCard).toBeVisible();
+
+    const scoreBtn = firstCard.getByRole("button", { name: /Score crediticio/i });
+    await expect(scoreBtn).toBeVisible();
+    await scoreBtn.click();
+
+    await expect(firstCard.getByRole("tooltip")).toBeVisible();
   });
 });

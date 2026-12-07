@@ -10,7 +10,7 @@ test.describe("Briannoel ERP — Navegación integral en todas las pestañas", (
     // 1. Login como Dueño (María Pérez) y vista de Inicio
     await page.goto("/login");
     await page.getByRole("button", { name: /María Pérez/i }).click();
-    await expect(page.locator("header")).toBeVisible();
+    await expect(page.locator("header").first()).toBeVisible();
     await page.screenshot({ path: `${ARTIFACT_DIR}/e2e-desktop-home.png` });
 
     // 2. Clientes y Nuevo Cliente

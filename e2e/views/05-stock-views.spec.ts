@@ -13,8 +13,8 @@ test.describe("Vista y Componentes: Stock de Vehículo (/stock, furgón de ruta,
     // Producto principal "Galletas Trigo de Oro 90g"
     await expect(page.getByText(/Galletas Trigo de Oro 90g/i).first()).toBeVisible();
 
-    // Unidad de medida "cajas" y estado de stock
-    await expect(page.getByText(/cajas/i).first()).toBeVisible();
+    // Unidad de medida "unidades" y estado de stock
+    await expect(page.getByText(/unidades/i).first()).toBeVisible();
     await expect(page.getByText(/Stock disponible|Stock bajo|Sin stock/i).first()).toBeVisible();
   });
 

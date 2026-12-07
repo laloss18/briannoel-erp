@@ -17,21 +17,26 @@ test.describe("Cierre de Caja y Conciliación Masiva (ADR-37)", () => {
     await expect(page.getByText("Arqueo de jornada")).toBeVisible();
 
     // 4. Desplegar desglose por método de pago
-    const btnDesglose = page.getByRole("button", { name: /desglose/i });
+    const btnDesglose = page.getByTestId("cash-close-breakdown-toggle");
     await btnDesglose.click();
     await expect(page.getByText(/desglose por método de pago/i)).toBeVisible();
 
-    // 5. Activar modo selección
-    const btnSeleccionar = page.getByRole("button", { name: /^Seleccionar$/i });
-    await btnSeleccionar.click();
+    // 5. Activar modo selección mediante pulsación prolongada en una tarjeta pendiente
+    const firstReceipt = page.getByText(/REC-\d+/).first();
+    await firstReceipt.scrollIntoViewIfNeeded();
+    const box = await firstReceipt.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(550);
+      await page.mouse.up();
+    }
 
-    // 6. Seleccionar cobro usando su checkbox accesible
-    const primerCheckbox = page.getByRole("checkbox").first();
-    await expect(primerCheckbox).toBeVisible();
-    await primerCheckbox.click();
+    await expect(page.getByRole("button", { name: /^Listo$/i })).toBeVisible();
 
-    // 7. Validar presencia de la barra flotante de conciliación
-    const btnVerificarLote = page.getByRole("button", { name: /verificar seleccionados/i });
+    // 6. Validar presencia de la barra flotante de conciliación
+    const btnVerificarLote = page.getByRole("button", { name: /verificar \(\d+\)/i });
     await expect(btnVerificarLote).toBeVisible();
 
     // 8. Abrir modal de confirmación

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatDate, formatShortDate, formatPercent, formatUsd, formatVes, formatEur, formatCurrency } from "@/lib/utils/format";
+import { hasAtMostDecimals, roundUnitPrice } from "@/types";
 
 describe("lib/utils/format", () => {
   describe("formatDate", () => {
@@ -29,8 +30,19 @@ describe("lib/utils/format", () => {
   });
 
   describe("currencies and percentages", () => {
-    it("formats USD amounts", () => {
+    it("formats USD amounts including up to 4 decimals for unit prices", () => {
       expect(formatUsd(150.5)).toBe("$150.50");
+      expect(formatUsd(1.4285, 4)).toBe("$1.4285");
+      expect(formatUsd(1.75, 4)).toBe("$1.75");
+      expect(formatUsd(1.42856, 4)).toBe("$1.4286");
+    });
+
+    it("validates and rounds unit prices up to 4 decimals", () => {
+      expect(roundUnitPrice(1.42854)).toBe(1.4285);
+      expect(roundUnitPrice(1.42856)).toBe(1.4286);
+      expect(hasAtMostDecimals("1.4285", 4)).toBe(true);
+      expect(hasAtMostDecimals("1,4285", 4)).toBe(true);
+      expect(hasAtMostDecimals("1.42856", 4)).toBe(false);
     });
 
     it("formats VES amounts", () => {
