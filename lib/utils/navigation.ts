@@ -1,5 +1,17 @@
 import type { LucideIcon } from "lucide-react";
-import { BarChart3, Home, Menu, Package, Users, Wallet } from "lucide-react";
+import {
+  BarChart3,
+  Coins,
+  Home,
+  Landmark,
+  MapPin,
+  Package,
+  PackageOpen,
+  Settings,
+  UserCog,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { isCustomerManagementRole } from "@/lib/domain/permissions";
 import type { Role } from "@/types";
 
@@ -12,36 +24,84 @@ export type AppRoute =
   | "/pedidos/nuevo"
   | "/cobros"
   | "/kpis"
-  | "/mas"
-  | "/mas/perfil"
-  | "/mas/ajustes"
-  | "/mas/zonas"
-  | "/mas/productos"
-  | "/mas/flujo-efectivo"
-  | "/mas/nominas"
-  | "/stock";
+  | "/stock"
+  | "/perfil"
+  | "/ajustes"
+  | "/zonas"
+  | "/productos"
+  | "/usuarios"
+  | "/flujo-efectivo"
+  | "/nominas";
 
 export interface NavItem {
   href: AppRoute;
   label: string;
   icon: LucideIcon;
-  roles: readonly Role[];
+  roles?: readonly Role[];
+}
+
+export interface NavGroup {
+  title: string;
+  items: readonly NavItem[];
 }
 
 const ALL_ROLES: readonly Role[] = ["promotor", "supervisor", "cobrador", "admin", "owner"];
 const PAYMENT_ROLES: readonly Role[] = ["supervisor", "cobrador", "admin", "owner"];
+const WAREHOUSE_ROLES: readonly Role[] = ["almacen"];
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/", label: "Inicio", icon: Home, roles: ALL_ROLES },
+  { href: "/stock", label: "Almacén", icon: Package, roles: WAREHOUSE_ROLES },
   { href: "/clientes", label: "Clientes", icon: Users, roles: ALL_ROLES },
   { href: "/pedidos", label: "Pedidos", icon: Package, roles: ALL_ROLES },
   { href: "/cobros", label: "Cobros", icon: Wallet, roles: PAYMENT_ROLES },
   { href: "/kpis", label: "KPIs", icon: BarChart3, roles: ALL_ROLES },
-  { href: "/mas", label: "Más", icon: Menu, roles: ALL_ROLES },
+];
+
+export const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    title: "Operaciones de Ruta",
+    items: [
+      { href: "/", label: "Inicio", icon: Home, roles: ALL_ROLES },
+      { href: "/pedidos", label: "Pedidos", icon: Package, roles: ALL_ROLES },
+      { href: "/clientes", label: "Clientes", icon: Users, roles: ALL_ROLES },
+      { href: "/cobros", label: "Cobros y Caja", icon: Wallet, roles: PAYMENT_ROLES },
+    ],
+  },
+  {
+    title: "Tesorería & Logística",
+    items: [
+      { href: "/flujo-efectivo", label: "Flujo de Efectivo", icon: Landmark, roles: ["supervisor", "admin", "owner"] },
+      { href: "/nominas", label: "Nóminas e Incentivos", icon: Coins, roles: ["supervisor", "admin", "owner"] },
+      { href: "/stock", label: "Stock del Vehículo", icon: PackageOpen, roles: ["supervisor", "almacen", "admin", "owner"] },
+    ],
+  },
+  {
+    title: "Gestión & Catálogos",
+    items: [
+      { href: "/kpis", label: "Indicadores (KPIs)", icon: BarChart3, roles: ALL_ROLES },
+      { href: "/productos", label: "Catálogo", icon: Package, roles: ["supervisor", "almacen", "admin", "owner"] },
+      { href: "/zonas", label: "Gestión de Zonas", icon: MapPin, roles: ["supervisor", "admin", "owner"] },
+      { href: "/usuarios", label: "Usuarios y accesos", icon: UserCog, roles: ["owner", "admin"] },
+    ],
+  },
+  {
+    title: "Sistema",
+    items: [
+      { href: "/ajustes", label: "Ajustes", icon: Settings },
+    ],
+  },
 ];
 
 export function getNavItemsForRole(role: Role): NavItem[] {
-  return NAV_ITEMS.filter((item) => item.roles.includes(role));
+  return NAV_ITEMS.filter((item) => !item.roles || item.roles.includes(role));
+}
+
+export function getNavGroupsForRole(role: Role): { title: string; items: NavItem[] }[] {
+  return NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.roles || item.roles.includes(role)),
+  })).filter((group) => group.items.length > 0);
 }
 
 export function canAccessPaymentsNav(role: Role): boolean {
@@ -54,12 +114,23 @@ export function canAccessKpisNav(role: Role): boolean {
 
 export const isManagementRole = isCustomerManagementRole;
 
+const ROOT_MODULES = new Set([
+  "/stock",
+  "/productos",
+  "/zonas",
+  "/usuarios",
+  "/flujo-efectivo",
+  "/nominas",
+  "/ajustes",
+  "/perfil",
+]);
+
 /**
  * Resolves the hierarchical parent route when pressing the header back button:
  * - Edit form (`/[module]/[id]/editar`) -> Record detail (`/[module]/[id]`)
  * - Creation form (`/[module]/nuevo`) -> Module listing (`/[module]`)
  * - Record detail (`/[module]/[id]`) -> Module listing (`/[module]`)
- * - Secondary sub-routes (`/mas/*`, `/stock`) -> `/mas`
+ * - Root modules & legacy `/mas/*` routes -> `/`
  * - Fallback -> Previous path segment or `/`
  */
 export function resolveBackRoute(pathname: string): string {
@@ -78,8 +149,8 @@ export function resolveBackRoute(pathname: string): string {
     return detailMatch[1];
   }
 
-  if (pathname.startsWith("/mas/") || pathname === "/mas" || pathname === "/stock") {
-    return "/mas";
+  if (pathname.startsWith("/mas/") || pathname === "/mas" || ROOT_MODULES.has(pathname)) {
+    return "/";
   }
 
   const segments = pathname.split("/").filter(Boolean);
@@ -89,11 +160,3 @@ export function resolveBackRoute(pathname: string): string {
 
   return "/";
 }
-
-export const getNavigationItemsForRole = getNavItemsForRole;
-export const computeBackRoute = resolveBackRoute;
-export const navForRole = getNavItemsForRole;
-export const puedeVerCobros = canAccessPaymentsNav;
-export const puedeVerKpis = canAccessKpisNav;
-export const esGestion = isManagementRole;
-export const calcularRutaRegreso = resolveBackRoute;

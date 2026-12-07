@@ -14,6 +14,46 @@ export interface CustomerPortfolioSummary {
   diasUltimoPedido: number | null;
 }
 
+export const CUSTOMER_INACTIVITY_DAYS = 15;
+
+/**
+ * Unified customer activity rule:
+ * - If `customer.activo` is explicitly `false`, the customer is inactive.
+ * - If the customer has any pending debt (`deudaUsd > 0`), they remain active even past 15 days.
+ * - Once pending debt is `$0`, if the last order was `> 15` days ago, the customer is inactive.
+ * - A newly registered customer with `0` orders remains active for the first `15` days after `created_at`,
+ *   and becomes inactive if `> 15` days have elapsed without placing an order.
+ */
+export function isCustomerActive(
+  customer: Customer,
+  summary?: CustomerPortfolioSummary | null,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!customer.activo) return false;
+  if (!summary) return customer.activo;
+
+  if (summary.deudaUsd > 0) {
+    return true;
+  }
+
+  if (summary.pedidos > 0) {
+    if (summary.diasUltimoPedido !== null && summary.diasUltimoPedido > CUSTOMER_INACTIVITY_DAYS) {
+      return false;
+    }
+    return true;
+  }
+
+  const createdMs = new Date(customer.created_at).getTime();
+  if (!Number.isNaN(createdMs)) {
+    const daysSinceCreated = Math.max(0, Math.floor((nowMs - createdMs) / 86_400_000));
+    if (daysSinceCreated > CUSTOMER_INACTIVITY_DAYS) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 const NON_DEBT_ORDER_STATUSES: readonly string[] = ["cancelado", "rechazado"];
 
 function computeSummaryFromOrders(customerOrders: Order[], nowMs: number): CustomerPortfolioSummary {

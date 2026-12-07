@@ -1,4 +1,4 @@
-import { formatShortId } from "@/lib/domain/orders";
+import { formatOrderNumber } from "@/lib/domain/orders";
 import { formatDate, formatUsd, formatVes } from "@/lib/utils/format";
 import { METODO_PAGO_LABELS } from "@/lib/utils/labels";
 import {
@@ -53,6 +53,20 @@ export interface RouteCustomerItem {
   totalDeudaVes: number;
 }
 
+export type RouteDuePeriod =
+  | "all"
+  | "overdue"
+  | "today"
+  | "next_7_days"
+  | "this_week"
+  | "custom";
+
+export type RouteSortBy =
+  | "due_date"
+  | "zone_customer"
+  | "customer"
+  | "debt_desc";
+
 export interface PortfolioPdfSummary {
   totalClientes: number;
   totalPedidos: number;
@@ -65,6 +79,8 @@ export interface PortfolioPdfSummary {
   tasaBcv: number;
   cobradorNombre?: string;
   zonaNombre?: string;
+  periodoLabel?: string;
+  ordenLabel?: string;
   fechaGeneracion: string;
 }
 
@@ -82,7 +98,145 @@ export interface BuildPortfolioPdfParams {
   exchangeRate: number;
   collectorId?: string | null;
   zoneId?: string | null;
+  zoneIds?: string[] | null;
   onlyOverdue?: boolean;
+  duePeriod?: RouteDuePeriod;
+  dueFrom?: string | null;
+  dueTo?: string | null;
+  includePriorOverdue?: boolean;
+  sortBy?: RouteSortBy;
+  referenceDate?: Date;
+}
+
+const SORT_LABELS: Record<RouteSortBy, string> = {
+  due_date: "Vencimiento (más antiguo primero)",
+  zone_customer: "Zona y cliente",
+  customer: "Cliente (A–Z)",
+  debt_desc: "Mayor deuda",
+};
+
+function toLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function addLocalDays(date: Date, days: number): Date {
+  const next = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function extractDateKey(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed;
+  }
+  const parsed = new Date(trimmed);
+  if (isNaN(parsed.getTime())) return null;
+  return toLocalDateKey(parsed);
+}
+
+function formatDateKeyShort(dateKey: string): string {
+  const [year, month, day] = dateKey.split("-");
+  if (!year || !month || !day) return dateKey;
+  return `${day}/${month}/${year}`;
+}
+
+function getThisWeekDateKeys(now: Date): { startKey: string; endKey: string } {
+  const day = now.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = addLocalDays(now, diffToMonday);
+  const sunday = addLocalDays(monday, 6);
+  return {
+    startKey: toLocalDateKey(monday),
+    endKey: toLocalDateKey(sunday),
+  };
+}
+
+interface ResolvedPeriodWindow {
+  period: RouteDuePeriod;
+  startKey: string | null;
+  endKey: string | null;
+  todayKey: string;
+  label?: string;
+}
+
+function resolvePeriodWindow(
+  period: RouteDuePeriod,
+  dueFrom: string | null | undefined,
+  dueTo: string | null | undefined,
+  includePriorOverdue: boolean,
+  now: Date,
+): ResolvedPeriodWindow {
+  const todayKey = toLocalDateKey(now);
+  const priorSuffix = includePriorOverdue ? " (+ vencidos anteriores)" : "";
+
+  if (period === "all") {
+    return { period, startKey: null, endKey: null, todayKey };
+  }
+
+  if (period === "overdue") {
+    return {
+      period,
+      startKey: null,
+      endKey: null,
+      todayKey,
+      label: "Solo vencidos",
+    };
+  }
+
+  if (period === "today") {
+    return {
+      period,
+      startKey: todayKey,
+      endKey: todayKey,
+      todayKey,
+      label: `Vence hoy (${formatDateKeyShort(todayKey)})${priorSuffix}`,
+    };
+  }
+
+  if (period === "next_7_days") {
+    const endKey = toLocalDateKey(addLocalDays(now, 6));
+    return {
+      period,
+      startKey: todayKey,
+      endKey,
+      todayKey,
+      label: `Próximos 7 días (${formatDateKeyShort(todayKey)} – ${formatDateKeyShort(endKey)})${priorSuffix}`,
+    };
+  }
+
+  if (period === "this_week") {
+    const { startKey, endKey } = getThisWeekDateKeys(now);
+    return {
+      period,
+      startKey,
+      endKey,
+      todayKey,
+      label: `Esta semana (${formatDateKeyShort(startKey)} – ${formatDateKeyShort(endKey)})${priorSuffix}`,
+    };
+  }
+
+  // Custom range
+  let startKey = extractDateKey(dueFrom);
+  let endKey = extractDateKey(dueTo);
+  if (startKey && endKey && startKey > endKey) {
+    [startKey, endKey] = [endKey, startKey];
+  }
+
+  let label: string | undefined;
+  if (startKey && endKey) {
+    label = `Vencimiento: ${formatDateKeyShort(startKey)} – ${formatDateKeyShort(endKey)}${priorSuffix}`;
+  } else if (startKey) {
+    label = `Vencimiento desde ${formatDateKeyShort(startKey)}${priorSuffix}`;
+  } else if (endKey) {
+    label = `Vencimiento hasta ${formatDateKeyShort(endKey)}${priorSuffix}`;
+  }
+
+  return { period, startKey, endKey, todayKey, label };
 }
 
 /**
@@ -99,12 +253,25 @@ export function buildPortfolioPdfData({
   exchangeRate,
   collectorId,
   zoneId,
+  zoneIds,
   onlyOverdue = false,
+  duePeriod,
+  dueFrom,
+  dueTo,
+  includePriorOverdue = false,
+  sortBy = "due_date",
+  referenceDate,
 }: BuildPortfolioPdfParams): PortfolioPdfData {
   const safeExchangeRate = exchangeRate > 0 ? exchangeRate : 1;
   const customersMap = new Map<string, Customer>(customers.map((c) => [c.id, c]));
   const zonesMap = new Map<string, Zone>(zones.map((z) => [z.id, z]));
   const profilesMap = new Map<string, Profile>(profiles.map((p) => [p.id, p]));
+  const activeZoneIds =
+    zoneIds && zoneIds.length > 0
+      ? new Set(zoneIds)
+      : zoneId
+        ? new Set([zoneId])
+        : null;
 
   // Index payments by order id
   const paymentsByOrder = new Map<string, Payment[]>();
@@ -115,7 +282,15 @@ export function buildPortfolioPdfData({
     paymentsByOrder.set(p.pedido_id, list);
   }
 
-  const now = new Date();
+  const now = referenceDate ? new Date(referenceDate.getTime()) : new Date();
+  const effectivePeriod: RouteDuePeriod = duePeriod ?? (onlyOverdue ? "overdue" : "all");
+  const periodWindow = resolvePeriodWindow(
+    effectivePeriod,
+    dueFrom,
+    dueTo,
+    includePriorOverdue,
+    now,
+  );
 
   // 1. Filter eligible collectible orders
   const collectibleOrders = orders.filter((order) => {
@@ -133,14 +308,31 @@ export function buildPortfolioPdfData({
     const customer = customersMap.get(order.cliente_id);
     if (!customer) return false;
 
-    // Filter by zone if specified
-    if (zoneId && customer.zona_id !== zoneId) {
+    // Filter by zone(s) if specified
+    if (activeZoneIds && (!customer.zona_id || !activeZoneIds.has(customer.zona_id))) {
       return false;
     }
 
-    // Filter only overdue if requested
-    if (onlyOverdue && order.deuda_estado !== "vencido") {
-      return false;
+    // Filter by due-date period
+    const dueKey = extractDateKey(order.fecha_vencimiento);
+    const isOrderOverdue =
+      order.deuda_estado === "vencido" ||
+      (dueKey !== null && dueKey < periodWindow.todayKey);
+
+    if (periodWindow.period === "overdue") {
+      if (!isOrderOverdue) return false;
+    } else if (periodWindow.period !== "all") {
+      const hasBound = periodWindow.startKey !== null || periodWindow.endKey !== null;
+      if (hasBound) {
+        const matchesWindow =
+          dueKey !== null &&
+          (periodWindow.startKey === null || dueKey >= periodWindow.startKey) &&
+          (periodWindow.endKey === null || dueKey <= periodWindow.endKey);
+        const matchesPriorOverdue = includePriorOverdue && isOrderOverdue;
+        if (!matchesWindow && !matchesPriorOverdue) {
+          return false;
+        }
+      }
     }
 
     return true;
@@ -158,15 +350,19 @@ export function buildPortfolioPdfData({
     const balanceUsd = getPendingBalanceUsd(order);
     const balanceVes = Math.round(balanceUsd * safeExchangeRate * 100) / 100;
 
-    const dueDate = new Date(order.fecha_vencimiento);
+    const dueKey = extractDateKey(order.fecha_vencimiento);
     const isOverdue =
       order.deuda_estado === "vencido" ||
-      (!isNaN(dueDate.getTime()) && dueDate.getTime() < now.getTime());
+      (dueKey !== null && dueKey < periodWindow.todayKey);
 
     let daysOverdue = 0;
-    if (isOverdue && !isNaN(dueDate.getTime())) {
-      const diffMs = now.getTime() - dueDate.getTime();
-      daysOverdue = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+    if (isOverdue && dueKey !== null) {
+      const [dy, dm, dd] = dueKey.split("-").map(Number);
+      const [ty, tm, td] = periodWindow.todayKey.split("-").map(Number);
+      const dueUtc = Date.UTC(dy, dm - 1, dd);
+      const todayUtc = Date.UTC(ty, tm - 1, td);
+      const diffDays = Math.floor((todayUtc - dueUtc) / (1000 * 60 * 60 * 24));
+      daysOverdue = Math.max(1, diffDays);
     }
 
     // Map order's previous payments
@@ -191,7 +387,7 @@ export function buildPortfolioPdfData({
 
     const routeItem: RouteOrderItem = {
       pedidoId: order.id,
-      codigoCorto: formatShortId(order.id),
+      codigoCorto: formatOrderNumber(order),
       fechaEntrega: order.fecha_entrega,
       fechaVencimiento: order.fecha_vencimiento,
       diasCredito: order.dias_credito,
@@ -243,11 +439,43 @@ export function buildPortfolioPdfData({
     });
   }
 
-  // Sort customers alphabetically
-  items.sort((a, b) => a.clienteNombre.localeCompare(b.clienteNombre, "es"));
+  // Sort customers according to selected sortBy
+  items.sort((a, b) => {
+    if (sortBy === "due_date") {
+      const aKey = extractDateKey(a.pedidos[0]?.fechaVencimiento) ?? "9999-12-31";
+      const bKey = extractDateKey(b.pedidos[0]?.fechaVencimiento) ?? "9999-12-31";
+      if (aKey !== bKey) return aKey < bKey ? -1 : 1;
+      return a.clienteNombre.localeCompare(b.clienteNombre, "es");
+    }
+    if (sortBy === "zone_customer") {
+      const aNoZone = !a.zonaId;
+      const bNoZone = !b.zonaId;
+      if (aNoZone !== bNoZone) return aNoZone ? 1 : -1;
+      const zoneCmp = a.zonaNombre.localeCompare(b.zonaNombre, "es");
+      if (zoneCmp !== 0) return zoneCmp;
+      return a.clienteNombre.localeCompare(b.clienteNombre, "es");
+    }
+    if (sortBy === "debt_desc") {
+      if (b.totalDeudaUsd !== a.totalDeudaUsd) {
+        return b.totalDeudaUsd - a.totalDeudaUsd;
+      }
+      return a.clienteNombre.localeCompare(b.clienteNombre, "es");
+    }
+    return a.clienteNombre.localeCompare(b.clienteNombre, "es");
+  });
 
   const collectorProfile = collectorId ? profilesMap.get(collectorId) : null;
-  const filteredZone = zoneId ? zonesMap.get(zoneId) : null;
+  const selectedZoneNames = activeZoneIds
+    ? Array.from(activeZoneIds)
+        .map((id) => zonesMap.get(id)?.nombre)
+        .filter((n): n is string => Boolean(n))
+    : [];
+  const filteredZoneLabel =
+    selectedZoneNames.length === 0
+      ? undefined
+      : selectedZoneNames.length <= 2
+        ? selectedZoneNames.join(", ")
+        : `${selectedZoneNames.length} zonas seleccionadas`;
 
   return {
     summary: {
@@ -261,8 +489,10 @@ export function buildPortfolioPdfData({
       deudaPorVencerVes: Math.round(upcomingDebtUsd * safeExchangeRate * 100) / 100,
       tasaBcv: safeExchangeRate,
       cobradorNombre: collectorProfile?.name,
-      zonaNombre: filteredZone?.nombre,
-      fechaGeneracion: new Date().toISOString(),
+      zonaNombre: filteredZoneLabel,
+      periodoLabel: periodWindow.label,
+      ordenLabel: SORT_LABELS[sortBy],
+      fechaGeneracion: now.toISOString(),
     },
     items,
   };
@@ -276,120 +506,75 @@ export function buildPortfolioPdfData({
 export function generateRouteSheetHtml(data: PortfolioPdfData): string {
   const { summary, items } = data;
 
+  const renderPaymentsLine = (cobros: PortfolioPdfData["items"][number]["pedidos"][number]["cobros"]) => {
+    if (cobros.length === 0) return "";
+    const parts = cobros
+      .map(
+        (c) =>
+          `${formatDate(c.fechaCobro)} ${formatUsd(c.montoUsd)} (${c.metodoPagoLabel}${c.numeroTransaccion ? ` #${c.numeroTransaccion}` : ""})`,
+      )
+      .join(" &middot; ");
+    return `<div class="abonos-line">Abonos (${cobros.length}): ${parts}</div>`;
+  };
+
   const clientRowsHtml = items
     .map((client, idx) => {
       const ordersHtml = client.pedidos
         .map((p) => {
-          const paymentsInline =
-            p.cobros.length > 0
-              ? `
-              <div class="abonos-inline">
-                <span class="abonos-label">Abonos previos (${p.cobros.length}):</span>
-                ${p.cobros
-                  .map(
-                    (c) => `
-                  <span class="abono-pill">
-                    • <strong>${formatDate(c.fechaCobro)}:</strong> ${formatUsd(c.montoUsd)} 
-                    (${c.metodoPagoLabel}${c.numeroTransaccion ? ` #${c.numeroTransaccion}` : ""})
-                    <span class="${c.verificado ? "tag-ok" : "tag-warn"}">${c.verificado ? "✓" : "Pend"}</span>
-                  </span>
-                `,
-                  )
-                  .join(" ")}
-              </div>
-            `
+          const statusBadge = p.esVencido
+            ? `<span class="badge-overdue">Venc +${p.diasMora}d</span>`
+            : `<span class="badge-current">Al d&iacute;a</span>`;
+          const multiDue =
+            client.pedidos.length > 1
+              ? ` &middot; <strong class="order-due">${formatUsd(p.saldoPendienteUsd)}</strong>`
               : "";
-
           return `
-          <div class="order-strip">
-            <div class="order-strip-main">
-              <div class="order-meta">
-                <span class="order-code">Pedido #${p.codigoCorto}</span>
-                <span class="order-dates">
-                  Entrega: ${p.fechaEntrega ? formatDate(p.fechaEntrega) : "—"} &bull; 
-                  Vence: <strong>${formatDate(p.fechaVencimiento)}</strong>
-                </span>
-                ${
-                  p.esVencido
-                    ? `<span class="badge-overdue">⚠️ Vencido (+${p.diasMora}d)</span>`
-                    : '<span class="badge-current">✓ Al día</span>'
-                }
-              </div>
-              <div class="order-calc">
-                <span>Facturado: <strong>${formatUsd(p.montoTotalUsd)}</strong></span>
-                <span class="sep">&bull;</span>
-                <span>Abonado: <strong>${formatUsd(p.montoPagadoUsd)}</strong></span>
-                <span class="sep">&bull;</span>
-                <span class="order-due">Resta: <strong>${formatUsd(p.saldoPendienteUsd)}</strong></span>
-              </div>
+            <div class="order-line">
+              <span class="order-code">#${p.codigoCorto}</span>
+              ${statusBadge}
+              <span class="order-dates">Vence ${formatDate(p.fechaVencimiento)}${multiDue}</span>
             </div>
-            ${paymentsInline}
-          </div>
-        `;
+            ${renderPaymentsLine(p.cobros)}
+          `;
         })
         .join("");
 
+      const totalPaid = client.pedidos.reduce((sum, p) => sum + p.montoPagadoUsd, 0);
+
       return `
-      <div class="ticket-card">
-        <!-- Client Top Bar -->
-        <div class="ticket-header">
-          <div class="ticket-client-info">
-            <span class="index-num">${idx + 1}</span>
-            <div class="client-ident">
+        <tr class="ledger-row">
+          <td class="col-client">
+            <div class="client-top">
+              <span class="index-num">${idx + 1}</span>
               <span class="client-name">${client.clienteNombre}</span>
-              <span class="client-id">${client.clienteCedula}</span>
-              <span class="client-phone">&#128222; ${client.clienteTelefono}</span>
             </div>
-          </div>
-          <div class="ticket-debt-badge">
-            <span class="debt-label">SALDO TOTAL EXIGIBLE</span>
-            <span class="debt-usd">${formatUsd(client.totalDeudaUsd)}</span>
-            <span class="debt-ves">&asymp; ${formatVes(client.totalDeudaVes)}</span>
-          </div>
-        </div>
-
-        <!-- Address Bar -->
-        <div class="ticket-location">
-          <span class="loc-icon">&#128205;</span>
-          <span class="loc-text"><strong>Dirección:</strong> ${client.clienteDireccion} &mdash; <em>Zona: ${client.zonaNombre}</em></span>
-        </div>
-
-        <!-- Order / Debt Details -->
-        <div class="ticket-orders">
-          ${ordersHtml}
-        </div>
-
-        <!-- Field Operational Slip (Talon de Cobranza) -->
-        <div class="field-slip">
-          <div class="slip-row slip-checks">
-            <span class="slip-title">Resultado de visita:</span>
-            <label class="chk-label"><span class="chk-box"></span> Cobro Total</label>
-            <label class="chk-label"><span class="chk-box"></span> Abono Parcial</label>
-            <span class="slip-divider">|</span>
-            <span class="slip-sub">No cobrado:</span>
-            <label class="chk-label"><span class="chk-box"></span> Ausente</label>
-            <label class="chk-label"><span class="chk-box"></span> Sin fondos</label>
-            <label class="chk-label"><span class="chk-box"></span> Reagendado</label>
-          </div>
-          <div class="slip-row slip-inputs">
-            <div class="slip-cell">
-              <strong>Recibido:</strong> $ _________ &nbsp;/&nbsp; Bs _________
+            <div class="client-sub">${client.zonaNombre} &middot; ${client.clienteTelefono}</div>
+            <div class="client-addr">${client.clienteDireccion}</div>
+          </td>
+          <td class="col-order">
+            ${ordersHtml}
+          </td>
+          <td class="col-debt">
+            <div class="debt-usd">${formatUsd(client.totalDeudaUsd)}</div>
+            ${totalPaid > 0 ? `<div class="debt-paid">Abon: ${formatUsd(totalPaid)}</div>` : ""}
+          </td>
+          <td class="col-slip">
+            <div class="slip-line">
+              <span>Monto: ____________</span>
+              <span>Ref: __________</span>
             </div>
-            <div class="slip-cell">
-              <strong>Método:</strong> [ ] Efec $ &nbsp; [ ] Efec Bs &nbsp; [ ] Pago Móvil &nbsp; [ ] Zelle/Transf
+            <div class="slip-methods">
+              <span><span class="chk-box"></span>$</span>
+              <span><span class="chk-box"></span>Bs</span>
+              <span><span class="chk-box"></span>PM</span>
+              <span><span class="chk-box"></span>Trf</span>
+              <span class="slip-sep">|</span>
+              <span><span class="chk-box"></span>Aus</span>
+              <span><span class="chk-box"></span>Reag</span>
             </div>
-          </div>
-          <div class="slip-row slip-signatures">
-            <div class="slip-cell">
-              <strong>Ref / Comprobante:</strong> _____________________
-            </div>
-            <div class="slip-cell text-right">
-              <strong>Firma / Sello del comercio:</strong> ___________________________
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
+          </td>
+        </tr>
+      `;
     })
     .join("");
 
@@ -402,7 +587,7 @@ export function generateRouteSheetHtml(data: PortfolioPdfData): string {
   <style>
     @page {
       size: letter portrait;
-      margin: 10mm 10mm 10mm 10mm;
+      margin: 7mm 8mm 7mm 8mm;
     }
     * {
       box-sizing: border-box;
@@ -411,374 +596,301 @@ export function generateRouteSheetHtml(data: PortfolioPdfData): string {
     }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      font-size: 8.5pt;
-      line-height: 1.3;
-      color: #0f172a;
+      font-size: 7.5pt;
+      line-height: 1.22;
+      color: #1c1917;
       background: #ffffff;
       margin: 0;
       padding: 0;
     }
     .header {
-      border-bottom: 2px solid #0f172a;
-      padding-bottom: 6px;
-      margin-bottom: 10px;
+      border: 1px solid #d6d3d1;
+      border-radius: 8px;
+      padding: 5px 8px;
+      margin-bottom: 6px;
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
+      align-items: center;
+      gap: 10px;
+      background: #ffffff;
+    }
+    .header-top {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
     }
     .brand {
-      font-size: 9pt;
+      font-size: 6.5pt;
       font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: #1e3a8a;
+      letter-spacing: 0.3px;
+      color: #3d319b;
+      background: #eeecfb;
+      padding: 1px 5px;
+      border-radius: 999px;
+    }
+    .brand-sub {
+      font-size: 7pt;
+      color: #78716c;
     }
     .doc-title {
-      font-size: 15pt;
+      font-size: 10.5pt;
       font-weight: 800;
-      margin: 1px 0;
-      color: #0f172a;
-      letter-spacing: -0.3px;
+      margin: 0;
+      color: #1c1917;
+      letter-spacing: -0.2px;
     }
     .meta-line {
-      font-size: 8pt;
-      color: #475569;
+      font-size: 7pt;
+      color: #57534e;
     }
     .meta-line strong {
-      color: #0f172a;
+      color: #1c1917;
     }
     .summary-cards {
       display: flex;
-      gap: 6px;
+      align-items: center;
+      gap: 12px;
+      shrink: 0;
     }
     .sum-card {
-      border: 1px solid #cbd5e1;
-      border-radius: 5px;
-      padding: 3px 8px;
       text-align: center;
-      background: #f8fafc;
-      min-width: 60px;
     }
     .sum-card.highlight {
-      background: #eff6ff;
-      border-color: #2563eb;
+      text-align: right;
     }
     .sum-label {
       display: block;
       font-size: 6.5pt;
-      text-transform: uppercase;
-      font-weight: 800;
-      color: #64748b;
+      font-weight: 600;
+      color: #78716c;
+    }
+    .sum-card.highlight .sum-label {
+      color: #3d319b;
     }
     .sum-val {
-      font-size: 11pt;
+      font-size: 10pt;
       font-weight: 800;
-      color: #0f172a;
+      color: #1c1917;
+      font-variant-numeric: tabular-nums;
       line-height: 1.1;
     }
-    .sum-val.blue {
-      color: #1d4ed8;
+    .sum-val.indigo {
+      color: #3d319b;
     }
     .sum-sub {
       display: block;
-      font-size: 7pt;
-      color: #64748b;
+      font-size: 6.5pt;
+      color: #78716c;
+      font-variant-numeric: tabular-nums;
     }
 
-    /* Ticket Card */
-    .ticket-card {
-      border: 1.5px solid #334155;
+    /* Compact Ledger Table (15-20+ clients per US Letter page) */
+    .ledger-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid #d6d3d1;
       border-radius: 6px;
-      padding: 8px 10px;
-      margin-bottom: 10px;
-      page-break-inside: avoid;
-      break-inside: avoid;
-      background: #ffffff;
     }
-    .ticket-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      border-bottom: 1px solid #e2e8f0;
-      padding-bottom: 4px;
-      margin-bottom: 4px;
-    }
-    .ticket-client-info {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .index-num {
-      display: inline-block;
-      width: 22px;
-      height: 22px;
-      line-height: 22px;
-      text-align: center;
-      background: #0f172a;
-      color: #ffffff;
-      font-size: 8.5pt;
-      font-weight: 800;
-      border-radius: 4px;
-    }
-    .client-ident {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-    }
-    .client-name {
-      font-size: 11pt;
-      font-weight: 800;
-      color: #0f172a;
-    }
-    .client-id {
-      font-size: 7.5pt;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      padding: 0px 4px;
-      border-radius: 3px;
-      color: #334155;
-      font-weight: 600;
-    }
-    .client-phone {
-      font-size: 8pt;
-      font-weight: 600;
-      color: #0f172a;
-      margin-left: 2px;
-    }
-    .ticket-debt-badge {
-      text-align: right;
-      background: #f8fafc;
-      border: 1.2px solid #0f172a;
-      border-radius: 5px;
-      padding: 3px 8px;
-      line-height: 1.1;
-    }
-    .debt-label {
-      display: block;
-      font-size: 6pt;
+    .ledger-table thead th {
+      background: #f5f2ec;
+      color: #44403c;
+      font-size: 6.5pt;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.3px;
-      color: #475569;
-    }
-    .debt-usd {
-      display: block;
-      font-size: 12.5pt;
-      font-weight: 900;
-      color: #0f172a;
-    }
-    .debt-ves {
-      display: block;
-      font-size: 7.5pt;
-      font-weight: 700;
-      color: #475569;
-    }
-
-    .ticket-location {
-      font-size: 8pt;
-      color: #334155;
-      margin-bottom: 6px;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .loc-icon {
-      font-size: 8.5pt;
-    }
-
-    .ticket-orders {
-      display: flex;
-      flex-col;
-      gap: 4px;
-      margin-bottom: 6px;
-    }
-    .order-strip {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 4px;
+      text-align: left;
       padding: 4px 6px;
-      width: 100%;
+      border-bottom: 1.2px solid #a8a29e;
     }
-    .order-strip-main {
+    .ledger-table thead th.th-right {
+      text-align: right;
+    }
+    .ledger-row {
+      page-break-inside: avoid;
+      break-inside: avoid;
+      border-bottom: 1px solid #e7e5e4;
+    }
+    .ledger-row:nth-child(even) {
+      background: #faf9f7;
+    }
+    .ledger-row td {
+      padding: 3.5px 6px;
+      vertical-align: top;
+    }
+    .col-client {
+      width: 34%;
+    }
+    .col-order {
+      width: 23%;
+    }
+    .col-debt {
+      width: 15%;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .col-slip {
+      width: 28%;
+      border-left: 1px dashed #d6d3d1;
+    }
+    .client-top {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
       gap: 4px;
-      font-size: 8pt;
     }
-    .order-meta {
-      display: flex;
+    .index-num {
+      display: inline-flex;
       align-items: center;
-      gap: 6px;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      background: #1c1917;
+      color: #ffffff;
+      font-size: 6.5pt;
+      font-weight: 800;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .client-name {
+      font-size: 8pt;
+      font-weight: 800;
+      color: #1c1917;
+    }
+    .client-sub {
+      font-size: 6.5pt;
+      color: #57534e;
+      font-weight: 600;
+      margin-top: 1px;
+    }
+    .client-addr {
+      font-size: 6.5pt;
+      color: #78716c;
+      margin-top: 0.5px;
+      line-height: 1.15;
+    }
+    .order-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 3px;
+      font-size: 7pt;
     }
     .order-code {
       font-weight: 800;
       font-family: monospace;
-      color: #0f172a;
+      color: #1c1917;
     }
     .order-dates {
-      color: #475569;
+      font-size: 6.5pt;
+      color: #57534e;
+      display: block;
+      width: 100%;
     }
-    .order-calc {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 7.5pt;
-      color: #475569;
-    }
-    .order-calc strong {
-      color: #0f172a;
-    }
-    .order-due strong {
+    .order-due {
       color: #b91c1c;
-      font-size: 8pt;
     }
-    .sep {
-      color: #cbd5e1;
-    }
-
     .badge-overdue {
       background: #fee2e2;
       color: #991b1b;
-      border: 1px solid #f87171;
-      padding: 1px 5px;
-      border-radius: 3px;
-      font-size: 7pt;
+      border: 1px solid #fca5a5;
+      padding: 0 3.5px;
+      border-radius: 999px;
+      font-size: 6pt;
       font-weight: 800;
-      text-transform: uppercase;
     }
     .badge-current {
       background: #ecfdf5;
       color: #065f46;
       border: 1px solid #a7f3d0;
-      padding: 1px 5px;
-      border-radius: 3px;
-      font-size: 7pt;
+      padding: 0 3.5px;
+      border-radius: 999px;
+      font-size: 6pt;
       font-weight: 700;
     }
-
-    .abonos-inline {
-      margin-top: 3px;
-      padding-top: 2px;
-      border-top: 1px dashed #cbd5e1;
-      font-size: 7.5pt;
-      color: #334155;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
+    .abonos-line {
+      font-size: 6pt;
+      color: #57534e;
+      margin-top: 1px;
+      line-height: 1.15;
     }
-    .abonos-label {
-      font-weight: 700;
-      color: #1e293b;
-    }
-    .abono-pill {
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      padding: 0px 4px;
-      border-radius: 3px;
-    }
-    .tag-ok {
+    .debt-usd {
+      font-size: 8.5pt;
       font-weight: 800;
+      font-family: monospace;
+      font-variant-numeric: tabular-nums;
+      color: #1c1917;
+    }
+    .debt-ves {
+      font-size: 6.5pt;
+      font-family: monospace;
+      font-variant-numeric: tabular-nums;
+      color: #78716c;
+    }
+    .debt-paid {
+      font-size: 6pt;
+      font-family: monospace;
       color: #15803d;
-      margin-left: 2px;
+      font-weight: 700;
     }
-    .tag-warn {
-      font-weight: 800;
-      color: #b45309;
-      margin-left: 2px;
-    }
-
-    /* Operational Slip */
-    .field-slip {
-      border: 1.2px dashed #475569;
-      border-radius: 4px;
-      background: #ffffff;
-      padding: 4px 6px;
-      margin-top: 4px;
-    }
-    .slip-row {
+    .slip-line {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      font-size: 7.5pt;
-      padding: 2px 0;
+      gap: 4px;
+      font-size: 6.5pt;
+      color: #44403c;
+      margin-bottom: 3px;
     }
-    .slip-checks {
-      border-bottom: 1px dashed #e2e8f0;
-      padding-bottom: 3px;
-      margin-bottom: 2px;
+    .slip-methods {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
       align-items: center;
+      gap: 4px;
+      font-size: 6.5pt;
+      color: #44403c;
     }
-    .slip-title {
-      font-weight: 800;
-      color: #0f172a;
-      text-transform: uppercase;
-      font-size: 7pt;
-    }
-    .slip-sub {
-      font-weight: 700;
-      color: #64748b;
-    }
-    .slip-divider {
-      color: #cbd5e1;
-      font-weight: bold;
-    }
-    .chk-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 3px;
-      cursor: pointer;
+    .slip-sep {
+      color: #d6d3d1;
     }
     .chk-box {
       display: inline-block;
-      width: 10px;
-      height: 10px;
-      border: 1.2px solid #0f172a;
-      border-radius: 2px;
+      width: 7.5px;
+      height: 7.5px;
+      border: 1px solid #44403c;
+      border-radius: 1.5px;
       background: #ffffff;
+      margin-right: 1.5px;
+      vertical-align: -1px;
     }
-    .slip-inputs {
-      border-bottom: 1px dashed #e2e8f0;
-      padding-bottom: 3px;
-      margin-bottom: 2px;
-    }
-    .slip-cell {
-      flex: 1;
-    }
-    .slip-signatures {
-      padding-top: 1px;
-    }
-    .text-right {
-      text-align: right;
-    }
-
     .footer {
-      margin-top: 8px;
-      border-top: 1px solid #cbd5e1;
+      margin-top: 5px;
       padding-top: 3px;
+      border-top: 1px solid #e7e5e4;
       display: flex;
       justify-content: space-between;
-      font-size: 7pt;
-      color: #64748b;
+      font-size: 6.5pt;
+      color: #78716c;
     }
   </style>
 </head>
 <body>
   <div class="header">
-    <div>
-      <div class="brand">Briannoel C.A. &bull; Venta y Distribución en Ruta</div>
+    <div class="header-top">
+      <div class="brand-row">
+        <span class="brand">Briannoel C.A.</span>
+        <span class="brand-sub">Venta y Distribución en Ruta</span>
+      </div>
       <div class="doc-title">Hoja de Ruta &mdash; Cartera de Cobro</div>
       <div class="meta-line">
-        <strong>Fecha:</strong> ${new Date().toLocaleDateString("es-VE")} &nbsp;|&nbsp;
-        <strong>Tasa Oficial:</strong> ${formatVes(summary.tasaBcv)}/USD &nbsp;|&nbsp;
-        ${summary.cobradorNombre ? `<strong>Cobrador:</strong> ${summary.cobradorNombre} &nbsp;|&nbsp;` : ""}
-        ${summary.zonaNombre ? `<strong>Zona:</strong> ${summary.zonaNombre}` : "Todas las zonas"}
+        <strong>Fecha:</strong> ${new Date().toLocaleDateString("es-VE")} &middot;
+        <strong>Tasa:</strong> ${formatVes(summary.tasaBcv)}/USD
+        ${summary.periodoLabel ? ` &middot; <strong>Período:</strong> ${summary.periodoLabel}` : ""}
+        ${summary.cobradorNombre ? ` &middot; <strong>Cobrador:</strong> ${summary.cobradorNombre}` : ""}
+        ${summary.zonaNombre ? ` &middot; <strong>Zonas:</strong> ${summary.zonaNombre}` : " &middot; Todas las zonas"}
       </div>
     </div>
     <div class="summary-cards">
@@ -792,17 +904,28 @@ export function generateRouteSheetHtml(data: PortfolioPdfData): string {
       </div>
       <div class="sum-card highlight">
         <span class="sum-label">Total Exigible</span>
-        <span class="sum-val blue">${formatUsd(summary.deudaTotalUsd)}</span>
-        <span class="sum-sub">&asymp; ${formatVes(summary.deudaTotalVes)}</span>
+        <span class="sum-val indigo">${formatUsd(summary.deudaTotalUsd)}</span>
       </div>
     </div>
   </div>
 
-  ${clientRowsHtml}
+  <table class="ledger-table">
+    <thead>
+      <tr>
+        <th># / Cliente y Dirección</th>
+        <th>Pedido</th>
+        <th class="th-right">Exigible</th>
+        <th>Cobro en campo</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${clientRowsHtml}
+    </tbody>
+  </table>
 
   <div class="footer">
-    <span>Briannoel ERP &bull; Sistema Oficial de Cobranza y Distribución en Ruta</span>
-    <span>Documento generado el ${new Date().toLocaleString("es-VE")}</span>
+    <span>Briannoel ERP &bull; Cartera de Cobro en Ruta</span>
+    <span>Generado: ${new Date().toLocaleString("es-VE")}</span>
   </div>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { formatShortId } from "@/lib/domain/orders";
+import { formatOrderNumber, formatShortId } from "@/lib/domain/orders";
 import { formatDate, formatUsd, formatVes } from "@/lib/utils/format";
 import { PAYMENT_METHOD_LABELS } from "@/lib/utils/labels";
 import { getPendingBalanceUsd, type Order, type Payment } from "@/types";
@@ -22,13 +22,13 @@ export function buildPaymentReceiptText({
 }: ReceiptPayload): string {
   const receiptNumber =
     cobro.numero_recibo || `REC-${formatShortId(cobro.id).replace("#", "")}`;
-  const orderId = pedido?.id || cobro.pedido_id;
+  const orderLabel = pedido ? formatOrderNumber(pedido) : formatShortId(cobro.pedido_id);
   const lines = [
     "*Briannoel — Comprobante de pago*",
     `Recibo: ${receiptNumber}`,
     `Fecha: ${formatDate(cobro.fecha_cobro)}`,
     `Cliente: ${clienteNombre}`,
-    `Pedido: ${formatShortId(orderId)}`,
+    `Pedido: ${orderLabel}`,
     "",
     `Monto abonado: ${formatUsd(cobro.monto_usd)}`,
   ];

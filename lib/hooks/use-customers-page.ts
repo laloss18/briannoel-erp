@@ -9,14 +9,14 @@ import { dataCache } from "@/lib/data/cache";
 import { matchesPhone } from "@/lib/utils/format";
 import { useProgressiveList } from "@/lib/hooks/use-progressive-list";
 import {
-  filterCustomersByPermission,
+  filterVisibleCustomers,
   canCreateCustomer,
   canEditCustomer,
   canDeleteCustomer,
   canViewAmounts,
 } from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
-import { buildCustomerSummariesMap } from "@/lib/domain/customers";
+import { buildCustomerSummariesMap, isCustomerActive } from "@/lib/domain/customers";
 import { DEUDA_ESTADO_LABELS } from "@/lib/utils/labels";
 import { calculateCreditScore } from "@/lib/domain/credit-score";
 import type { Customer, DeudaEstado, Estado, Municipio, Order, Zona } from "@/types";
@@ -206,12 +206,14 @@ export function useCustomersPage() {
 
   const results = useMemo(() => {
     if (!user || !customers) return [];
-    const allowed = filterCustomersByPermission(user.role, user.id, customers, orders).filter(
+    const allowed = filterVisibleCustomers(user.role, user.id, customers, orders).filter(
       (c) => c.deleted_at === null,
     );
-    const byStatus = allowed.filter((c) =>
-      statusFilter === "todos" ? true : statusFilter === "activos" ? c.activo : !c.activo,
-    );
+    const byStatus = allowed.filter((c) => {
+      if (statusFilter === "todos") return true;
+      const active = isCustomerActive(c, summariesByCustomer.get(c.id));
+      return statusFilter === "activos" ? active : !active;
+    });
     const byAdvancedFilters = byStatus.filter((c) => {
       if (filters.estadoGeoId) {
         if (!c.zona_id) return false;

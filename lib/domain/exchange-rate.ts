@@ -123,23 +123,30 @@ export function setReferenceCurrency(currency: "USD" | "EUR"): void {
   }
 }
 
+function roundToDecimals(value: number, decimals: number): number {
+  if (decimals === 2) return roundCurrency(value);
+  const factor = 10 ** decimals;
+  return Math.round((value + Number.EPSILON) * factor) / factor;
+}
+
 /** Converts a USD amount into the target currency using the provided USD/VES and EUR/VES rates. */
 export function convertAmountFromUsd(
   amountUsd: number,
   targetCurrency: Currency,
   rates: { usd: number; eur: number },
+  decimals = 2,
 ): number {
-  if (targetCurrency === "USD") return roundCurrency(amountUsd);
+  if (targetCurrency === "USD") return roundToDecimals(amountUsd, decimals);
   if (targetCurrency === "VES") {
     const usdRate = rates.usd > 0 ? rates.usd : 1;
-    return roundCurrency(amountUsd * usdRate);
+    return roundToDecimals(amountUsd * usdRate, decimals);
   }
   if (targetCurrency === "EUR") {
     const usdRate = rates.usd > 0 ? rates.usd : 1;
     const eurRate = rates.eur > 0 ? rates.eur : 1;
-    return roundCurrency((amountUsd * usdRate) / eurRate);
+    return roundToDecimals((amountUsd * usdRate) / eurRate, decimals);
   }
-  return roundCurrency(amountUsd);
+  return roundToDecimals(amountUsd, decimals);
 }
 
 /**
@@ -190,19 +197,3 @@ export async function fetchLiveExchangeRate(
     return null;
   }
 }
-
-export type DivisaTasa = ExchangeRateCurrency;
-export type FuenteTasaBcv = ExchangeRateSourceType;
-export const obtenerTasaLocal = getStoredExchangeRate;
-export const guardarTasaLocal = setStoredExchangeRate;
-export const getLocalExchangeRate = getStoredExchangeRate;
-export const saveLocalExchangeRate = setStoredExchangeRate;
-export const saveReferenceCurrency = setReferenceCurrency;
-export const convertUsdAmount = convertAmountFromUsd;
-export const fetchOfficialExchangeRate = fetchLiveExchangeRate;
-export const fetchOfficialRate = fetchLiveExchangeRate;
-export const fetchOfficialBcvRate = fetchLiveExchangeRate;
-export const obtenerMonedaReferencia = getReferenceCurrency;
-export const guardarMonedaReferencia = setReferenceCurrency;
-export const convertirMonto = convertAmountFromUsd;
-export const obtenerTasaBcv = fetchLiveExchangeRate;

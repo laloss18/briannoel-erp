@@ -5,7 +5,8 @@ import { getDataProvider } from "@/lib/data";
 import { dataCache } from "@/lib/data/cache";
 import { computeAttentionItems, type AttentionItem } from "@/lib/domain/attention";
 import { buildProfileSummaryStats, type StatItem } from "@/lib/domain/dashboard-summary";
-import { formatShortId } from "@/lib/domain/orders";
+import { formatOrderNumber } from "@/lib/domain/orders";
+import { isToday } from "@/lib/utils/date";
 import { formatUsd } from "@/lib/utils/format";
 import type {
   Customer,
@@ -45,18 +46,11 @@ function buildDailyActivityItems(
   const customerMap = new Map<string, Customer>();
   for (const customer of customers) customerMap.set(customer.id, customer);
 
-  const dates = [
-    ...orders.map((o) => o.fecha_pedido.slice(0, 10)),
-    ...payments.map((p) => p.fecha_cobro.slice(0, 10)),
-  ].sort();
-  const latestDate =
-    dates.length > 0 ? dates[dates.length - 1] : new Date().toISOString().slice(0, 10);
-
   const items: DailyActivityItem[] = [];
 
   const todayOrders = orders.filter((order) => {
-    const dateStr = (order.fecha_entrega ?? order.fecha_pedido).slice(0, 10);
-    if (dateStr !== latestDate) return false;
+    if (order.deleted_at !== null) return false;
+    if (!isToday(order.fecha_entrega ?? order.fecha_pedido)) return false;
     if (user.role === "promotor") return order.promotor_id === user.id;
     if (user.role === "cobrador") return order.cobrador_asignado_id === user.id;
     return true;
@@ -71,7 +65,7 @@ function buildDailyActivityItems(
       tipo: "pedido",
       timestamp: order.fecha_pedido,
       titulo: customerName,
-      subtitulo: `Pedido ${formatShortId(order.id)} · ${order.cantidad} bultos · ${order.tipo_venta === "credito" ? "Crédito 15d" : "Contado"}`,
+      subtitulo: `Pedido ${formatOrderNumber(order)} · ${order.cantidad} bultos · ${order.tipo_venta === "credito" ? "Crédito 15d" : "Contado"}`,
       badgeLabel: order.estado.replace("_", " "),
       badgeTone: isDelivered ? "success" : order.estado === "cancelado" ? "danger" : "info",
       montoPrincipal:
@@ -93,8 +87,7 @@ function buildDailyActivityItems(
 
   if (user.role !== "promotor") {
     const todayPayments = payments.filter((payment) => {
-      const dateStr = payment.fecha_cobro.slice(0, 10);
-      if (dateStr !== latestDate) return false;
+      if (!isToday(payment.fecha_cobro)) return false;
       if (user.role === "cobrador") return payment.registrado_por === user.id;
       return true;
     });

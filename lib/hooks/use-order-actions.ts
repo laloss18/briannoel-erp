@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { getDataProvider } from "@/lib/data";
-import type { Order, Profile } from "@/types";
+import { getPendingBalanceUsd, type Order, type Profile } from "@/types";
 
 export interface UseOrderActionsOptions {
   user: Profile | null;
@@ -17,6 +17,7 @@ export function useOrderActions({ user, onSuccess }: UseOrderActionsOptions) {
   const [orderForCancel, setOrderForCancel] = useState<Order | null>(null);
   const [orderForDiscount, setOrderForDiscount] = useState<Order | null>(null);
   const [orderForManualClose, setOrderForManualClose] = useState<Order | null>(null);
+  const [orderForReturn, setOrderForReturn] = useState<Order | null>(null);
 
   const [rejectReason, setRejectReason] = useState("");
   const [cancelReason, setCancelReason] = useState("");
@@ -58,6 +59,14 @@ export function useOrderActions({ user, onSuccess }: UseOrderActionsOptions) {
   function openManualCloseModal(order: Order) {
     setManualCloseReason("");
     setOrderForManualClose(order);
+  }
+
+  function openReturnModal(order: Order) {
+    setOrderForReturn(order);
+  }
+
+  function closeReturnModal() {
+    setOrderForReturn(null);
   }
 
   // Execution handlers
@@ -123,6 +132,7 @@ export function useOrderActions({ user, onSuccess }: UseOrderActionsOptions) {
         usuario_id: user.id,
         cerrado_por: user.id,
         motivo: manualCloseReason || undefined,
+        asumir_perdida: getPendingBalanceUsd(orderForManualClose) > 1.0,
       });
       setOrderForManualClose(null);
       setManualCloseReason("");
@@ -171,6 +181,7 @@ export function useOrderActions({ user, onSuccess }: UseOrderActionsOptions) {
     orderForCancel,
     orderForDiscount,
     orderForManualClose,
+    orderForReturn,
     rejectReason,
     cancelReason,
     discountValue,
@@ -186,6 +197,7 @@ export function useOrderActions({ user, onSuccess }: UseOrderActionsOptions) {
     setOrderForCancel,
     setOrderForDiscount,
     setOrderForManualClose,
+    setOrderForReturn,
     setRejectReason,
     setCancelReason,
     setDiscountValue,
@@ -199,6 +211,8 @@ export function useOrderActions({ user, onSuccess }: UseOrderActionsOptions) {
     openCancelModal,
     openDiscountModal,
     openManualCloseModal,
+    openReturnModal,
+    closeReturnModal,
 
     // Confirmers
     confirmReject,

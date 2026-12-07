@@ -1,5 +1,5 @@
 import { addDays, toDateOnly } from "@/lib/utils/date";
-import { roundCurrency, type Customer, type Order, type Payment } from "@/types";
+import { roundCurrency, type Customer, type Order, type Payment, type Role } from "@/types";
 import {
   DEFAULT_GRACE_DAYS,
   EPSILON,
@@ -63,7 +63,7 @@ export function computeActiveWorkDays(params: {
   pedidos: Order[];
   cobros: Payment[];
   userId: string;
-  rol: "promotor" | "supervisor" | "cobrador" | "admin" | "owner";
+  rol: Role;
   inicio: string;
   fin: string;
 }): Set<string> {
@@ -79,7 +79,7 @@ export function computeActiveWorkDays(params: {
     }
   } else if (params.rol === "supervisor") {
     for (const order of params.pedidos) {
-      if (order.supervisor_id === params.userId) {
+      if (order.supervisor_id === params.userId || order.promotor_id === params.userId) {
         recordDay(order.fecha_pedido);
         if (order.fecha_entrega) recordDay(order.fecha_entrega);
       }
@@ -150,7 +150,10 @@ export function computePromoterDefaultRates(params: {
     entry.facturadoBaseUsd = roundCurrency(entry.facturadoBaseUsd + baseAmount);
 
     const paidAmount = roundCurrency(paidByOrder.get(order.id) ?? 0);
-    const remainingBalance = roundCurrency(Math.max(0, order.monto_total_usd - paidAmount));
+    const forgiven = order.saldo_condonado_usd ?? 0;
+    const remainingBalance = roundCurrency(
+      Math.max(0, order.monto_total_usd - paidAmount - forgiven),
+    );
 
     if (remainingBalance <= EPSILON) {
       entry.pedidosAlDia += 1;

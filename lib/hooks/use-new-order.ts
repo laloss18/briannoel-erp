@@ -5,11 +5,14 @@ import { useRouter } from "next/navigation";
 import { getDataProvider } from "@/lib/data";
 import { buildAppConfig, type AppConfig } from "@/lib/domain/config";
 import { summarizeCustomer } from "@/lib/domain/customers";
+import { getOrderUnitPriceForMode } from "@/lib/domain/prizes";
 import {
   calculateOrderTotals,
+  roundUnitPrice,
   type Customer,
   type Municipality,
   type Order,
+  type Prize,
   type Product,
   type Profile,
   type SaleType,
@@ -34,6 +37,7 @@ export function useNewOrder(user: Profile | null) {
   const [municipalities, setMunicipalities] = useState<Municipality[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [prizes, setPrizes] = useState<Prize[]>([]);
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [ready, setReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -42,6 +46,9 @@ export function useNewOrder(user: Profile | null) {
   const [creatingNewCustomer, setCreatingNewCustomer] = useState(false);
 
   const [saleType, setSaleType] = useState<SaleType>("credito");
+  const [conPremio, setConPremio] = useState(false);
+  const [requestedPrizeId, setRequestedPrizeId] = useState<string | null>(null);
+  const [requestedPrizeName, setRequestedPrizeName] = useState<string | null>(null);
   const [lines, setLines] = useState<OrderLineDraft[]>([]);
   const [quantity, setQuantity] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
@@ -65,15 +72,30 @@ export function useNewOrder(user: Profile | null) {
       provider.listMunicipios(),
       provider.listZonas(),
       provider.listProductos(),
-    ]).then(([custs, ords, sups, proms, cfgRows, sts, muns, zns, prods]) => {
+      provider.listPremios().catch(() => [] as Prize[]),
+    ]).then(([custs, ords, sups, proms, cfgRows, sts, muns, zns, prods, prizeList]) => {
       if (!active) return;
       const appCfg = buildAppConfig(cfgRows);
       setCustomers(custs);
+      setPrizes(prizeList.filter((pr) => pr.activo && pr.deleted_at === null));
+      if (typeof window !== "undefined") {
+        const preselectedId = new URLSearchParams(window.location.search).get("clienteId");
+        if (preselectedId) {
+          const foundCustomer = custs.find((c) => c.id === preselectedId);
+          if (foundCustomer) setCustomer(foundCustomer);
+        }
+      }
       setOrders(ords);
       setSupervisors(sups);
-      setPromoters(proms);
-      if ((user?.role === "owner" || user?.role === "admin") && proms.length > 0) {
-        setPromoterId((prev) => prev || proms[0].id);
+      const capturersMap = new Map<string, Profile>();
+      for (const p of proms) capturersMap.set(p.id, p);
+      for (const s of sups) capturersMap.set(s.id, s);
+      const eligibleCapturers = [...capturersMap.values()].sort((a, b) =>
+        a.name.localeCompare(b.name, "es", { sensitivity: "base" }),
+      );
+      setPromoters(eligibleCapturers);
+      if ((user?.role === "owner" || user?.role === "admin") && eligibleCapturers.length > 0) {
+        setPromoterId((prev) => prev || eligibleCapturers[0].id);
       }
       setConfig(appCfg);
       setStates(sts);
@@ -84,11 +106,7 @@ export function useNewOrder(user: Profile | null) {
       setProducts(activeProducts);
 
       const firstProduct = activeProducts[0];
-      const basePrice = firstProduct
-        ? saleType === "contado"
-          ? firstProduct.precio_base_contado
-          : firstProduct.precio_base_credito
-        : appCfg.precioUnitarioCredito;
+      const basePrice = getOrderUnitPriceForMode(firstProduct, saleType, conPremio, appCfg);
 
       setLines([
         {
@@ -119,13 +137,11 @@ export function useNewOrder(user: Profile | null) {
   }, [customer, orders]);
 
   function addLine() {
-    const nextId = `r-${Date.now()}`;
+    const nextId = `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const firstProduct = products[0];
-    const basePrice = firstProduct
-      ? saleType === "contado"
-        ? firstProduct.precio_base_contado
-        : firstProduct.precio_base_credito
-      : 2.0;
+    const basePrice = config
+      ? getOrderUnitPriceForMode(firstProduct, saleType, conPremio, config)
+      : 1.4285;
     setLines((prev) => [
       ...prev,
       {
@@ -133,6 +149,19 @@ export function useNewOrder(user: Profile | null) {
         productoId: firstProduct?.id ?? "",
         cantidad: "1",
         precioUnitario: String(basePrice),
+      },
+    ]);
+  }
+
+  function appendLineItem(draft: Omit<OrderLineDraft, "id">) {
+    const nextId = `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setLines((prev) => [
+      ...prev,
+      {
+        id: nextId,
+        productoId: draft.productoId,
+        cantidad: draft.cantidad || "1",
+        precioUnitario: draft.precioUnitario || "0",
       },
     ]);
   }
@@ -149,9 +178,9 @@ export function useNewOrder(user: Profile | null) {
         const updated = { ...line, ...patch };
         if (patch.productoId && patch.productoId !== line.productoId) {
           const product = products.find((p) => p.id === patch.productoId);
-          if (product) {
+          if (product && config) {
             updated.precioUnitario = String(
-              saleType === "contado" ? product.precio_base_contado : product.precio_base_credito,
+              getOrderUnitPriceForMode(product, saleType, conPremio, config),
             );
           }
         }
@@ -191,33 +220,72 @@ export function useNewOrder(user: Profile | null) {
     };
   }, [lines, quantity, unitPrice, discount, vatPct]);
 
-  function changeSaleType(nextSaleType: SaleType) {
-    setSaleType(nextSaleType);
+  function applyPriceModeToLines(nextSaleType: SaleType, nextConPremio: boolean) {
+    if (!config) return;
     setLines((prev) =>
       prev.map((line) => {
         const product = products.find((p) => p.id === line.productoId);
-        if (product) {
-          return {
-            ...line,
-            precioUnitario: String(
-              nextSaleType === "contado"
-                ? product.precio_base_contado
-                : product.precio_base_credito,
-            ),
-          };
-        }
-        return line;
+        return {
+          ...line,
+          precioUnitario: String(
+            getOrderUnitPriceForMode(product, nextSaleType, nextConPremio, config),
+          ),
+        };
       }),
     );
-    if (config) {
-      setUnitPrice(
-        String(
-          nextSaleType === "contado"
-            ? config.precioUnitarioContado
-            : config.precioUnitarioCredito,
-        ),
-      );
+    setUnitPrice(
+      String(getOrderUnitPriceForMode(products[0], nextSaleType, nextConPremio, config)),
+    );
+  }
+
+  function changeSaleType(nextSaleType: SaleType) {
+    const nextWithPrize = nextSaleType === "credito" ? conPremio : false;
+    setSaleType(nextSaleType);
+    if (nextSaleType !== "credito" && conPremio) {
+      setConPremio(false);
+      setRequestedPrizeId(null);
+      setRequestedPrizeName(null);
     }
+    applyPriceModeToLines(nextSaleType, nextWithPrize);
+  }
+
+  function toggleConPremio(nextValue: boolean) {
+    const activePrize = saleType === "credito" && nextValue;
+    setConPremio(activePrize);
+    if (activePrize) {
+      setDiscount("0");
+    } else {
+      setRequestedPrizeId(null);
+      setRequestedPrizeName(null);
+    }
+    applyPriceModeToLines(saleType, activePrize);
+  }
+
+  function selectRequestedPrize(prize: { id: string; nombre: string } | null) {
+    if (!prize || saleType !== "credito") {
+      setConPremio(false);
+      setRequestedPrizeId(null);
+      setRequestedPrizeName(null);
+      setErrors((prev) => {
+        if (!prev.premio) return prev;
+        const next = { ...prev };
+        delete next.premio;
+        return next;
+      });
+      applyPriceModeToLines(saleType, false);
+      return;
+    }
+    setConPremio(true);
+    setRequestedPrizeId(prize.id);
+    setRequestedPrizeName(prize.nombre);
+    setDiscount("0");
+    setErrors((prev) => {
+      if (!prev.premio) return prev;
+      const next = { ...prev };
+      delete next.premio;
+      return next;
+    });
+    applyPriceModeToLines(saleType, true);
   }
 
   async function saveOrder() {
@@ -283,6 +351,10 @@ export function useNewOrder(user: Profile | null) {
       validationErrors.descuento = "El descuento no puede ser negativo.";
     }
 
+    if (saleType === "credito" && conPremio && !requestedPrizeId) {
+      validationErrors.premio = "Selecciona el premio que solicita el cliente.";
+    }
+
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
 
@@ -297,15 +369,18 @@ export function useNewOrder(user: Profile | null) {
             ? lines.map((line) => ({
                 producto_id: line.productoId,
                 cantidad: Number(line.cantidad),
-                precio_unitario_usd: Number(line.precioUnitario),
+                precio_unitario_usd: roundUnitPrice(Number(line.precioUnitario)),
               }))
             : undefined,
-        precio_unitario_usd: totals.precioUnitario,
+        precio_unitario_usd: roundUnitPrice(totals.precioUnitario),
         iva_pct: parsedVat,
         dias_credito: saleType === "credito" ? parsedCreditDays : undefined,
         supervisor_id: supervisorId || null,
         promotor_id: isManagement ? promoterId : user.id,
-        descuento_usd: parsedDiscount,
+        descuento_usd: conPremio ? 0 : parsedDiscount,
+        con_premio: saleType === "credito" && conPremio,
+        premio_solicitado_id: saleType === "credito" && conPremio ? requestedPrizeId : null,
+        premio_solicitado_nombre: saleType === "credito" && conPremio ? requestedPrizeName : null,
       });
 
       router.push(`/pedidos/${createdOrder.id}`);
@@ -354,9 +429,15 @@ export function useNewOrder(user: Profile | null) {
     zonas: zones,
     products,
     productos: products,
+    prizes,
+    premios: prizes,
+    requestedPrizeId,
+    requestedPrizeName,
+    selectRequestedPrize,
     lineItems: lines,
     renglones: lines,
     addLineItem: addLine,
+    appendLineItem,
     agregarRenglon: addLine,
     removeLineItem: removeLine,
     eliminarRenglon: removeLine,
@@ -377,6 +458,8 @@ export function useNewOrder(user: Profile | null) {
     tipoVenta: saleType,
     changeSaleType,
     cambiarTipoVenta: changeSaleType,
+    conPremio,
+    toggleConPremio,
     quantity,
     cantidad: quantity,
     setQuantity,

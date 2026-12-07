@@ -15,16 +15,28 @@ const eurFormatter = new Intl.NumberFormat("es-VE", {
   maximumFractionDigits: 2,
 });
 
-export function formatUsd(amount: number): string {
-  return `$${usdFormatter.format(amount ?? 0)}`;
+export function formatUsd(amount: number, maxFractionDigits = 2): string {
+  if (maxFractionDigits === 2) {
+    return `$${usdFormatter.format(amount ?? 0)}`;
+  }
+  return `$${new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: maxFractionDigits,
+  }).format(amount ?? 0)}`;
 }
 
 export function formatVes(amount: number): string {
   return `Bs ${vesFormatter.format(amount ?? 0)}`;
 }
 
-export function formatEur(amount: number): string {
-  return `€${eurFormatter.format(amount ?? 0)}`;
+export function formatEur(amount: number, maxFractionDigits = 2): string {
+  if (maxFractionDigits === 2) {
+    return `€${eurFormatter.format(amount ?? 0)}`;
+  }
+  return `€${new Intl.NumberFormat("es-VE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: maxFractionDigits,
+  }).format(amount ?? 0)}`;
 }
 
 export function formatCurrency(amount: number, currency: Currency): string {

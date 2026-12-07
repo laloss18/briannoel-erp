@@ -110,7 +110,10 @@ export function computeSevenDayExpirationProjection(params: {
     if (!dueDate || dueDate < desde || dueDate > hasta) continue;
 
     const paidAmount = paidByOrder.get(order.id) ?? 0;
-    const remainingBalance = roundCurrency(Math.max(0, order.monto_total_usd - paidAmount));
+    const forgiven = order.saldo_condonado_usd ?? 0;
+    const remainingBalance = roundCurrency(
+      Math.max(0, order.monto_total_usd - paidAmount - forgiven),
+    );
     if (remainingBalance <= EPSILON) continue;
 
     totalPedidos += 1;

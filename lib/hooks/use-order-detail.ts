@@ -2,16 +2,22 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getDataProvider } from "@/lib/data";
+import { buildAppConfig, CONFIG_DEFAULTS, type AppConfig } from "@/lib/domain/config";
 import { isTerminalOrder } from "@/lib/domain/orders";
 import { canViewAmounts, canViewOrder } from "@/lib/domain/permissions";
+import { evaluateOrderPrizeEligibility } from "@/lib/domain/prizes";
 import { getCurrentStock } from "@/lib/domain/stock";
 import {
   getPendingBalanceUsd,
+  type CashAccount,
   type Customer,
+  type Devolucion,
   type Order,
   type OrderHistory,
   type OrderStatus,
   type Payment,
+  type Prize,
+  type PrizeRedemption,
   type Profile,
   type VehicleStock,
 } from "@/types";
@@ -28,6 +34,9 @@ export type OrderModalType =
   | "editar_cobro"
   | "eliminar_cobro_confirm"
   | "eliminar_pedido_confirm"
+  | "devolucion"
+  | "canjear_premio"
+  | "concesion_premio"
   | null;
 
 export function useOrderDetail(id: string, user: Profile | null) {
@@ -37,6 +46,11 @@ export function useOrderDetail(id: string, user: Profile | null) {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [stockMovements, setStockMovements] = useState<VehicleStock[]>([]);
+  const [returns, setReturns] = useState<Devolucion[]>([]);
+  const [cashAccounts, setCashAccounts] = useState<CashAccount[]>([]);
+  const [prizes, setPrizes] = useState<Prize[]>([]);
+  const [prizeRedemptions, setPrizeRedemptions] = useState<PrizeRedemption[]>([]);
+  const [appConfig, setAppConfig] = useState<AppConfig>(CONFIG_DEFAULTS);
   const [processing, setProcessing] = useState(false);
   const [modal, setModal] = useState<OrderModalType>(null);
   const [reason, setReason] = useState("");
@@ -62,13 +76,23 @@ export function useOrderDetail(id: string, user: Profile | null) {
           provider.listCobros(id),
           provider.listProfiles(),
           provider.listStock(),
-        ]).then(([cust, hist, payList, profList, stockList]) => {
+          provider.listDevoluciones(id),
+          provider.listCajasCuentas(),
+          provider.listPremios().catch(() => [] as Prize[]),
+          provider.listCanjesPremios(id).catch(() => [] as PrizeRedemption[]),
+          provider.getConfig().catch(() => []),
+        ]).then(([cust, hist, payList, profList, stockList, devList, cajaList, prizeList, redemptionList, cfgRows]) => {
           setCustomer(cust);
           setHistory(hist.sort((a, b) => (a.created_at < b.created_at ? 1 : -1)));
           const orderPayments = payList.filter((p) => p.pedido_id === id);
           setPayments(orderPayments.sort((a, b) => (a.fecha_cobro < b.fecha_cobro ? 1 : -1)));
           setProfiles(profList);
           setStockMovements(stockList);
+          setReturns(devList);
+          setCashAccounts(cajaList);
+          setPrizes(prizeList);
+          setPrizeRedemptions(redemptionList);
+          setAppConfig(buildAppConfig(cfgRows));
         });
       }
     });
@@ -101,6 +125,11 @@ export function useOrderDetail(id: string, user: Profile | null) {
     return getCurrentStock(stockMovements, user.id);
   }, [user, stockMovements]);
 
+  const prizeEvaluation = useMemo(() => {
+    if (!order) return null;
+    return evaluateOrderPrizeEligibility(order, payments, prizeRedemptions, returns, appConfig);
+  }, [order, payments, prizeRedemptions, returns, appConfig]);
+
   async function updateOrderStatus(
     status: OrderStatus,
     options?: { motivo?: string | null; supervisor_id?: string | null },
@@ -132,6 +161,7 @@ export function useOrderDetail(id: string, user: Profile | null) {
         usuario_id: user.id,
         cerrado_por: user.id,
         motivo: optionalReason || reason || undefined,
+        asumir_perdida: getPendingBalanceUsd(order) > 1.0,
       });
       await reload();
       setModal(null);
@@ -145,12 +175,88 @@ export function useOrderDetail(id: string, user: Profile | null) {
     if (!user) return;
     const discountValue = Number(newDiscount);
     if (!Number.isFinite(discountValue) || discountValue < 0) return;
+    const hasActiveRedemption = prizeRedemptions.some(
+      (r) => r.anulado_at === null && r.deleted_at === null,
+    );
+    if (order?.con_premio && discountValue > 0 && hasActiveRedemption) {
+      throw new Error("No puedes aplicar descuento a un pedido con un canje de premio activo.");
+    }
     setProcessing(true);
     try {
       await getDataProvider().updatePedido(id, { descuento_usd: discountValue });
       await reload();
       setModal(null);
       setNewDiscount("");
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  async function redeemPrize(premioId: string, cantidad: number) {
+    if (!user) return;
+    setProcessing(true);
+    try {
+      await getDataProvider().canjearPremioPedido({
+        pedido_id: id,
+        premio_id: premioId,
+        cantidad,
+        registrado_por: user.id,
+      });
+      await reload();
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  async function revokePrizeRedemption(canjeId: string, motivo: string) {
+    if (!user) return;
+    setProcessing(true);
+    try {
+      await getDataProvider().anularCanjePremio(canjeId, user.id, motivo);
+      await reload();
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  async function grantPrizeConcession(motivo: string) {
+    if (!user) return;
+    setProcessing(true);
+    try {
+      await getDataProvider().otorgarConcesionPremio(id, user.id, motivo);
+      await reload();
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  async function revokePrizeConcession(motivo: string) {
+    if (!user) return;
+    setProcessing(true);
+    try {
+      await getDataProvider().revocarConcesionPremio(id, user.id, motivo);
+      await reload();
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  async function toggleOrderPrizeMode(
+    nextConPremio: boolean,
+    motivo?: string,
+    selectedPrize?: { id: string; nombre: string } | null,
+  ) {
+    if (!user) return;
+    setProcessing(true);
+    try {
+      await getDataProvider().cambiarModalidadPremioPedido(
+        id,
+        nextConPremio,
+        user.id,
+        motivo,
+        nextConPremio ? (selectedPrize ?? null) : null,
+      );
+      await reload();
     } finally {
       setProcessing(false);
     }
@@ -217,6 +323,8 @@ export function useOrderDetail(id: string, user: Profile | null) {
     customer,
     history,
     payments,
+    returns,
+    cashAccounts,
     profiles,
     collectors,
     supervisors,
@@ -260,12 +368,22 @@ export function useOrderDetail(id: string, user: Profile | null) {
     togglePaymentVerification,
     confirmDeletePayment,
     confirmDeleteOrder,
+    prizes,
+    prizeRedemptions,
+    prizeEvaluation,
+    redeemPrize,
+    revokePrizeRedemption,
+    grantPrizeConcession,
+    revokePrizeConcession,
+    toggleOrderPrizeMode,
 
     // Spanish aliases for backwards compatibility
     pedido: order,
     cliente: customer,
     historial: history,
     cobros: payments,
+    devoluciones: returns,
+    cajas: cashAccounts,
     cobradores: collectors,
     supervisores: supervisors,
     esGerencia: isManagement,

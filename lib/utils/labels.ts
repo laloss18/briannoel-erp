@@ -1,17 +1,23 @@
 import type {
   Currency,
   DebtStatus,
+  GiftRecipientType,
   KpiType,
   LocationSource,
   OrderStatus,
   PaymentMethod,
   PayrollStatus,
+  PrizeEligibilityStatus,
+  PrizeStockMovementType,
+  ReturnMoneyDestination,
   ReturnReason,
+  ReturnResolution,
   RewardType,
   Role,
   SaleType,
   StockMovementType,
   VisitStatus,
+  WarehouseAuditDiscrepancyReason,
 } from "@/types";
 
 export type Tone =
@@ -27,8 +33,18 @@ export const ROLE_LABELS: Record<Role, string> = {
   promotor: "Promotor de ventas",
   supervisor: "Supervisor",
   cobrador: "Cobrador",
+  almacen: "Almacenista",
   admin: "Administrador",
   owner: "Dueño",
+};
+
+export const WAREHOUSE_AUDIT_REASON_LABELS: Record<WarehouseAuditDiscrepancyReason, string> = {
+  cuadrado: "Cuadrado (sin novedades)",
+  deterioro: "Deterioro / Merma",
+  error_registro: "Error de registro",
+  faltante_perdida: "Faltante / Posible pérdida",
+  sobrante: "Sobrante no registrado",
+  otro: "Otro motivo",
 };
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
@@ -96,6 +112,7 @@ export const STOCK_MOVEMENT_LABELS: Record<StockMovementType, string> = {
   ajuste: "Ajuste",
   descarga: "Descarga",
   transferencia: "Transferencia",
+  regalo: "Cortesía / Regalo",
 };
 
 export const STOCK_MOVEMENT_TONES: Record<StockMovementType, Tone> = {
@@ -105,6 +122,14 @@ export const STOCK_MOVEMENT_TONES: Record<StockMovementType, Tone> = {
   ajuste: "neutral",
   descarga: "info",
   transferencia: "primary",
+  regalo: "info",
+};
+
+export const GIFT_RECIPIENT_LABELS: Record<GiftRecipientType, string> = {
+  cliente: "Cliente",
+  funcionario_publico: "Funcionario público",
+  promotor: "Promotor",
+  otro: "Otro",
 };
 
 export const VISIT_STATUS_LABELS: Record<VisitStatus, string> = {
@@ -143,6 +168,22 @@ export const RETURN_REASON_LABELS: Record<ReturnReason, string> = {
   otro: "Otro",
 };
 
+export const RETURN_RESOLUTION_LABELS: Record<ReturnResolution, string> = {
+  mercancia: "En Mercancía (Cambio)",
+  dinero: "En Dinero (Ajuste)",
+};
+
+export const RETURN_RESOLUTION_TONES: Record<ReturnResolution, Tone> = {
+  mercancia: "primary",
+  dinero: "warning",
+};
+
+export const RETURN_MONEY_DESTINATION_LABELS: Record<ReturnMoneyDestination, string> = {
+  ajuste_deuda: "Descontar de deuda",
+  billetera: "Abonar a billetera ($)",
+  reembolso_caja: "Reembolsar desde caja",
+};
+
 export const LOCATION_SOURCE_LABELS: Record<LocationSource, string> = {
   gps: "GPS automático",
   manual: "Ingresada manualmente",
@@ -151,6 +192,42 @@ export const LOCATION_SOURCE_LABELS: Record<LocationSource, string> = {
 export const PAYROLL_STATUS_LABELS: Record<PayrollStatus, string> = {
   pendiente: "Pendiente",
   pagada: "Pagada",
+};
+
+export const PRIZE_ELIGIBILITY_LABELS: Record<PrizeEligibilityStatus, string> = {
+  no_aplica: "Sin premio",
+  pendiente_pago: "Pendiente de pago",
+  elegible: "Elegible para premio",
+  elegible_concesion: "Elegible por concesión",
+  no_elegible: "No elegible",
+  parcialmente_canjeado: "Parcialmente canjeado",
+  canjeado: "Premio canjeado",
+  canje_en_revision: "Canje en revisión",
+};
+
+export const PRIZE_ELIGIBILITY_TONES: Record<PrizeEligibilityStatus, Tone> = {
+  no_aplica: "neutral",
+  pendiente_pago: "info",
+  elegible: "success",
+  elegible_concesion: "primary",
+  no_elegible: "warning",
+  parcialmente_canjeado: "primary",
+  canjeado: "success",
+  canje_en_revision: "danger",
+};
+
+export const PRIZE_STOCK_MOVEMENT_LABELS: Record<PrizeStockMovementType, string> = {
+  entrada: "Entrada",
+  canje: "Canje",
+  reversion: "Reversión",
+  ajuste: "Ajuste",
+};
+
+export const PRIZE_STOCK_MOVEMENT_TONES: Record<PrizeStockMovementType, Tone> = {
+  entrada: "success",
+  canje: "primary",
+  reversion: "warning",
+  ajuste: "neutral",
 };
 
 export const PAYROLL_STATUS_TONES: Record<PayrollStatus, Tone> = {

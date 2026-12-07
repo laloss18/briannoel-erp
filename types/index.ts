@@ -1,9 +1,10 @@
-export type Role = "promotor" | "supervisor" | "cobrador" | "admin" | "owner";
+export type Role = "promotor" | "supervisor" | "cobrador" | "almacen" | "admin" | "owner";
 
 export const ROLES: readonly Role[] = [
   "promotor",
   "supervisor",
   "cobrador",
+  "almacen",
   "admin",
   "owner",
 ] as const;
@@ -51,7 +52,10 @@ export type StockMovementType =
   | "devolucion"
   | "ajuste"
   | "descarga"
-  | "transferencia";
+  | "transferencia"
+  | "regalo";
+
+export type GiftRecipientType = "cliente" | "funcionario_publico" | "promotor" | "otro";
 
 export type VisitStatus = "programada" | "completada" | "cancelada";
 
@@ -71,6 +75,8 @@ export type KpiType =
   | "eficiencia_ruta";
 
 export type ReturnReason = "dano" | "rechazo" | "cambio" | "otro";
+export type ReturnResolution = "mercancia" | "dinero";
+export type ReturnMoneyDestination = "ajuste_deuda" | "billetera" | "reembolso_caja";
 
 export type PayrollStatus = "pendiente" | "pagada";
 
@@ -80,6 +86,7 @@ export interface Profile {
   name: string;
   phone: string;
   email: string;
+  activo?: boolean;
   compensation?: ProfileCompensationConfig;
   created_at: string;
   updated_at: string;
@@ -117,9 +124,9 @@ export interface Customer {
   cedula_tipo: DocumentType;
   cedula_numero: string;
   direccion: string;
-  latitud: number;
-  longitud: number;
-  ubicacion_fuente: LocationSource;
+  latitud: number | null;
+  longitud: number | null;
+  ubicacion_fuente: LocationSource | null;
   zona_id: string | null;
   limite_credito: number;
   score_crediticio: number | null;
@@ -129,6 +136,7 @@ export interface Customer {
   foto_cliente: string | null;
   foto_identidad: string | null;
   saldo_a_favor_usd?: number;
+  concesion_premio_habitual?: boolean;
   version: number;
   deleted_at: string | null;
   created_at: string;
@@ -142,6 +150,7 @@ export interface Product {
   descripcion?: string | null;
   precio_base_contado: number;
   precio_base_credito: number;
+  precio_base_credito_premio?: number;
   activo: boolean;
   version: number;
   deleted_at: string | null;
@@ -161,6 +170,7 @@ export interface OrderItem {
 
 export interface Order {
   id: string;
+  numero_pedido?: number | null;
   cliente_id: string;
   producto: string;
   cantidad: number;
@@ -192,6 +202,14 @@ export interface Order {
   cerrado_por?: string | null;
   cerrado_at?: string | null;
   motivo_cierre?: string | null;
+  incluye_devolucion?: boolean;
+  con_premio?: boolean;
+  premio_solicitado_id?: string | null;
+  premio_solicitado_nombre?: string | null;
+  premio_concesion?: boolean;
+  premio_concesion_por?: string | null;
+  premio_concesion_en?: string | null;
+  premio_concesion_motivo?: string | null;
   version: number;
   deleted_at: string | null;
   created_at: string;
@@ -282,6 +300,8 @@ export interface VehicleStock {
   tipo_movimiento: StockMovementType;
   cantidad: number;
   pedido_id: string | null;
+  premio_id?: string | null;
+  destinatario_tipo?: GiftRecipientType | null;
   notas: string | null;
   version: number;
   deleted_at: string | null;
@@ -296,6 +316,10 @@ export interface ProductReturn {
   registrado_por: string;
   cantidad: number;
   motivo: ReturnReason;
+  tipo_resolucion: ReturnResolution;
+  destino_dinero?: ReturnMoneyDestination | null;
+  caja_cuenta_id?: string | null;
+  notas?: string | null;
   ajusta_stock: boolean;
   ajusta_deuda: boolean;
   monto_ajuste_usd: number;
@@ -342,11 +366,35 @@ export interface ProfileCompensationConfig {
   collectionsDailyRateUsd?: number; // e.g. $10.00 daily wage
   bppBonusThreshold?: number; // e.g. 85 (%)
   bppBonusUsd?: number; // e.g. $20.00 if BPP >= threshold
+  newClientBonusUsd?: number; // Promoter: fixed USD per first-time delivered client in period
+  reactivatedClientBonusUsd?: number; // Supervisor: fixed USD per reactivated client in period (ADR-28)
+  closedOrderBonusUsd?: number; // Supervisor / Collector: fixed USD per closed paid order in period
+  collectionVolumeThresholdUsd?: number; // Collector / Supervisor: minimum verified collected USD in period
+  collectionVolumeBonusUsd?: number; // Collector / Supervisor: fixed USD bonus when volume >= threshold
+}
+
+export interface PayrollIncentiveLine {
+  key: string;
+  label: string;
+  count?: number;
+  amount_usd: number;
 }
 
 export type PayrollPeriodType = "semanal" | "quincenal" | "mensual";
 export type PayrollPeriodStatus = "borrador" | "aprobada" | "pagada" | "anulada";
 export type PayrollAdvanceStatus = "pendiente" | "aprobado" | "descontado" | "rechazado";
+
+export interface PayrollPartialPayment {
+  id: string;
+  caja_cuenta_id: string;
+  caja_nombre: string;
+  monto_usd: number;
+  monto: number;
+  moneda: "USD" | "VES";
+  tasa: number;
+  fecha: string;
+  movimiento_id: string;
+}
 
 export interface PayrollPeriod {
   id: string;
@@ -355,10 +403,13 @@ export interface PayrollPeriod {
   fecha_fin: string; // YYYY-MM-DD
   tipo_periodo: PayrollPeriodType;
   estado: PayrollPeriodStatus;
+  colaborador_ids?: string[] | null;
   total_base_usd: number;
   total_comisiones_usd: number;
   total_adelantos_usd: number;
   total_pagar_usd: number;
+  monto_pagado_usd?: number;
+  pagos_parciales?: PayrollPartialPayment[];
   creada_por: string;
   aprobada_por?: string | null;
   pagada_en?: string | null;
@@ -378,8 +429,10 @@ export interface PayrollDetail {
   comisiones_cobranza_usd: number;
   bonos_usd: number;
   adelantos_usd: number;
+  adelantos_override_usd?: number | null;
   deducciones_usd: number;
   neto_pagar_usd: number;
+  desglose_incentivos?: PayrollIncentiveLine[];
   moneda_pago: "USD" | "VES";
   tasa_pago: number;
   neto_pagar_ves?: number;
@@ -391,6 +444,12 @@ export interface PayrollDetail {
   updated_at: string;
 }
 
+export interface PayrollAdvanceDiscount {
+  nomina_periodo_id: string;
+  monto_usd: number;
+  fecha: string;
+}
+
 export interface PayrollAdvance {
   id: string;
   colaborador_id: string;
@@ -400,8 +459,11 @@ export interface PayrollAdvance {
   estado: PayrollAdvanceStatus;
   aprobado_por?: string | null;
   caja_origen_id?: string | null;
+  flujo_caja_movimiento_id?: string | null;
   nomina_periodo_id?: string | null;
   saldo_restante_usd?: number; // Remaining debt rolled over (CB-08.1)
+  cuota_por_nomina_usd?: number | null; // Optional max installment per payroll period
+  descuentos?: PayrollAdvanceDiscount[];
   created_at: string;
   updated_at: string;
 }
@@ -434,12 +496,14 @@ export type CashFlowType = "ingreso" | "egreso" | "transferencia";
 export type CashFlowCategory =
   | "cobro_pedido"
   | "venta_contado"
+  | "reembolso"
   | "combustible"
   | "viaticos"
   | "mantenimiento"
   | "nomina"
   | "flete"
   | "reembolso_cliente"
+  | "reembolso_proveedor"
   | "reembolso_gasto"
   | "pago_proveedor"
   | "saldo_inicial"
@@ -457,6 +521,8 @@ export interface CashAccount {
   saldo_actual_usd: number;
   saldo_actual_ves: number;
   activo: boolean;
+  es_predeterminada?: boolean;
+  deleted_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -489,9 +555,19 @@ export type AccountPayableStatus =
   | "vencido"
   | "anulado";
 
+export type CounterpartyType = "proveedor" | "empleado" | "tercero";
+export type InstallmentFrequency = "unica" | "semanal" | "quincenal" | "mensual";
+
 export interface AccountPayable {
   id: string;
   proveedor_id: string;
+  tipo?: "egreso" | "ingreso";
+  contraparte_tipo?: CounterpartyType;
+  contraparte_id?: string | null;
+  contraparte_nombre?: string | null;
+  categoria?: CashFlowCategory | null;
+  numero_cuotas?: number;
+  frecuencia_cuotas?: InstallmentFrequency;
   numero_factura?: string | null;
   concepto: string;
   monto_total: number;
@@ -552,10 +628,141 @@ export interface CashFlowMovement {
   updated_at: string;
 }
 
+// ==========================================
+// Customer Prizes & Discretional Concessions (ADR-44)
+// ==========================================
+
+export type PrizeStockMovementType = "entrada" | "canje" | "reversion" | "ajuste";
+
+export type PrizeEligibilityStatus =
+  | "no_aplica"
+  | "pendiente_pago"
+  | "elegible"
+  | "elegible_concesion"
+  | "no_elegible"
+  | "parcialmente_canjeado"
+  | "canjeado"
+  | "canje_en_revision";
+
+export interface Prize {
+  id: string;
+  nombre: string;
+  sku: string;
+  categoria: string;
+  descripcion?: string | null;
+  costo_referencial_usd: number;
+  stock_actual: number;
+  activo: boolean;
+  version: number;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrizeStockMovement {
+  id: string;
+  premio_id: string;
+  tipo_movimiento: PrizeStockMovementType;
+  /** Signed stock delta: >0 for entrada/reversion, <0 for canje, +/- for ajuste (never 0). */
+  cantidad: number;
+  pedido_id: string | null;
+  canje_id: string | null;
+  registrado_por: string;
+  notas: string | null;
+  version: number;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrizeRedemption {
+  id: string;
+  pedido_id: string;
+  cliente_id: string;
+  premio_id: string;
+  premio_nombre: string;
+  cantidad: number;
+  es_concesion: boolean;
+  motivo_concesion: string | null;
+  registrado_por: string;
+  fecha_canje: string;
+  anulado_at: string | null;
+  anulado_por: string | null;
+  motivo_anulacion: string | null;
+  version: number;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type WarehouseAuditStatus = "cuadrado" | "con_diferencia";
+
+export type WarehouseAuditDiscrepancyReason =
+  | "cuadrado"
+  | "deterioro"
+  | "error_registro"
+  | "faltante_perdida"
+  | "sobrante"
+  | "otro";
+
+export interface WarehouseAuditPrizeLine {
+  premio_id: string;
+  premio_nombre: string;
+  despachado_almacen: number;
+  canjeado_sistema: number;
+  retornado_fisico: number;
+  esperado_retorno: number;
+  diferencia: number;
+}
+
+export interface WarehouseAudit {
+  id: string;
+  supervisor_id: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  referencia_externa: string | null;
+  stock_inicial_sistema: number;
+  cargas_sistema: number;
+  entregas_sistema: number;
+  devoluciones_sistema: number;
+  transferencias_neto_sistema: number;
+  descargas_sistema: number;
+  regalos_sistema?: number;
+  ajustes_neto_sistema: number;
+  stock_teorico_final: number;
+  unidades_despachadas_almacen: number;
+  unidades_fisicas_cierre: number;
+  unidades_deterioradas: number;
+  diferencia_carga: number;
+  diferencia_cierre: number;
+  premios_detalle: WarehouseAuditPrizeLine[];
+  estado: WarehouseAuditStatus;
+  motivo_diferencia: WarehouseAuditDiscrepancyReason;
+  notas: string | null;
+  registrado_por: string;
+  version: number;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export const DEFAULT_PRODUCT_NAME = "Galletas Trigo de Oro 90g";
 
 export const roundCurrency = (value: number): number =>
   Math.round((value + Number.EPSILON) * 100) / 100;
+
+/** Preserves 4 decimal places for unit prices (e.g. $1.4285 * 42 = $60.00). */
+export const roundUnitPrice = (value: number): number =>
+  Math.round((value + Number.EPSILON) * 10000) / 10000;
+
+/** Checks whether a numeric string has at most `maxDecimals` fractional digits (supports `.` or `,`). */
+export const hasAtMostDecimals = (raw: string, maxDecimals = 4): boolean => {
+  const normalized = raw.trim().replace(",", ".");
+  if (!normalized) return true;
+  const parts = normalized.split(".");
+  if (parts.length > 2) return false;
+  return parts.length === 1 || parts[1].length <= maxDecimals;
+};
 
 export interface OrderTotals {
   subtotal: number;
@@ -648,6 +855,8 @@ export type KpiDiario = DailyKpi;
 export type StockVehiculo = VehicleStock;
 export type StockMovement = VehicleStock;
 export type Devolucion = ProductReturn;
+export type ResolucionDevolucion = ReturnResolution;
+export type DestinoDineroDevolucion = ReturnMoneyDestination;
 export type TasaCambio = ExchangeRate;
 export type Configuracion = AppConfiguration;
 export type Nomina = Payroll;
@@ -658,3 +867,8 @@ export const calcularTotalesPedido = calculateOrderTotals;
 export const saldoPendienteUsd = getPendingBalanceUsd;
 export const cobroEnUsd = convertPaymentToUsd;
 export const computePaymentUsd = convertPaymentToUsd;
+export type Premio = Prize;
+export type MovimientoStockPremio = PrizeStockMovement;
+export type CanjePremio = PrizeRedemption;
+export type TipoMovimientoStockPremio = PrizeStockMovementType;
+export type EstadoElegibilidadPremio = PrizeEligibilityStatus;

@@ -1,4 +1,5 @@
 import { roundCurrency } from "@/types";
+import { formatDateYmd, subtractDays, toDateOnly } from "@/lib/utils/date";
 import type {
   AccountPayable,
   AccountPayableStatus,
@@ -36,12 +37,15 @@ export const CASH_CATEGORY_LABELS: Record<string, string> = {
   mantenimiento: "Mantenimiento Vehicular",
   nomina: "Pago de Nómina",
   flete: "Flete / Transporte",
-  pago_proveedor: "Pago a Proveedor",
+  pago_proveedor: "Pago de Deuda",
+  pago_deuda: "Pago de Deuda",
+  reembolso: "Reembolsos",
   reembolso_cliente: "Reembolso a Cliente",
-  reembolso_gasto: "Devolución / Reintegro de Gasto",
+  reembolso_proveedor: "Reembolso de Proveedor",
+  reembolso_gasto: "Reintegro de Dueño / Gasto",
   saldo_inicial: "Saldo Inicial de Cuenta",
   ajuste: "Ajuste / Transferencia",
-  otro: "Otro Gasto",
+  otro: "Otro Egreso",
 };
 
 export const DEFAULT_CASH_CATEGORIES: CashCategory[] = [
@@ -64,8 +68,17 @@ export const DEFAULT_CASH_CATEGORIES: CashCategory[] = [
     created_at: "2026-01-01T00:00:00Z",
   },
   {
+    id: "reembolso",
+    nombre: "Reembolsos",
+    tipo: "ingreso",
+    es_sistema: true,
+    activo: true,
+    icono: "rotate-ccw",
+    created_at: "2026-01-01T00:00:00Z",
+  },
+  {
     id: "reembolso_gasto",
-    nombre: "Devolución / Reintegro de Gasto",
+    nombre: "Reintegro de Egreso",
     tipo: "ingreso",
     es_sistema: true,
     activo: true,
@@ -128,7 +141,7 @@ export const DEFAULT_CASH_CATEGORIES: CashCategory[] = [
   },
   {
     id: "pago_proveedor",
-    nombre: "Pago a Proveedor",
+    nombre: "Pago de Deuda",
     tipo: "egreso",
     es_sistema: true,
     activo: true,
@@ -317,57 +330,35 @@ export function calculateAccountBalances(
       continue;
     }
 
+    const applyAccountDelta = (
+      entry: { usd: number; ves: number; account: CashAccount },
+      sign: 1 | -1,
+    ) => {
+      const effectiveRate = mov.tasa_aplicada > 0 ? mov.tasa_aplicada : safeRate;
+      if (entry.account.moneda === "USD") {
+        entry.usd = roundCurrency(entry.usd + sign * mov.monto_usd);
+        entry.ves = roundCurrency(entry.usd * safeRate);
+      } else {
+        const deltaVes =
+          mov.moneda === "VES" ? mov.monto : roundCurrency(mov.monto_usd * effectiveRate);
+        entry.ves = roundCurrency(entry.ves + sign * deltaVes);
+        entry.usd = roundCurrency(entry.ves / safeRate);
+      }
+    };
+
     const origin = accountBalances.get(mov.caja_cuenta_id);
 
     if (mov.tipo === "ingreso") {
-      if (origin) {
-        if (origin.account.moneda === "USD") {
-          origin.usd = roundCurrency(origin.usd + mov.monto_usd);
-          origin.ves = roundCurrency(origin.usd * safeRate);
-        } else {
-          origin.ves = roundCurrency(origin.ves + mov.monto);
-          origin.usd = roundCurrency(origin.ves / safeRate);
-        }
-      }
+      if (origin) applyAccountDelta(origin, 1);
     } else if (mov.tipo === "egreso") {
-      if (origin) {
-        if (origin.account.moneda === "USD") {
-          origin.usd = roundCurrency(origin.usd - mov.monto_usd);
-          origin.ves = roundCurrency(origin.usd * safeRate);
-        } else {
-          origin.ves = roundCurrency(origin.ves - mov.monto);
-          origin.usd = roundCurrency(origin.ves / safeRate);
-        }
-      }
+      if (origin) applyAccountDelta(origin, -1);
     } else if (mov.tipo === "transferencia") {
       const dest = mov.caja_destino_id
         ? accountBalances.get(mov.caja_destino_id)
         : null;
 
-      // Debit origin
-      if (origin) {
-        if (origin.account.moneda === "USD") {
-          origin.usd = roundCurrency(origin.usd - mov.monto_usd);
-          origin.ves = roundCurrency(origin.usd * safeRate);
-        } else {
-          origin.ves = roundCurrency(origin.ves - mov.monto);
-          origin.usd = roundCurrency(origin.ves / safeRate);
-        }
-      }
-
-      // Credit destination
-      if (dest) {
-        if (dest.account.moneda === "USD") {
-          dest.usd = roundCurrency(dest.usd + mov.monto_usd);
-          dest.ves = roundCurrency(dest.usd * safeRate);
-        } else {
-          // If destination is VES, convert USD equivalent to VES
-          const creditedVes =
-            mov.moneda === "VES" ? mov.monto : roundCurrency(mov.monto_usd * safeRate);
-          dest.ves = roundCurrency(dest.ves + creditedVes);
-          dest.usd = roundCurrency(dest.ves / safeRate);
-        }
-      }
+      if (origin) applyAccountDelta(origin, -1);
+      if (dest) applyAccountDelta(dest, 1);
     }
   }
 
@@ -461,4 +452,208 @@ export function validateCashMovement(movement: Partial<CashFlowMovement>): {
   }
 
   return { isValid: true, error: null };
+}
+
+export interface CashMovementDateGroup {
+  dateKey: string;
+  label: string;
+  totalIngresosUsd: number;
+  totalEgresosUsd: number;
+  totalIngresosCuenta: number;
+  totalEgresosCuenta: number;
+  movements: CashFlowMovement[];
+}
+
+const SPANISH_MONTHS_SHORT = [
+  "Ene",
+  "Feb",
+  "Mar",
+  "Abr",
+  "May",
+  "Jun",
+  "Jul",
+  "Ago",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dic",
+];
+
+function formatCashDateGroupLabel(
+  dateKey: string,
+  todayKey: string,
+  yesterdayKey: string,
+): string {
+  if (dateKey === todayKey) return "Hoy";
+  if (dateKey === yesterdayKey) return "Ayer";
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!match) return dateKey || "Sin fecha";
+  const year = match[1];
+  const monthIdx = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const monthLabel = SPANISH_MONTHS_SHORT[monthIdx] ?? match[2];
+  return `${day} ${monthLabel} ${year}`;
+}
+
+/**
+ * Groups cash movements by calendar date (YYYY-MM-DD), ordered newest first.
+ */
+export function groupMovementsByDate(
+  movements: CashFlowMovement[],
+  referenceDate: Date = new Date(),
+  accountId?: string,
+): CashMovementDateGroup[] {
+  if (movements.length === 0) return [];
+
+  const todayKey = formatDateYmd(referenceDate);
+  const yesterdayKey = subtractDays(todayKey, 1);
+
+  const grouped = new Map<string, CashFlowMovement[]>();
+
+  for (const mov of movements) {
+    const key = toDateOnly(mov.fecha || mov.created_at) || "sin-fecha";
+    const bucket = grouped.get(key);
+    if (bucket) {
+      bucket.push(mov);
+    } else {
+      grouped.set(key, [mov]);
+    }
+  }
+
+  const sortedKeys = Array.from(grouped.keys()).sort((a, b) => b.localeCompare(a));
+
+  return sortedKeys.map((dateKey) => {
+    const items = grouped.get(dateKey) ?? [];
+    items.sort((a, b) => {
+      const timeA = a.created_at || a.fecha;
+      const timeB = b.created_at || b.fecha;
+      return timeB.localeCompare(timeA);
+    });
+
+    let totalIngresosUsd = 0;
+    let totalEgresosUsd = 0;
+    let totalIngresosCuenta = 0;
+    let totalEgresosCuenta = 0;
+
+    for (const mov of items) {
+      if (mov.estado === "rechazado") continue;
+      if (mov.tipo === "ingreso") {
+        totalIngresosUsd = roundCurrency(totalIngresosUsd + mov.monto_usd);
+      } else if (mov.tipo === "egreso") {
+        totalEgresosUsd = roundCurrency(totalEgresosUsd + mov.monto_usd);
+      }
+
+      if (accountId) {
+        const isIncoming =
+          mov.tipo === "ingreso" ||
+          (mov.tipo === "transferencia" && mov.caja_destino_id === accountId);
+        if (isIncoming) {
+          totalIngresosCuenta = roundCurrency(totalIngresosCuenta + mov.monto);
+        } else {
+          totalEgresosCuenta = roundCurrency(totalEgresosCuenta + mov.monto);
+        }
+      }
+    }
+
+    return {
+      dateKey,
+      label: formatCashDateGroupLabel(dateKey, todayKey, yesterdayKey),
+      totalIngresosUsd,
+      totalEgresosUsd,
+      totalIngresosCuenta,
+      totalEgresosCuenta,
+      movements: items,
+    };
+  });
+}
+
+export interface InstallmentProgress {
+  totalCuotas: number;
+  cuotasPagadas: number;
+  proximaCuotaNumero: number;
+  montoPorCuotaUsd: number;
+  progresoPct: number;
+}
+
+export function calculateInstallmentProgress(
+  payable: AccountPayable,
+  paymentsCount = 0,
+): InstallmentProgress {
+  const totalCuotas = Math.max(1, payable.numero_cuotas ?? 1);
+  const isPaid = payable.estado === "pagado" || payable.saldo_pendiente_usd <= 0.01;
+  const cuotasPagadas = isPaid
+    ? totalCuotas
+    : paymentsCount > 0
+      ? Math.min(totalCuotas, paymentsCount)
+      : Math.min(
+          totalCuotas - 1,
+          Math.floor(
+            (payable.monto_pagado_usd / Math.max(0.01, payable.monto_total_usd)) *
+              totalCuotas,
+          ),
+        );
+  const proximaCuotaNumero = Math.min(totalCuotas, cuotasPagadas + 1);
+  const montoPorCuotaUsd = roundCurrency(payable.monto_total_usd / totalCuotas);
+  const progresoPct =
+    payable.monto_total_usd > 0
+      ? Math.min(
+          100,
+          Math.round((payable.monto_pagado_usd / payable.monto_total_usd) * 100),
+        )
+      : 0;
+
+  return {
+    totalCuotas,
+    cuotasPagadas,
+    proximaCuotaNumero,
+    montoPorCuotaUsd,
+    progresoPct,
+  };
+}
+
+export interface PendingCommitmentsSummary {
+  items: AccountPayable[];
+  totalPorPagarUsd: number;
+  totalPorCobrarUsd: number;
+  overdueCount: number;
+}
+
+export function summarizePendingCommitments(
+  payables: AccountPayable[],
+): PendingCommitmentsSummary {
+  const pending = payables.filter(
+    (p) =>
+      p.estado !== "pagado" &&
+      p.estado !== "anulado" &&
+      p.saldo_pendiente_usd > 0.01,
+  );
+
+  const items = [...pending].sort((a, b) => {
+    const aOverdue = a.estado === "vencido" ? 0 : 1;
+    const bOverdue = b.estado === "vencido" ? 0 : 1;
+    if (aOverdue !== bOverdue) return aOverdue - bOverdue;
+    return (a.fecha_vencimiento || "").localeCompare(b.fecha_vencimiento || "");
+  });
+
+  let totalPorPagarUsd = 0;
+  let totalPorCobrarUsd = 0;
+  let overdueCount = 0;
+
+  for (const item of items) {
+    if (item.tipo === "ingreso") {
+      totalPorCobrarUsd = roundCurrency(totalPorCobrarUsd + item.saldo_pendiente_usd);
+    } else {
+      totalPorPagarUsd = roundCurrency(totalPorPagarUsd + item.saldo_pendiente_usd);
+    }
+    if (item.estado === "vencido") {
+      overdueCount += 1;
+    }
+  }
+
+  return {
+    items,
+    totalPorPagarUsd,
+    totalPorCobrarUsd,
+    overdueCount,
+  };
 }

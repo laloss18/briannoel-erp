@@ -7,6 +7,7 @@ import type { CardAction } from "@/components/ui/action-menu";
 import { getDataProvider } from "@/lib/data";
 import { dataCache } from "@/lib/data/cache";
 import { matchesPhone } from "@/lib/utils/format";
+import { formatOrderNumber } from "@/lib/domain/orders";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import { useProgressiveList } from "@/lib/hooks/use-progressive-list";
 import { useOrderActions } from "@/lib/hooks/use-order-actions";
@@ -19,7 +20,7 @@ import {
   canCreateOrder,
   canManageCollectorPortfolio,
   canViewAmounts,
-  filterOrdersByPermission,
+  filterVisibleOrders,
 } from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
 import type {
@@ -159,7 +160,7 @@ export function useOrdersPage() {
 
   const results = useMemo(() => {
     if (!user || !orders) return [];
-    const allowed = filterOrdersByPermission(user.role, user.id, orders).filter(
+    const allowed = filterVisibleOrders(user.role, user.id, orders).filter(
       (p) => p.deleted_at === null,
     );
     const q = searchQuery.trim().toLowerCase();
@@ -171,6 +172,7 @@ export function useOrdersPage() {
         if (f.tipoVenta && p.tipo_venta !== f.tipoVenta) return false;
         if (f.deuda && p.deuda_estado !== f.deuda) return false;
         if (f.sinCobrador && p.cobrador_asignado_id !== null) return false;
+        if (f.conPremio && !p.con_premio) return false;
         if (f.estadoCli && getCustomerStateId(p.cliente_id) !== f.estadoCli) return false;
 
         if (f.entregaDesde || f.entregaHasta) {
@@ -213,7 +215,13 @@ export function useOrdersPage() {
           const matchesName = getCustomerName(p.cliente_id).toLowerCase().includes(q);
           const matchesTel = customer ? matchesPhone(customer.telefono, q) : false;
           const matchesDoc = customer ? customer.cedula_numero.includes(q) : false;
-          if (!matchesName && !matchesTel && !matchesDoc) return false;
+          const orderLabel = formatOrderNumber(p).toLowerCase();
+          const normalizedQ = q.replace(/^#/, "");
+          const matchesOrderNumber =
+            orderLabel.includes(q) ||
+            (normalizedQ.length > 0 && orderLabel.includes(normalizedQ)) ||
+            (p.numero_pedido != null && String(p.numero_pedido).includes(normalizedQ));
+          if (!matchesName && !matchesTel && !matchesDoc && !matchesOrderNumber) return false;
         }
         return true;
       })
@@ -334,6 +342,12 @@ export function useOrdersPage() {
         label: `Entrega desde ${f.entregaDesde}`,
         onRemove: () => setSingleFilter("entregaDesde", ""),
       });
+    if (f.conPremio)
+      list.push({
+        key: "conPremio",
+        label: "Con premio",
+        onRemove: () => setSingleFilter("conPremio", false),
+      });
     if (f.entregaHasta)
       list.push({
         key: "entregaHasta",
@@ -371,7 +385,7 @@ export function useOrdersPage() {
   const showAmounts = user ? canViewAmounts(user.role) : false;
   const canCreate = user ? canCreateOrder(user.role) : false;
   const canManagePortfolio = user ? canManageCollectorPortfolio(user.role) : false;
-  const promoters = profiles.filter((p) => p.role === "promotor");
+  const promoters = profiles.filter((p) => p.role === "promotor" || p.role === "supervisor");
   const supervisors = profiles.filter((p) => p.role === "supervisor");
   const collectors = profiles.filter((p) => p.role === "cobrador");
   const eligibleCollectors = profiles.filter(
@@ -435,6 +449,7 @@ export function useOrdersPage() {
       orderActions,
       router,
       formatRef,
+      excludeDirectActions: true,
     });
   }
 

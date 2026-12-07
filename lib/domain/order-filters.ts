@@ -16,6 +16,7 @@ export interface OrderFilters {
   telefono: string;
   documento: string;
   sinCobrador: boolean;
+  conPremio: boolean;
 }
 
 export const INITIAL_ORDER_FILTERS: OrderFilters = {
@@ -34,6 +35,7 @@ export const INITIAL_ORDER_FILTERS: OrderFilters = {
   telefono: "",
   documento: "",
   sinCobrador: false,
+  conPremio: false,
 };
 
 export type OrderFilterPreset =
@@ -41,6 +43,7 @@ export type OrderFilterPreset =
   | "por_entregar"
   | "vencidos"
   | "por_evaluar"
+  | "con_premio"
   | "cerrados"
   | "al_dia";
 
@@ -52,6 +55,7 @@ export interface OrderPresetDefinition {
 
 export const ORDER_FILTER_PRESETS: readonly OrderPresetDefinition[] = [
   { id: "todos", label: "Todos", descripcion: "Todos los pedidos" },
+  { id: "con_premio", label: "Con premio", descripcion: "Pedidos que optan o son elegibles a premio" },
   { id: "por_entregar", label: "Por entregar", descripcion: "Evaluados listos para entrega" },
   { id: "vencidos", label: "Vencidos", descripcion: "Pedidos con deuda en mora" },
   { id: "por_evaluar", label: "Por evaluar", descripcion: "Captados esperando aprobación" },
@@ -66,22 +70,34 @@ export function applyOrderFilterPreset(
   const base = { ...currentFilters };
   switch (preset) {
     case "todos":
-      return { ...base, estado: "todos", deuda: "" };
+      return { ...base, estado: "todos", deuda: "", conPremio: false };
+    case "con_premio":
+      return { ...base, estado: "todos", deuda: "", conPremio: true };
     case "por_entregar":
-      return { ...base, estado: "evaluado", deuda: "" };
+      return { ...base, estado: "evaluado", deuda: "", conPremio: false };
     case "vencidos":
-      return { ...base, estado: "todos", deuda: "vencido" };
+      return { ...base, estado: "todos", deuda: "vencido", conPremio: false };
     case "por_evaluar":
-      return { ...base, estado: "captado", deuda: "" };
+      return { ...base, estado: "captado", deuda: "", conPremio: false };
     case "cerrados":
-      return { ...base, estado: "cerrado", deuda: "" };
+      return { ...base, estado: "cerrado", deuda: "", conPremio: false };
     case "al_dia":
-      return { ...base, estado: "todos", deuda: "pagado" };
+      return { ...base, estado: "todos", deuda: "pagado", conPremio: false };
   }
 }
 
 export function getActiveOrderFilterPreset(filters: OrderFilters): OrderFilterPreset | null {
   if (
+    filters.conPremio &&
+    filters.estado === "todos" &&
+    !filters.deuda &&
+    !filters.tipoVenta &&
+    filters.zonasIds.length === 0
+  ) {
+    return "con_premio";
+  }
+  if (
+    !filters.conPremio &&
     filters.estado === "evaluado" &&
     !filters.deuda &&
     !filters.tipoVenta &&
@@ -90,6 +106,7 @@ export function getActiveOrderFilterPreset(filters: OrderFilters): OrderFilterPr
     return "por_entregar";
   }
   if (
+    !filters.conPremio &&
     filters.deuda === "vencido" &&
     filters.estado === "todos" &&
     !filters.tipoVenta &&
@@ -98,6 +115,7 @@ export function getActiveOrderFilterPreset(filters: OrderFilters): OrderFilterPr
     return "vencidos";
   }
   if (
+    !filters.conPremio &&
     filters.estado === "captado" &&
     !filters.deuda &&
     !filters.tipoVenta &&
@@ -106,6 +124,7 @@ export function getActiveOrderFilterPreset(filters: OrderFilters): OrderFilterPr
     return "por_evaluar";
   }
   if (
+    !filters.conPremio &&
     filters.estado === "cerrado" &&
     !filters.deuda &&
     !filters.tipoVenta &&
@@ -114,6 +133,7 @@ export function getActiveOrderFilterPreset(filters: OrderFilters): OrderFilterPr
     return "cerrados";
   }
   if (
+    !filters.conPremio &&
     filters.deuda === "pagado" &&
     filters.estado === "todos" &&
     !filters.tipoVenta &&
@@ -122,6 +142,7 @@ export function getActiveOrderFilterPreset(filters: OrderFilters): OrderFilterPr
     return "al_dia";
   }
   if (
+    !filters.conPremio &&
     filters.estado === "todos" &&
     !filters.deuda &&
     !filters.tipoVenta &&

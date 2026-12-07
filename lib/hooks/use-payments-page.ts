@@ -17,7 +17,7 @@ import {
   type DateRange,
 } from "@/lib/domain/reconciliation";
 import {
-  filterOrdersByPermission,
+  filterVisibleOrders,
   canEditPayment,
   canVerifyPayment,
 } from "@/lib/domain/permissions";
@@ -126,7 +126,7 @@ export function usePaymentsPage() {
 
   const visibleOrders = useMemo(() => {
     if (!user || !orders) return [];
-    return filterOrdersByPermission(user.role, user.id, orders);
+    return filterVisibleOrders(user.role, user.id, orders);
   }, [user, orders]);
 
   const collectibleOrders = useMemo(
@@ -329,6 +329,22 @@ export function usePaymentsPage() {
     }
   }
 
+  useEffect(() => {
+    if (selectionMode) {
+      document.body.dataset.hideFab = "true";
+    } else {
+      delete document.body.dataset.hideFab;
+    }
+    return () => {
+      delete document.body.dataset.hideFab;
+    };
+  }, [selectionMode]);
+
+  function startSelectionWithPayment(c: Payment) {
+    setSelectionMode(true);
+    setSelectedIds(new Set([c.id]));
+  }
+
   function toggleSelectionMode() {
     setSelectionMode((prev) => {
       if (prev) {
@@ -339,15 +355,16 @@ export function usePaymentsPage() {
   }
 
   function togglePaymentSelection(c: Payment) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(c.id)) {
-        next.delete(c.id);
-      } else {
-        next.add(c.id);
-      }
-      return next;
-    });
+    const next = new Set(selectedIds);
+    if (next.has(c.id)) {
+      next.delete(c.id);
+    } else {
+      next.add(c.id);
+    }
+    setSelectedIds(next);
+    if (next.size === 0) {
+      setSelectionMode(false);
+    }
   }
 
   function selectVisiblePendingPayments() {
@@ -357,6 +374,7 @@ export function usePaymentsPage() {
 
   function deselectAllPayments() {
     setSelectedIds(new Set());
+    setSelectionMode(false);
   }
 
   async function executeBatchVerification() {
@@ -419,6 +437,7 @@ export function usePaymentsPage() {
     deleting,
     confirmDelete,
     selectionMode,
+    startSelectionWithPayment,
     toggleSelectionMode,
     selectedIds,
     togglePaymentSelection,

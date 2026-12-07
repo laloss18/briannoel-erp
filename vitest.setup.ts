@@ -32,8 +32,10 @@ vi.mock("@/lib/hooks/use-currency-ref", () => ({
     tasas: { usd: 42.5, eur: 46.2 },
     changeCurrencyRef: vi.fn(),
     cambiarMonedaRef: vi.fn(),
-    formatRef: (amount: number) => `$${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(amount || 0))}`,
-    formatearRef: (amount: number) => `$${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(amount || 0))}`,
+    formatRef: (amount: number, maxFractionDigits = 2) =>
+      `$${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: maxFractionDigits }).format(Number(amount || 0))}`,
+    formatearRef: (amount: number, maxFractionDigits = 2) =>
+      `$${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: maxFractionDigits }).format(Number(amount || 0))}`,
     formatVesEquivalent: (amount: number) => `Bs. ${(Number(amount || 0) * 42.5).toFixed(2)}`,
     formatearVesEquivalente: (amount: number) => `Bs. ${(Number(amount || 0) * 42.5).toFixed(2)}`,
     formatWithEquivalent: (amount: number) => ({

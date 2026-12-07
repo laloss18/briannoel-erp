@@ -92,6 +92,11 @@ export function canRegisterPayment(role: Role): boolean {
 
 export const canRegisterCustomerPayment = canRegisterPayment;
 
+/** Returns are allowed for collectors on their orders and management roles (supervisor, admin, owner). */
+export function canRegisterReturn(role: Role): boolean {
+  return role === "cobrador" || isCustomerManagementRole(role);
+}
+
 /** Editing or soft-deleting a recorded payment is restricted to owners and admins (ADR-24). */
 export function canEditPayment(role: Role): boolean {
   return role === "owner" || role === "admin";
@@ -166,8 +171,15 @@ export function canDeleteOrder(role: Role): boolean {
 }
 
 export function canManageStock(role: Role): boolean {
-  return role === "supervisor" || role === "admin" || role === "owner";
+  return role === "supervisor" || role === "almacen" || role === "admin" || role === "owner";
 }
+
+/** Multi-supervisor vehicle stock consultation, warehouse reconciliation (arqueo), and export: strictly owner and almacen. */
+export function canAuditWarehouseStock(role: Role): boolean {
+  return role === "owner" || role === "almacen";
+}
+
+export const canExportVehicleStock = canAuditWarehouseStock;
 
 export function canEditExchangeRate(role: Role): boolean {
   return role === "owner" || role === "admin";
@@ -177,37 +189,37 @@ export function canEditProductPrices(role: Role): boolean {
   return role === "owner" || role === "admin";
 }
 
-export const canManageCustomers = isCustomerManagementRole;
-export const canEditPrices = canEditProductPrices;
-export const filterOrdersByPermission = filterVisibleOrders;
-export const filterCustomersByPermission = filterVisibleCustomers;
-export const canManualCloseOrder = canCloseOrderManually;
+/** Prize catalog & inventory management (ADR-44): owners, admins, and almacenista. */
+export function canManagePrizesCatalog(role: Role): boolean {
+  return role === "owner" || role === "admin" || role === "almacen";
+}
 
-export const esGestionClientes = isCustomerManagementRole;
-export const puedeVerTodosClientes = canViewAllCustomers;
-export const filtrarClientes = filterVisibleCustomers;
-export const puedeVerCliente = canViewCustomer;
-export const puedeCapturarCliente = canCreateCustomer;
-export const puedeEditarCliente = canEditCustomer;
-export const puedeEliminarCliente = canDeleteCustomer;
-export const puedeGestionarCredito = canManageCredit;
-export const puedeAsignarCobrador = canAssignCollector;
-export const puedeGestionarCarteraCobradores = canManageCollectorPortfolio;
-export const puedeVerMontos = canViewAmounts;
-export const puedeRegistrarCobroCliente = canRegisterPayment;
-export const puedeEditarCobro = canEditPayment;
-export const puedeVerificarCobro = canVerifyPayment;
-export const puedeCrearPedido = canCreateOrder;
-export const puedeVerTodosPedidos = canViewAllOrders;
-export const filtrarPedidos = filterVisibleOrders;
-export const puedeVerPedido = canViewOrder;
-export const puedeEvaluarPedido = canEvaluateOrder;
-export const puedeEntregarPedido = canDeliverOrder;
-export const puedeCancelarPedido = canCancelOrder;
-export const puedeEditarDescuento = canEditDiscount;
-export const puedeEditarPedido = canEditOrder;
-export const puedeCerrarManualPedido = canCloseOrderManually;
-export const puedeEliminarPedido = canDeleteOrder;
-export const puedeGestionarStock = canManageStock;
-export const puedeEditarTasa = canEditExchangeRate;
-export const puedeEditarPrecios = canEditProductPrices;
+/** Deleting a prize from the catalog: strictly owners and admins. */
+export function canDeletePrize(role: Role): boolean {
+  return role === "owner" || role === "admin";
+}
+
+/** Prize catalog read access: supervisors, warehouse staff, admins, and owners (promoters cannot see prize costs). */
+export function canViewPrizesCatalog(role: Role): boolean {
+  return role === "supervisor" || role === "almacen" || role === "admin" || role === "owner";
+}
+
+/** Discretionary prize concessions: restricted to owners and admins. */
+export function canGrantPrizeConcession(role: Role): boolean {
+  return role === "owner" || role === "admin";
+}
+
+/** Toggling prize mode on an existing order: restricted to owners and admins. */
+export function canToggleOrderPrizeMode(role: Role): boolean {
+  return role === "owner" || role === "admin";
+}
+
+/** Redeeming an eligible prize in stock: supervisors, admins, and owners. */
+export function canRedeemPrize(role: Role): boolean {
+  return role === "supervisor" || role === "admin" || role === "owner";
+}
+
+/** Revoking/annulling a prize redemption: restricted to owners and admins. */
+export function canRevokePrizeRedemption(role: Role): boolean {
+  return role === "owner" || role === "admin";
+}

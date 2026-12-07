@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { KpiActionAlert } from "@/components/kpis/actionable-alerts";
-import { CONFIG_DEFAULTS, buildConfig, type AppConfig } from "@/lib/domain/config";
+import { CONFIG_DEFAULTS, buildAppConfig, type AppConfig } from "@/lib/domain/config";
 import { getDataProvider } from "@/lib/data";
 import { dataCache } from "@/lib/data/cache";
 import { formatDate, formatNumber, formatPercentage } from "@/lib/utils/format";
@@ -21,7 +21,7 @@ import {
   type BppDimension,
   type BppMode,
 } from "@/lib/domain/kpis";
-import { filterCustomersByPermission } from "@/lib/domain/permissions";
+import { filterVisibleCustomers } from "@/lib/domain/permissions";
 import { useSession } from "@/lib/session/session-provider";
 import {
   getPendingBalanceUsd,
@@ -170,7 +170,7 @@ export function useKpisPage() {
       setZones(z);
       setMunicipalities(m);
       setStates(e);
-      setConfig(buildConfig(cfg));
+      setConfig(buildAppConfig(cfg));
       setLoading(false);
     });
   }, []);
@@ -220,7 +220,7 @@ export function useKpisPage() {
     if (!user) return [];
     if (user.role === "owner" || user.role === "admin") return orders;
     if (user.role === "supervisor") {
-      return orders.filter((p) => p.supervisor_id === user.id);
+      return orders.filter((p) => p.supervisor_id === user.id || p.promotor_id === user.id);
     }
     if (user.role === "cobrador") {
       return orders.filter((p) => p.cobrador_asignado_id === user.id);
@@ -254,7 +254,7 @@ export function useKpisPage() {
 
   const scopedCustomers = useMemo(
     () =>
-      filterCustomersByPermission(
+      filterVisibleCustomers(
         user?.role ?? "promotor",
         user?.id ?? "",
         customers,

@@ -7,9 +7,9 @@ import { formatUsd } from "@/lib/utils/format";
 import { isCollectibleOrder } from "@/lib/domain/orders";
 import { useSession } from "@/lib/session/session-provider";
 import {
-  fetchOfficialExchangeRate,
-  getLocalExchangeRate,
-  saveLocalExchangeRate,
+  fetchLiveExchangeRate,
+  getStoredExchangeRate,
+  setStoredExchangeRate,
   getReferenceCurrency,
 } from "@/lib/domain/exchange-rate";
 import { toLocalDateIso, getTodayIso } from "@/lib/utils/date";
@@ -91,7 +91,7 @@ export function usePaymentForm({
     initialPayment ? "personalizada" : "oficial",
   );
   const [officialRate, setOfficialRate] = useState(
-    () => initialPayment?.tasa_aplicada ?? getLocalExchangeRate() ?? 0,
+    () => initialPayment?.tasa_aplicada ?? getStoredExchangeRate() ?? 0,
   );
   const [customRate, setCustomRate] = useState(() =>
     initialPayment?.tasa_aplicada ? String(initialPayment.tasa_aplicada) : "",
@@ -103,20 +103,20 @@ export function usePaymentForm({
   const [markVerified, setMarkVerified] = useState(false);
 
   const appliedRate = rateType === "oficial" ? officialRate : Number(customRate) || 0;
-  const [usdRefRate, setUsdRefRate] = useState(() => getLocalExchangeRate("USD") ?? 42.5);
+  const [usdRefRate, setUsdRefRate] = useState(() => getStoredExchangeRate("USD") ?? 42.5);
 
   useEffect(() => {
     if (initialPayment) return;
     let active = true;
     const targetCurrency = currency === "EUR" ? "EUR" : "USD";
 
-    fetchOfficialExchangeRate(targetCurrency)
+    fetchLiveExchangeRate(targetCurrency)
       .then((bcvRate) => {
         if (!active) return;
         if (bcvRate && bcvRate > 0) {
           setOfficialRate(bcvRate);
         } else {
-          const cached = getLocalExchangeRate(targetCurrency);
+          const cached = getStoredExchangeRate(targetCurrency);
           const provider = getDataProvider();
           provider.getTasaActual(targetCurrency).then((row) => {
             if (!active) return;
@@ -127,7 +127,7 @@ export function usePaymentForm({
       })
       .catch(() => {
         if (!active) return;
-        const cached = getLocalExchangeRate(targetCurrency);
+        const cached = getStoredExchangeRate(targetCurrency);
         if (cached) setOfficialRate(cached);
       })
       .finally(() => {
@@ -142,7 +142,7 @@ export function usePaymentForm({
   useEffect(() => {
     if (currency !== "EUR") return;
     let active = true;
-    fetchOfficialExchangeRate("USD").then((usdRate) => {
+    fetchLiveExchangeRate("USD").then((usdRate) => {
       if (active && usdRate && usdRate > 0) {
         setUsdRefRate(usdRate);
       }
@@ -189,7 +189,10 @@ export function usePaymentForm({
   }, [isManagement, initialPayment]);
 
   const collectorProfiles = useMemo(
-    () => profiles.filter((p) => p.role === "cobrador" || p.role === "supervisor"),
+    () =>
+      profiles
+        .filter((p) => p.role === "cobrador" || p.role === "supervisor")
+        .sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" })),
     [profiles],
   );
   const collectedByName = useMemo(() => {
@@ -243,10 +246,10 @@ export function usePaymentForm({
     setIsLoadingRate(true);
     try {
       const targetCurrency = currency === "EUR" ? "EUR" : "USD";
-      const rate = await fetchOfficialExchangeRate(targetCurrency);
+      const rate = await fetchLiveExchangeRate(targetCurrency);
       if (rate) {
         setOfficialRate(rate);
-        saveLocalExchangeRate(rate, targetCurrency);
+        setStoredExchangeRate(rate, targetCurrency);
       } else {
         setError(
           `No hay conexión para consultar el BCV (${targetCurrency}). Puedes usar una tasa personalizada.`,

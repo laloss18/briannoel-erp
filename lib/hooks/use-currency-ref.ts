@@ -17,7 +17,7 @@ export interface UseCurrencyRefReturn {
   currencyRef: ReferenceCurrency;
   rates: { usd: number; eur: number };
   changeCurrencyRef: (nextCurrency: ReferenceCurrency) => void;
-  formatRef: (amountUsd: number) => string;
+  formatRef: (amountUsd: number, maxFractionDigits?: number) => string;
   formatVesEquivalent: (amountUsd: number) => string;
   formatWithEquivalent: (amountUsd: number) => { principal: string; ves: string };
   convertRef: (amountUsd: number) => number;
@@ -25,7 +25,7 @@ export interface UseCurrencyRefReturn {
   monedaRef: ReferenceCurrency;
   tasas: { usd: number; eur: number };
   cambiarMonedaRef: (nextCurrency: ReferenceCurrency) => void;
-  formatearRef: (amountUsd: number) => string;
+  formatearRef: (amountUsd: number, maxFractionDigits?: number) => string;
   formatearVesEquivalente: (amountUsd: number) => string;
   formatearConEquivalente: (amountUsd: number) => { principal: string; ves: string };
   convertirRef: (amountUsd: number) => number;
@@ -94,10 +94,10 @@ export function useCurrencyRef(): UseCurrencyRefReturn {
   );
 
   const formatReference = useCallback(
-    (amountUsd: number): string => {
-      const converted = convertAmountFromUsd(amountUsd, referenceCurrency, rates);
-      if (referenceCurrency === "EUR") return formatEur(converted);
-      return formatUsd(converted);
+    (amountUsd: number, maxFractionDigits = 2): string => {
+      const converted = convertAmountFromUsd(amountUsd, referenceCurrency, rates, maxFractionDigits);
+      if (referenceCurrency === "EUR") return formatEur(converted, maxFractionDigits);
+      return formatUsd(converted, maxFractionDigits);
     },
     [referenceCurrency, rates],
   );
