@@ -1,4 +1,5 @@
 import { type AppConfig } from "@/lib/domain/config";
+import { getNextOrderNumber } from "@/lib/domain/orders";
 import { addDays, toDateOnly } from "@/lib/utils/date";
 import { dataCache } from "../cache";
 import type {
@@ -12,6 +13,7 @@ import {
   calculateOrderTotals,
   getPendingBalanceUsd,
   roundCurrency,
+  roundUnitPrice,
 } from "@/types";
 import type {
   CambioEstadoPedidoInput,
@@ -25,11 +27,12 @@ import {
   type MockStateContext,
   newId,
   nowIso,
-  PRODUCTOR_DEFAULT,
   pushStockInState,
   registrarHistorialInState,
-  SUPERVISOR_DEFAULT,
+  resolveDefaultPromoterId,
+  resolveDefaultSupervisorId,
 } from "./state";
+import { recalcularActividadClienteInState } from "./customers";
 
 export function agruparCobrosVivosPorPedidoInState(ctx: MockStateContext): Map<string, Cobro[]> {
   const mapa = new Map<string, Cobro[]>();
@@ -82,7 +85,8 @@ export function convertirContadoVencidoInState(
   if (targetIdx === -1) return;
   const actual = ctx.pedidos[targetIdx];
   const vencimiento = addDays(pedido.fecha_entrega, cfg.plazoCreditoDefault);
-  const nuevoPrecio = cfg.precioUnitarioCredito;
+  // Never lower an unpaid cash order's price on conversion (ADR-30/33 + ADR-44)
+  const nuevoPrecio = roundUnitPrice(Math.max(actual.precio_unitario_usd, cfg.precioUnitarioCredito));
   const nuevosTotales = calculateOrderTotals({
     precioUnitario: nuevoPrecio,
     cantidad: actual.cantidad,
@@ -117,13 +121,15 @@ export function aplicarRecargoMoraInState(
   cfgOverride?: AppConfig,
 ): void {
   if (!pedido.fecha_entrega) return;
+  if (pedido.estado === "cerrado" || pedido.estado === "cancelado") return;
   if (pedido.recargo_mora_usd > 0) return;
   const cfg = cfgOverride ?? getAppConfig();
   const moraDesde = addDays(pedido.fecha_vencimiento, cfg.diasMora);
   if (toDateOnly(ts) <= moraDesde) return;
   const base = roundCurrency(Math.max(0, pedido.monto_total_usd));
   if (base <= 0) return;
-  if (montoPagadoInState(ctx, pedido.id, moraDesde, cobrosMap) + 0.005 >= base) return;
+  const condonado = pedido.saldo_condonado_usd ?? 0;
+  if (montoPagadoInState(ctx, pedido.id, moraDesde, cobrosMap) + condonado + 0.005 >= base) return;
 
   const targetIdx = idx !== undefined ? idx : ctx.pedidos.findIndex((p) => p.id === pedido.id);
   if (targetIdx === -1) return;
@@ -179,6 +185,7 @@ export function recalcularDeudaPedidoInState(
   if (estado !== pedido.estado) {
     registrarHistorialInState(ctx, pedido.id, pedido.estado, estado, null, por);
   }
+  recalcularActividadClienteInState(ctx, pedido.cliente_id);
 }
 
 export function actualizarPedidosInState(ctx: MockStateContext): void {
@@ -223,9 +230,13 @@ export async function createPedidoInState(
   const vencimiento = new Date(ts);
   vencimiento.setDate(vencimiento.getDate() + diasCredito);
 
-  const precioUnitarioBase = input.precio_unitario_usd ?? getPrecioUsd(input.tipo_venta);
+  const conPremio = input.tipo_venta === "credito" && Boolean(input.con_premio);
+  const precioUnitarioBase = roundUnitPrice(
+    input.precio_unitario_usd ??
+      (conPremio ? cfg.precioUnitarioPremio : getPrecioUsd(input.tipo_venta)),
+  );
   const ivaPct = input.iva_pct ?? cfg.ivaPct;
-  const descuento = input.descuento_usd ?? 0;
+  const descuento = conPremio ? 0 : (input.descuento_usd ?? 0);
   const recargoMora = input.recargo_mora_usd ?? 0;
 
   let items: PedidoItem[] | undefined;
@@ -240,13 +251,16 @@ export async function createPedidoInState(
     items = input.items.map((it) => {
       const prod = ctx.productos.find((p) => p.id === it.producto_id);
       const pNombre = prod ? prod.nombre : DEFAULT_PRODUCT_NAME;
-      const pUnitario =
+      const pUnitario = roundUnitPrice(
         it.precio_unitario_usd ??
-        (prod
-          ? input.tipo_venta === "contado"
-            ? prod.precio_base_contado
-            : prod.precio_base_credito
-          : precioUnitarioBase);
+          (prod
+            ? input.tipo_venta === "contado"
+              ? prod.precio_base_contado
+              : conPremio
+                ? (prod.precio_base_credito_premio ?? cfg.precioUnitarioPremio)
+                : prod.precio_base_credito
+            : precioUnitarioBase),
+      );
       const sub = roundCurrency(it.cantidad * pUnitario);
       return {
         id: newId(),
@@ -262,7 +276,11 @@ export async function createPedidoInState(
     cantidadTotal = items.reduce((acc, it) => acc + it.cantidad, 0);
     subtotalCalculado = items.reduce((acc, it) => acc + it.subtotal_usd, 0);
     precioUnitarioCalculado =
-      cantidadTotal > 0 ? roundCurrency(subtotalCalculado / cantidadTotal) : precioUnitarioBase;
+      items.length === 1
+        ? items[0].precio_unitario_usd
+        : cantidadTotal > 0
+          ? roundUnitPrice(subtotalCalculado / cantidadTotal)
+          : precioUnitarioBase;
     nombreProducto = items.length === 1 ? items[0].producto_nombre : `${items.length} productos`;
   }
 
@@ -280,6 +298,7 @@ export async function createPedidoInState(
 
   const pedido: Pedido = {
     id: pedidoId,
+    numero_pedido: getNextOrderNumber(ctx.pedidos),
     cliente_id: input.cliente_id,
     producto: nombreProducto,
     cantidad: cantidadTotal,
@@ -287,17 +306,29 @@ export async function createPedidoInState(
     tipo_venta: input.tipo_venta,
     tipo_venta_original: input.tipo_venta,
     convertido_a_credito_at: null,
-    precio_unitario_usd: roundCurrency(precioUnitarioCalculado),
+    precio_unitario_usd: roundUnitPrice(precioUnitarioCalculado),
     subtotal_usd: totales.subtotal,
     descuento_usd: descuento,
     iva_pct: ivaPct,
     iva_usd: totales.iva,
     recargo_mora_usd: recargoMora,
     monto_total_usd: totales.total,
+    con_premio: conPremio,
+    premio_solicitado_id: conPremio ? (input.premio_solicitado_id ?? null) : null,
+    premio_solicitado_nombre: conPremio
+      ? (input.premio_solicitado_nombre ??
+        (input.premio_solicitado_id
+          ? (ctx.premios.find((pr) => pr.id === input.premio_solicitado_id)?.nombre ?? null)
+          : null))
+      : null,
+    premio_concesion: false,
+    premio_concesion_por: null,
+    premio_concesion_en: null,
+    premio_concesion_motivo: null,
     estado: "captado",
     motivo_rechazo: null,
     supervisor_id: input.supervisor_id ?? null,
-    promotor_id: input.promotor_id ?? PRODUCTOR_DEFAULT,
+    promotor_id: input.promotor_id ?? resolveDefaultPromoterId(ctx),
     cobrador_asignado_id: null,
     tasa_bcv: ctx.tasaActual(),
     monto_pagado_usd: 0,
@@ -312,6 +343,7 @@ export async function createPedidoInState(
     updated_at: ts,
   };
   ctx.pedidos.push(pedido);
+  recalcularActividadClienteInState(ctx, pedido.cliente_id, true);
   dataCache.invalidate("pedidos");
   return pedido;
 }
@@ -334,7 +366,7 @@ export async function updatePedidoInState(
 
   let montos: Partial<Pedido> = {};
   if (tocaMontos) {
-    const precio = patch.precio_unitario_usd ?? anterior.precio_unitario_usd;
+    const precio = roundUnitPrice(patch.precio_unitario_usd ?? anterior.precio_unitario_usd);
     const cantidad = patch.cantidad ?? anterior.cantidad;
     const descuento = patch.descuento_usd ?? anterior.descuento_usd;
     const ivaPct = patch.iva_pct ?? anterior.iva_pct;
@@ -347,15 +379,28 @@ export async function updatePedidoInState(
       recargoMora: recargo,
     });
     montos = {
+      precio_unitario_usd: precio,
       subtotal_usd: totales.subtotal,
       iva_usd: totales.iva,
       monto_total_usd: totales.total,
     };
   }
 
+  const normalizedPrizePatch: Partial<Pedido> =
+    patch.con_premio === false
+      ? { premio_solicitado_id: null, premio_solicitado_nombre: null }
+      : patch.premio_solicitado_id !== undefined && patch.premio_solicitado_nombre === undefined
+        ? {
+            premio_solicitado_nombre: patch.premio_solicitado_id
+              ? (ctx.premios.find((pr) => pr.id === patch.premio_solicitado_id)?.nombre ?? null)
+              : null,
+          }
+        : {};
+
   const actualizado: Pedido = {
     ...anterior,
     ...patch,
+    ...normalizedPrizePatch,
     ...montos,
     version: anterior.version + 1,
     updated_at: nowIso(),
@@ -368,8 +413,108 @@ export async function updatePedidoInState(
       anterior.estado,
       patch.estado,
       patch.motivo_rechazo ?? null,
-      patch.supervisor_id ?? anterior.supervisor_id ?? SUPERVISOR_DEFAULT,
+      patch.supervisor_id ?? anterior.supervisor_id ?? resolveDefaultSupervisorId(ctx),
     );
+  } else {
+    const profileName = (pid: string | null | undefined) =>
+      pid ? (ctx.profiles.find((p) => p.id === pid)?.name ?? "Asignado") : "Sin asignar";
+    const changes: string[] = [];
+    if (patch.producto !== undefined && patch.producto !== anterior.producto) {
+      changes.push(`Producto: ${anterior.producto} → ${actualizado.producto}`);
+    }
+    if (patch.cantidad !== undefined && patch.cantidad !== anterior.cantidad) {
+      changes.push(`Unidades: ${anterior.cantidad} → ${actualizado.cantidad}`);
+    }
+    if (
+      patch.precio_unitario_usd !== undefined &&
+      roundUnitPrice(patch.precio_unitario_usd) !== anterior.precio_unitario_usd
+    ) {
+      changes.push(
+        `Precio unit.: $${anterior.precio_unitario_usd} → $${actualizado.precio_unitario_usd}`,
+      );
+    }
+    if (patch.descuento_usd !== undefined && patch.descuento_usd !== anterior.descuento_usd) {
+      changes.push(
+        `Descuento: $${anterior.descuento_usd.toFixed(2)} → $${actualizado.descuento_usd.toFixed(2)}`,
+      );
+    }
+    if (patch.iva_pct !== undefined && patch.iva_pct !== anterior.iva_pct) {
+      changes.push(`IVA: ${anterior.iva_pct}% → ${actualizado.iva_pct}%`);
+    }
+    if (patch.tipo_venta !== undefined && patch.tipo_venta !== anterior.tipo_venta) {
+      changes.push(
+        `Tipo de venta: ${anterior.tipo_venta === "credito" ? "Crédito" : "Contado"} → ${
+          actualizado.tipo_venta === "credito" ? "Crédito" : "Contado"
+        }`,
+      );
+    }
+    if (patch.dias_credito !== undefined && patch.dias_credito !== anterior.dias_credito) {
+      changes.push(`Plazo: ${anterior.dias_credito} d → ${actualizado.dias_credito} d`);
+    }
+    if (
+      patch.fecha_vencimiento !== undefined &&
+      patch.fecha_vencimiento.slice(0, 10) !== anterior.fecha_vencimiento.slice(0, 10)
+    ) {
+      changes.push(
+        `Vencimiento: ${anterior.fecha_vencimiento.slice(0, 10)} → ${actualizado.fecha_vencimiento.slice(0, 10)}`,
+      );
+    }
+    if (
+      (patch.con_premio !== undefined && Boolean(patch.con_premio) !== Boolean(anterior.con_premio)) ||
+      (patch.premio_solicitado_id !== undefined &&
+        (patch.premio_solicitado_id ?? null) !== (anterior.premio_solicitado_id ?? null))
+    ) {
+      const prevPrize = anterior.con_premio
+        ? anterior.premio_solicitado_nombre || "Con premio"
+        : "Sin premio";
+      const nextPrize = actualizado.con_premio
+        ? actualizado.premio_solicitado_nombre || "Con premio"
+        : "Sin premio";
+      changes.push(`Premio: ${prevPrize} → ${nextPrize}`);
+    }
+    if (
+      patch.cobrador_asignado_id !== undefined &&
+      (patch.cobrador_asignado_id ?? null) !== (anterior.cobrador_asignado_id ?? null)
+    ) {
+      changes.push(
+        `Cobrador: ${profileName(anterior.cobrador_asignado_id)} → ${profileName(actualizado.cobrador_asignado_id)}`,
+      );
+    }
+    if (
+      patch.supervisor_id !== undefined &&
+      (patch.supervisor_id ?? null) !== (anterior.supervisor_id ?? null)
+    ) {
+      changes.push(
+        `Supervisor: ${profileName(anterior.supervisor_id)} → ${profileName(actualizado.supervisor_id)}`,
+      );
+    }
+    if (patch.promotor_id !== undefined && patch.promotor_id !== anterior.promotor_id) {
+      changes.push(
+        `Captador: ${profileName(anterior.promotor_id)} → ${profileName(actualizado.promotor_id)}`,
+      );
+    }
+
+    if (changes.length > 0) {
+      let titlePrefix = "Pedido editado";
+      if (changes.length === 1) {
+        if (changes[0].startsWith("Cobrador:")) titlePrefix = "Cobrador asignado";
+        else if (changes[0].startsWith("Descuento:")) titlePrefix = "Descuento actualizado";
+        else if (changes[0].startsWith("Premio:")) titlePrefix = "Premio actualizado";
+      }
+      if (actualizado.monto_total_usd !== anterior.monto_total_usd) {
+        changes.push(
+          `Total: $${anterior.monto_total_usd.toFixed(2)} → $${actualizado.monto_total_usd.toFixed(2)}`,
+        );
+      }
+      registrarHistorialInState(
+        ctx,
+        id,
+        anterior.estado,
+        actualizado.estado,
+        `${titlePrefix} · ${changes.join(" · ")}`,
+        patch.supervisor_id ?? anterior.supervisor_id ?? anterior.promotor_id ?? resolveDefaultSupervisorId(ctx),
+      );
+    }
   }
   dataCache.invalidate("pedidos");
   return actualizado;
@@ -386,7 +531,15 @@ export async function cambiarEstadoPedidoInState(
 
   const patch: Partial<Pedido> = { estado: input.estado };
   if (input.supervisor_id !== undefined) patch.supervisor_id = input.supervisor_id;
-  if (input.estado === "cancelado") patch.motivo_rechazo = input.motivo ?? null;
+  if (input.estado === "cancelado") {
+    const tieneCanjes = ctx.canjesPremios.some(
+      (c) => c.pedido_id === anterior.id && c.deleted_at === null && c.anulado_at === null,
+    );
+    if (tieneCanjes) {
+      throw new Error("No puedes cancelar un pedido con canjes de premio activos. Anula primero el canje.");
+    }
+    patch.motivo_rechazo = input.motivo ?? null;
+  }
 
   if (input.estado === "entregado") {
     const entrega = input.fecha_entrega ?? ts;
@@ -418,22 +571,49 @@ export async function cambiarEstadoPedidoInState(
     if (actualizado.items && actualizado.items.length > 0) {
       for (const item of actualizado.items) {
         pushStockInState(ctx, {
-          supervisor_id: actualizado.supervisor_id ?? SUPERVISOR_DEFAULT,
+          supervisor_id: actualizado.supervisor_id ?? resolveDefaultSupervisorId(ctx),
           producto: item.producto_nombre,
           tipo_movimiento: "entrega",
           cantidad: -item.cantidad,
           pedido_id: actualizado.id,
-          notas: `Entrega de ${item.cantidad} cajas de ${item.producto_nombre} (Pedido ${actualizado.id.slice(-4).toUpperCase()})`,
+          notas: `Entrega de ${item.cantidad} unidades de ${item.producto_nombre} (Pedido ${actualizado.id.slice(-4).toUpperCase()})`,
         });
       }
     } else {
       pushStockInState(ctx, {
-        supervisor_id: actualizado.supervisor_id ?? SUPERVISOR_DEFAULT,
+        supervisor_id: actualizado.supervisor_id ?? resolveDefaultSupervisorId(ctx),
         producto: actualizado.producto,
         tipo_movimiento: "entrega",
         cantidad: -actualizado.cantidad,
         pedido_id: actualizado.id,
         notas: `Entrega del pedido ${actualizado.id.slice(-4).toUpperCase()}`,
+      });
+    }
+    dataCache.invalidate("stock");
+  }
+
+  // Restore vehicle stock when cancelling an already-delivered order
+  if (input.estado === "cancelado" && anterior.estado === "entregado") {
+    const supId = actualizado.supervisor_id ?? resolveDefaultSupervisorId(ctx);
+    if (actualizado.items && actualizado.items.length > 0) {
+      for (const item of actualizado.items) {
+        pushStockInState(ctx, {
+          supervisor_id: supId,
+          producto: item.producto_nombre,
+          tipo_movimiento: "devolucion",
+          cantidad: item.cantidad,
+          pedido_id: actualizado.id,
+          notas: `Reposición por anulación de pedido entregado (${actualizado.id.slice(-4).toUpperCase()})`,
+        });
+      }
+    } else {
+      pushStockInState(ctx, {
+        supervisor_id: supId,
+        producto: actualizado.producto,
+        tipo_movimiento: "devolucion",
+        cantidad: actualizado.cantidad,
+        pedido_id: actualizado.id,
+        notas: `Reposición por anulación de pedido entregado (${actualizado.id.slice(-4).toUpperCase()})`,
       });
     }
     dataCache.invalidate("stock");
@@ -471,13 +651,23 @@ export async function cerrarPedidoManualInState(
   }
   const cfg = getAppConfig();
   const umbral = cfg.umbralCierreManualUsd ?? 1.0;
-  if (saldo > umbral) {
-    throw new Error(
-      `El saldo pendiente ($${saldo.toFixed(2)}) supera el umbral máximo de condonación ($${umbral.toFixed(2)}).`,
-    );
+  const superaUmbral = saldo > umbral;
+  if (superaUmbral) {
+    if (!input.asumir_perdida) {
+      throw new Error(
+        `El saldo pendiente ($${saldo.toFixed(2)}) supera el umbral máximo de condonación ($${umbral.toFixed(2)}). Confirma asumir la pérdida para continuar.`,
+      );
+    }
+    if (!input.motivo || !input.motivo.trim()) {
+      throw new Error(
+        `Debes indicar un motivo obligatorio para cerrar una cuenta con saldo superior al umbral ($${umbral.toFixed(2)}).`,
+      );
+    }
   }
   const ts = nowIso();
-  const motivo = input.motivo || "Cierre manual por saldo residual";
+  const motivo =
+    input.motivo?.trim() ||
+    (superaUmbral ? "Cierre manual asumiendo pérdida" : "Cierre manual por saldo residual");
   const actualizado: Pedido = {
     ...pedido,
     saldo_condonado_usd: saldo,
@@ -491,6 +681,7 @@ export async function cerrarPedidoManualInState(
   };
   ctx.pedidos[idx] = actualizado;
   registrarHistorialInState(ctx, pedido.id, pedido.estado, "cerrado", motivo, operarioId);
+  recalcularActividadClienteInState(ctx, pedido.cliente_id);
   dataCache.invalidate("pedidos");
   return actualizado;
 }
@@ -501,6 +692,12 @@ export async function deletePedidoInState(ctx: MockStateContext, id: string): Pr
   const tieneCobros = ctx.cobros.some((c) => c.pedido_id === id && c.deleted_at === null);
   if (tieneCobros) {
     throw new Error("No puedes eliminar un pedido con pagos registrados. Elimina primero los cobros.");
+  }
+  const tieneCanjes = ctx.canjesPremios.some(
+    (c) => c.pedido_id === id && c.deleted_at === null && c.anulado_at === null,
+  );
+  if (tieneCanjes) {
+    throw new Error("No puedes eliminar un pedido con canjes de premio activos. Anula primero el canje.");
   }
   const ts = nowIso();
   ctx.pedidos[idx] = {

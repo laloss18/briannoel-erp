@@ -16,13 +16,14 @@ import type {
   PaySupplierInput,
   RefundCustomerInput,
   RefundExpenseInput,
+  RefundSupplierInput,
   TransferCashInput,
   UpdateCashAccountInput,
 } from "../provider";
 import { type MockStateContext, newId, nowIso } from "./state";
 
 export async function listCajasCuentasInState(ctx: MockStateContext): Promise<CashAccount[]> {
-  return ctx.cajas.filter((c) => c.activo).map((c) => ({ ...c }));
+  return ctx.cajas.filter((c) => c.activo && !c.deleted_at).map((c) => ({ ...c }));
 }
 
 export async function createCajaCuentaInState(
@@ -35,6 +36,12 @@ export async function createCajaCuentaInState(
   const initialUsd = input.moneda === "USD" ? initialAmount : roundCurrency(initialAmount / rate);
   const initialVes = input.moneda === "VES" ? initialAmount : roundCurrency(initialAmount * rate);
 
+  if (input.es_predeterminada) {
+    for (const c of ctx.cajas) {
+      c.es_predeterminada = false;
+    }
+  }
+
   const nueva: CashAccount = {
     id: newId(),
     nombre: input.nombre.trim(),
@@ -43,6 +50,7 @@ export async function createCajaCuentaInState(
     saldo_actual_usd: initialUsd,
     saldo_actual_ves: initialVes,
     activo: true,
+    es_predeterminada: Boolean(input.es_predeterminada),
     created_at: ts,
     updated_at: ts,
   };
@@ -82,7 +90,8 @@ export async function updateCajaCuentaInState(
   if (idx === -1) throw new Error("Cuenta no encontrada");
   const target = ctx.cajas[idx];
   const ts = nowIso();
-  const rate = patch.tasa_cambio && patch.tasa_cambio > 0 ? patch.tasa_cambio : 40;
+  const fallbackRate = ctx.tasaActual("USD");
+  const rate = patch.tasa_cambio && patch.tasa_cambio > 0 ? patch.tasa_cambio : fallbackRate;
 
   let newUsd = target.saldo_actual_usd;
   let newVes = target.saldo_actual_ves;
@@ -125,16 +134,52 @@ export async function updateCajaCuentaInState(
     }
   }
 
+  if (patch.es_predeterminada !== undefined) {
+    if (patch.es_predeterminada) {
+      for (const c of ctx.cajas) {
+        if (c.id !== id) c.es_predeterminada = false;
+      }
+    }
+  }
+
   const updated: CashAccount = {
     ...target,
     ...(patch.nombre !== undefined ? { nombre: patch.nombre.trim() } : {}),
     ...(patch.activo !== undefined ? { activo: patch.activo } : {}),
+    ...(patch.es_predeterminada !== undefined ? { es_predeterminada: patch.es_predeterminada } : {}),
     saldo_actual_usd: newUsd,
     saldo_actual_ves: newVes,
     updated_at: ts,
   };
   ctx.cajas[idx] = updated;
   return { ...updated };
+}
+
+export async function deleteCajaCuentaInState(
+  ctx: MockStateContext,
+  id: string,
+): Promise<void> {
+  const idx = ctx.cajas.findIndex((c) => c.id === id);
+  if (idx === -1) throw new Error("Cuenta no encontrada");
+  const target = ctx.cajas[idx];
+  const ts = nowIso();
+
+  const updated: CashAccount = {
+    ...target,
+    activo: false,
+    es_predeterminada: false,
+    deleted_at: ts,
+    updated_at: ts,
+  };
+  ctx.cajas[idx] = updated;
+
+  // Si la cuenta eliminada era la predeterminada, asignar la siguiente activa si existe
+  if (target.es_predeterminada) {
+    const nextAcc = ctx.cajas.find((c) => c.id !== id && c.activo && !c.deleted_at);
+    if (nextAcc) {
+      nextAcc.es_predeterminada = true;
+    }
+  }
 }
 
 export async function listCategoriasFlujoInState(ctx: MockStateContext): Promise<CashCategory[]> {
@@ -236,13 +281,35 @@ export async function createCuentaPorPagarInState(
   const montoTotalUsd =
     input.moneda === "USD" ? input.monto_total : roundCurrency(input.monto_total / rate);
   const isContado = input.condicion_pago === "contado";
-  const estado = isContado ? "pagado" : "pendiente";
-  const montoPagadoUsd = isContado ? montoTotalUsd : 0;
-  const saldoPendienteUsd = isContado ? 0 : montoTotalUsd;
+  const initialPaidUsd = isContado
+    ? montoTotalUsd
+    : Math.max(0, Math.min(montoTotalUsd, roundCurrency(input.inicial_usd ?? 0)));
+  const hasInitialPayment = (isContado || initialPaidUsd > 0.01) && Boolean(input.caja_cuenta_id);
+  const effectivePaidUsd = isContado ? montoTotalUsd : hasInitialPayment ? initialPaidUsd : 0;
+  const saldoPendienteUsd = roundCurrency(Math.max(0, montoTotalUsd - effectivePaidUsd));
+  const estado =
+    saldoPendienteUsd <= 0.01
+      ? "pagado"
+      : effectivePaidUsd > 0.01
+        ? "pagando"
+        : "pendiente";
+  const montoPagadoUsd = effectivePaidUsd;
+
+  const direction = input.tipo ?? "egreso";
+  const numeroCuotas = Math.max(1, input.numero_cuotas ?? 1);
+  const frecuenciaCuotas = input.frecuencia_cuotas ?? "unica";
+  const resolvedProveedorId = input.proveedor_id ?? input.contraparte_id ?? "tercero";
 
   const nueva: AccountPayable = {
     id: newId(),
-    proveedor_id: input.proveedor_id,
+    proveedor_id: resolvedProveedorId,
+    tipo: direction,
+    contraparte_tipo: input.contraparte_tipo ?? (input.proveedor_id ? "proveedor" : "tercero"),
+    contraparte_id: input.contraparte_id ?? input.proveedor_id ?? null,
+    contraparte_nombre: input.contraparte_nombre?.trim() ?? null,
+    categoria: input.categoria ?? null,
+    numero_cuotas: numeroCuotas,
+    frecuencia_cuotas: frecuenciaCuotas,
     numero_factura: input.numero_factura?.trim() ?? null,
     concepto: input.concepto.trim(),
     monto_total: input.monto_total,
@@ -261,51 +328,60 @@ export async function createCuentaPorPagarInState(
   };
   ctx.cuentasPorPagar.push(nueva);
 
-  if (isContado && input.caja_cuenta_id) {
+  if (hasInitialPayment && input.caja_cuenta_id) {
     const movId = newId();
+    const initialAmountOriginal =
+      isContado
+        ? input.monto_total
+        : input.moneda === "USD"
+          ? effectivePaidUsd
+          : roundCurrency(effectivePaidUsd * rate);
+
     const mov: CashFlowMovement = {
       id: movId,
       caja_cuenta_id: input.caja_cuenta_id,
-      tipo: "egreso",
-      categoria: "pago_proveedor",
-      monto: input.monto_total,
+      tipo: direction,
+      categoria: input.categoria ?? (direction === "ingreso" ? "cobro_pedido" : "pago_proveedor"),
+      monto: initialAmountOriginal,
       moneda: input.moneda,
-      monto_usd: montoTotalUsd,
+      monto_usd: effectivePaidUsd,
       tasa_aplicada: rate,
-      referencia: input.numero_factura ? `FAC: ${input.numero_factura}` : "PAGO-CONTADO",
+      referencia: input.numero_factura
+        ? input.numero_factura
+        : isContado
+          ? "PAGO-CONTADO"
+          : "INICIAL-CREDITO",
       estado: "aprobado",
       registrado_por: input.registrado_por,
       aprobado_por: input.registrado_por,
-      proveedor_id: input.proveedor_id,
+      proveedor_id: resolvedProveedorId,
       cuenta_por_pagar_id: nueva.id,
       fecha: ts,
-      notas: input.notas ?? `Pago al contado factura: ${input.concepto}`,
+      notas:
+        input.notas ??
+        (isContado
+          ? `Pago al contado: ${input.concepto}`
+          : `Inicial de compromiso a crédito: ${input.concepto}`),
       created_at: ts,
       updated_at: ts,
     };
     ctx.flujoCaja.unshift(mov);
-
-    const acc = ctx.cajas.find((c) => c.id === input.caja_cuenta_id);
-    if (acc) {
-      acc.saldo_actual_usd = roundCurrency(acc.saldo_actual_usd - montoTotalUsd);
-      const montoVes =
-        input.moneda === "VES" ? input.monto_total : roundCurrency(montoTotalUsd * rate);
-      acc.saldo_actual_ves = roundCurrency(acc.saldo_actual_ves - montoVes);
-    }
 
     const pago: SupplierPayment = {
       id: newId(),
       cuenta_por_pagar_id: nueva.id,
       caja_cuenta_id: input.caja_cuenta_id,
       movimiento_flujo_id: movId,
-      monto: input.monto_total,
+      monto: initialAmountOriginal,
       moneda: input.moneda,
-      monto_usd: montoTotalUsd,
+      monto_usd: effectivePaidUsd,
       tasa_aplicada: rate,
       fecha: ts,
-      referencia: input.numero_factura ?? "PAGO-CONTADO",
+      referencia: input.numero_factura ?? (isContado ? "PAGO-CONTADO" : "INICIAL-CREDITO"),
       registrado_por: input.registrado_por,
-      notas: "Pago al contado al registrar factura",
+      notas: isContado
+        ? "Pago al contado al registrar compromiso"
+        : "Abono inicial al registrar compromiso a crédito",
       created_at: ts,
     };
     ctx.pagosProveedores.push(pago);
@@ -336,11 +412,12 @@ export async function registrarAbonoProveedorInState(
   const rate = input.tasa_aplicada > 0 ? input.tasa_aplicada : 1;
   const montoUsd = input.moneda === "USD" ? input.monto : roundCurrency(input.monto / rate);
 
+  const direction = cxp.tipo === "ingreso" ? "ingreso" : "egreso";
   const mov: CashFlowMovement = {
     id: newId(),
     caja_cuenta_id: input.caja_cuenta_id,
-    tipo: "egreso",
-    categoria: "pago_proveedor",
+    tipo: direction,
+    categoria: cxp.categoria ?? (direction === "ingreso" ? "cobro_pedido" : "pago_proveedor"),
     monto: input.monto,
     moneda: input.moneda,
     monto_usd: montoUsd,
@@ -352,7 +429,7 @@ export async function registrarAbonoProveedorInState(
     proveedor_id: cxp.proveedor_id,
     cuenta_por_pagar_id: cxp.id,
     fecha: ts,
-    notas: input.notas ?? `Abono a factura ${cxp.numero_factura ?? cxp.concepto}`,
+    notas: input.notas ?? `${direction === "ingreso" ? "Cobro" : "Pago"} de cuota ${cxp.numero_factura ?? cxp.concepto}`,
     created_at: ts,
     updated_at: ts,
   };
@@ -411,6 +488,38 @@ export async function registrarReembolsoClienteInState(
     registrado_por: input.registrado_por,
     aprobado_por: input.registrado_por,
     pedido_id: input.pedido_id ?? null,
+    fecha: ts,
+    notas: input.motivo,
+    created_at: ts,
+    updated_at: ts,
+  };
+  ctx.flujoCaja.unshift(mov);
+  return { ...mov };
+}
+
+export async function registrarReembolsoProveedorInState(
+  ctx: MockStateContext,
+  input: RefundSupplierInput,
+): Promise<CashFlowMovement> {
+  const ts = nowIso();
+  const rate = input.tasa_aplicada > 0 ? input.tasa_aplicada : 1;
+  const montoUsd = input.moneda === "USD" ? input.monto : roundCurrency(input.monto / rate);
+
+  const mov: CashFlowMovement = {
+    id: newId(),
+    caja_cuenta_id: input.caja_cuenta_id,
+    tipo: "ingreso",
+    categoria: "reembolso_proveedor",
+    monto: input.monto,
+    moneda: input.moneda,
+    monto_usd: montoUsd,
+    tasa_aplicada: input.tasa_aplicada,
+    referencia: input.referencia ?? "REEMBOLSO-PROVEEDOR",
+    estado: "aprobado",
+    registrado_por: input.registrado_por,
+    aprobado_por: input.registrado_por,
+    proveedor_id: input.proveedor_id ?? null,
+    cuenta_por_pagar_id: input.cuenta_por_pagar_id ?? null,
     fecha: ts,
     notas: input.motivo,
     created_at: ts,
@@ -484,6 +593,7 @@ export async function createFlujoCajaMovimientoInState(
     aprobado_por: input.estado === "aprobado" ? input.registrado_por : null,
     fecha: input.fecha ?? ts,
     notas: input.notas ?? null,
+    pedido_id: input.pedido_id ?? null,
     created_at: ts,
     updated_at: ts,
   };
@@ -507,6 +617,42 @@ export async function updateFlujoCajaEstadoInState(
   };
   ctx.flujoCaja[idx] = updated;
   return { ...updated };
+}
+
+export async function updateFlujoCajaMovimientoInState(
+  ctx: MockStateContext,
+  id: string,
+  patch: Partial<CashMovementInput>,
+): Promise<CashFlowMovement> {
+  const idx = ctx.flujoCaja.findIndex((m) => m.id === id);
+  if (idx === -1) throw new Error("Movimiento no encontrado");
+  const current = ctx.flujoCaja[idx];
+  const nextMonto = patch.monto ?? current.monto;
+  const nextMoneda = patch.moneda ?? current.moneda;
+  const nextRate = patch.tasa_aplicada && patch.tasa_aplicada > 0 ? patch.tasa_aplicada : current.tasa_aplicada;
+  const nextMontoUsd =
+    nextMoneda === "USD" ? nextMonto : roundCurrency(nextMonto / (nextRate > 0 ? nextRate : 1));
+
+  const updated: CashFlowMovement = {
+    ...current,
+    ...patch,
+    monto: nextMonto,
+    moneda: nextMoneda,
+    tasa_aplicada: nextRate,
+    monto_usd: nextMontoUsd,
+    updated_at: nowIso(),
+  };
+  ctx.flujoCaja[idx] = updated;
+  return { ...updated };
+}
+
+export async function deleteFlujoCajaMovimientoInState(
+  ctx: MockStateContext,
+  id: string,
+): Promise<void> {
+  const idx = ctx.flujoCaja.findIndex((m) => m.id === id);
+  if (idx === -1) throw new Error("Movimiento no encontrado");
+  ctx.flujoCaja.splice(idx, 1);
 }
 
 export async function transferirEntreCajasInState(

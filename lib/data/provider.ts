@@ -21,6 +21,10 @@ import type {
   ProfileCompensationConfig,
   Pedido,
   PedidoHistorial,
+  Prize,
+  PrizeRedemption,
+  PrizeStockMovement,
+  PrizeStockMovementType,
   Producto,
   Profile,
   Recompensa,
@@ -32,6 +36,10 @@ import type {
   TipoVenta,
   UbicacionFuente,
   VisitaProgramada,
+  WarehouseAudit,
+  WarehouseAuditDiscrepancyReason,
+  WarehouseAuditPrizeLine,
+  WarehouseAuditStatus,
   Zona,
 } from "@/types";
 
@@ -42,9 +50,9 @@ export interface ClienteInput {
   cedula_tipo: Cliente["cedula_tipo"];
   cedula_numero: string;
   direccion: string;
-  latitud: number;
-  longitud: number;
-  ubicacion_fuente: UbicacionFuente;
+  latitud: number | null;
+  longitud: number | null;
+  ubicacion_fuente: UbicacionFuente | null;
   zona_id: string | null;
   limite_credito: number;
   score_crediticio: number | null;
@@ -52,6 +60,7 @@ export interface ClienteInput {
   foto_fachada: string | null;
   foto_cliente: string | null;
   foto_identidad: string | null;
+  concesion_premio_habitual?: boolean;
 }
 
 export interface PedidoItemInput {
@@ -72,6 +81,9 @@ export interface PedidoInput {
   promotor_id?: string;
   descuento_usd?: number;
   recargo_mora_usd?: number;
+  con_premio?: boolean;
+  premio_solicitado_id?: string | null;
+  premio_solicitado_nombre?: string | null;
 }
 
 export interface CreateUsuarioInput {
@@ -115,6 +127,10 @@ export interface DevolucionInput {
   registrado_por: string;
   cantidad: number;
   motivo: Devolucion["motivo"];
+  tipo_resolucion?: Devolucion["tipo_resolucion"];
+  destino_dinero?: Devolucion["destino_dinero"];
+  caja_cuenta_id?: string | null;
+  notas?: string | null;
   ajusta_stock: boolean;
   ajusta_deuda: boolean;
   monto_ajuste_usd: number;
@@ -135,6 +151,8 @@ export interface CashMovementInput {
   registrado_por: string;
   fecha?: string;
   notas?: string | null;
+  pedido_id?: string | null;
+  cliente_id?: string | null;
 }
 
 export interface TransferCashInput {
@@ -154,6 +172,7 @@ export interface CreateCashAccountInput {
   moneda: Currency;
   saldo_inicial?: number;
   tasa_cambio?: number;
+  es_predeterminada?: boolean;
   registrado_por: string;
 }
 
@@ -162,6 +181,7 @@ export interface UpdateCashAccountInput {
   activo?: boolean;
   saldo_ajustado?: number;
   motivo_reajuste?: string;
+  es_predeterminada?: boolean;
   registrado_por?: string;
   tasa_cambio?: number;
 }
@@ -180,7 +200,14 @@ export interface CreateSupplierInput {
 }
 
 export interface CreatePayableInput {
-  proveedor_id: string;
+  proveedor_id?: string;
+  contraparte_tipo?: "proveedor" | "empleado" | "tercero";
+  contraparte_id?: string | null;
+  contraparte_nombre?: string | null;
+  tipo?: "egreso" | "ingreso";
+  categoria?: CashFlowMovement["categoria"] | null;
+  numero_cuotas?: number;
+  frecuencia_cuotas?: "unica" | "semanal" | "quincenal" | "mensual";
   numero_factura?: string | null;
   concepto: string;
   monto_total: number;
@@ -191,6 +218,7 @@ export interface CreatePayableInput {
   registrado_por: string;
   notas?: string | null;
   condicion_pago?: "credito" | "contado";
+  inicial_usd?: number;
   caja_cuenta_id?: string;
 }
 
@@ -208,6 +236,18 @@ export interface PaySupplierInput {
 export interface RefundCustomerInput {
   cliente_id?: string | null;
   pedido_id?: string | null;
+  caja_cuenta_id: string;
+  monto: number;
+  moneda: Currency;
+  tasa_aplicada: number;
+  motivo: string;
+  referencia?: string | null;
+  registrado_por: string;
+}
+
+export interface RefundSupplierInput {
+  proveedor_id?: string | null;
+  cuenta_por_pagar_id?: string | null;
   caja_cuenta_id: string;
   monto: number;
   moneda: Currency;
@@ -248,6 +288,7 @@ export interface CerrarPedidoManualInput {
   usuario_id: string;
   cerrado_por?: string;
   motivo?: string;
+  asumir_perdida?: boolean;
 }
 
 export interface StockMovimientoInput {
@@ -256,13 +297,42 @@ export interface StockMovimientoInput {
   tipo_movimiento: StockVehiculo["tipo_movimiento"];
   cantidad: number;
   pedido_id?: string | null;
+  premio_id?: string | null;
+  destinatario_tipo?: StockVehiculo["destinatario_tipo"];
   notas?: string | null;
+}
+
+export interface CreateWarehouseAuditInput {
+  supervisor_id: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  referencia_externa?: string | null;
+  stock_inicial_sistema: number;
+  cargas_sistema: number;
+  entregas_sistema: number;
+  devoluciones_sistema: number;
+  transferencias_neto_sistema: number;
+  descargas_sistema: number;
+  regalos_sistema?: number;
+  ajustes_neto_sistema: number;
+  stock_teorico_final: number;
+  unidades_despachadas_almacen: number;
+  unidades_fisicas_cierre: number;
+  unidades_deterioradas: number;
+  diferencia_carga: number;
+  diferencia_cierre: number;
+  premios_detalle: WarehouseAuditPrizeLine[];
+  estado: WarehouseAuditStatus;
+  motivo_diferencia: WarehouseAuditDiscrepancyReason;
+  notas?: string | null;
+  registrado_por: string;
 }
 
 export interface CreatePayrollPeriodInput {
   tipo_periodo: PayrollPeriodType;
   fecha_inicio: string;
   fecha_fin: string;
+  colaborador_ids?: string[];
   notas?: string;
   creada_por: string;
 }
@@ -274,6 +344,7 @@ export interface CreatePayrollAdvanceInput {
   fecha_solicitud?: string;
   aprobado_por?: string;
   caja_origen_id?: string;
+  cuota_por_nomina_usd?: number | null;
 }
 
 export interface DisbursePayrollInput {
@@ -282,6 +353,42 @@ export interface DisbursePayrollInput {
   moneda: "USD" | "VES";
   tasa: number;
   operadorId: string;
+  montoUsd?: number;
+}
+
+export interface CreatePrizeInput {
+  nombre: string;
+  sku: string;
+  categoria?: string;
+  descripcion?: string | null;
+  costo_referencial_usd: number;
+  stock_inicial?: number;
+  activo?: boolean;
+  registrado_por?: string;
+}
+
+export interface UpdatePrizeInput {
+  nombre?: string;
+  sku?: string;
+  categoria?: string;
+  descripcion?: string | null;
+  costo_referencial_usd?: number;
+  activo?: boolean;
+}
+
+export interface PrizeStockMovementInput {
+  premio_id: string;
+  tipo_movimiento: Extract<PrizeStockMovementType, "entrada" | "ajuste">;
+  cantidad: number;
+  registrado_por: string;
+  notas?: string | null;
+}
+
+export interface RedeemPrizeInput {
+  pedido_id: string;
+  premio_id: string;
+  cantidad?: number;
+  registrado_por: string;
 }
 
 export interface DataProvider {
@@ -349,6 +456,7 @@ export interface DataProvider {
     id: string,
     patch: UpdateCashAccountInput,
   ): Promise<CashAccount>;
+  deleteCajaCuenta(id: string): Promise<void>;
 
   listCategoriasFlujo(): Promise<CashCategory[]>;
   createCategoriaFlujo(input: CreateCategoryInput): Promise<CashCategory>;
@@ -365,10 +473,13 @@ export interface DataProvider {
   registrarAbonoProveedor(input: PaySupplierInput): Promise<SupplierPayment>;
 
   registrarReembolsoCliente(input: RefundCustomerInput): Promise<CashFlowMovement>;
+  registrarReembolsoProveedor(input: RefundSupplierInput): Promise<CashFlowMovement>;
   registrarReembolsoGasto(input: RefundExpenseInput): Promise<CashFlowMovement>;
 
   listFlujoCajaMovimientos(cajaId?: string): Promise<CashFlowMovement[]>;
   createFlujoCajaMovimiento(input: CashMovementInput): Promise<CashFlowMovement>;
+  updateFlujoCajaMovimiento(id: string, patch: Partial<CashMovementInput>): Promise<CashFlowMovement>;
+  deleteFlujoCajaMovimiento(id: string): Promise<void>;
   updateFlujoCajaEstado(
     id: string,
     estado: CashFlowMovement["estado"],
@@ -379,14 +490,17 @@ export interface DataProvider {
   listPayrollPeriods(): Promise<PayrollPeriod[]>;
   getPayrollPeriod(id: string): Promise<PayrollPeriod | null>;
   createPayrollPeriod(input: CreatePayrollPeriodInput): Promise<PayrollPeriod>;
+  recalculatePayrollPeriod(periodId: string): Promise<{ period: PayrollPeriod; details: PayrollDetail[] }>;
   updatePayrollPeriod(id: string, patch: Partial<PayrollPeriod>): Promise<PayrollPeriod>;
+  deletePayrollPeriod(id: string): Promise<void>;
   listPayrollDetails(periodId?: string): Promise<PayrollDetail[]>;
   updatePayrollDetail(id: string, patch: Partial<PayrollDetail>): Promise<PayrollDetail>;
   listPayrollAdvances(collaboratorId?: string): Promise<PayrollAdvance[]>;
   createPayrollAdvance(input: CreatePayrollAdvanceInput): Promise<PayrollAdvance>;
   updatePayrollAdvance(id: string, patch: Partial<PayrollAdvance>): Promise<PayrollAdvance>;
+  deletePayrollAdvance(id: string): Promise<void>;
   disbursePayroll(input: DisbursePayrollInput): Promise<{ period: PayrollPeriod; movements: CashFlowMovement[] }>;
-  updateProfileCompensation(profileId: string, config: ProfileCompensationConfig): Promise<Profile>;
+  updateProfileCompensation(profileId: string, config: ProfileCompensationConfig | null): Promise<Profile>;
   listTasas(): Promise<TasaCambio[]>;
   getTasaActual(divisa?: "USD" | "EUR"): Promise<TasaCambio | null>;
   createTasa(input: {
@@ -396,6 +510,29 @@ export interface DataProvider {
   }): Promise<TasaCambio>;
   getConfig(): Promise<Configuracion[]>;
   updateConfigClave(clave: string, valor: number | string | boolean): Promise<Configuracion>;
+
+  listPremios(): Promise<Prize[]>;
+  createPremio(input: CreatePrizeInput): Promise<Prize>;
+  updatePremio(id: string, patch: UpdatePrizeInput): Promise<Prize>;
+  deletePremio(id: string): Promise<void>;
+  listMovimientosPremios(premioId?: string): Promise<PrizeStockMovement[]>;
+  registrarMovimientoPremio(input: PrizeStockMovementInput): Promise<PrizeStockMovement>;
+  listCanjesPremios(pedidoId?: string): Promise<PrizeRedemption[]>;
+  canjearPremioPedido(input: RedeemPrizeInput): Promise<PrizeRedemption>;
+  anularCanjePremio(canjeId: string, anuladoPor: string, motivo: string): Promise<PrizeRedemption>;
+  otorgarConcesionPremio(pedidoId: string, usuarioId: string, motivo: string): Promise<Pedido>;
+  revocarConcesionPremio(pedidoId: string, usuarioId: string, motivo: string): Promise<Pedido>;
+  cambiarModalidadPremioPedido(
+    pedidoId: string,
+    conPremio: boolean,
+    usuarioId: string,
+    motivo?: string,
+    premioSolicitado?: { id: string; nombre: string } | null,
+  ): Promise<Pedido>;
+
+  listArqueosAlmacen(supervisorId?: string): Promise<WarehouseAudit[]>;
+  createArqueoAlmacen(input: CreateWarehouseAuditInput): Promise<WarehouseAudit>;
+  deleteArqueoAlmacen(id: string): Promise<void>;
 
   sincronizar(): Promise<SyncResult>;
   resetAndReseed?(): Promise<void>;

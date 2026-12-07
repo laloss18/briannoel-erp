@@ -1,5 +1,7 @@
 import * as db from "@/data/mocks";
+import { setRuntimeConfig, setRuntimeRates } from "@/lib/domain/runtime-store";
 import { setStoredExchangeRate } from "@/lib/domain/exchange-rate";
+import { assignMissingOrderNumbers } from "@/lib/domain/orders";
 import { generateUuid } from "@/lib/utils/uuid";
 import type {
   AccountPayable,
@@ -15,6 +17,9 @@ import type {
   PayrollAdvance,
   PayrollDetail,
   PayrollPeriod,
+  Prize,
+  PrizeRedemption,
+  PrizeStockMovement,
   Product,
   Profile,
   ProfileCompensationConfig,
@@ -22,9 +27,11 @@ import type {
   SupplierPayment,
   VehicleStock,
   VisitaProgramada,
+  WarehouseAudit,
   Zone,
 } from "@/types";
 import { dataCache } from "./cache";
+import { deletePayrollPeriodInState } from "./mock/payroll";
 import { MockDataProvider } from "./mock-provider";
 import {
   clearAllOfflineData,
@@ -47,16 +54,22 @@ import type {
   CreatePayableInput,
   CreatePayrollAdvanceInput,
   CreatePayrollPeriodInput,
+  CreatePrizeInput,
   CreateSupplierInput,
+  CreateWarehouseAuditInput,
   DevolucionInput,
   DisbursePayrollInput,
   PaySupplierInput,
   PedidoInput,
+  PrizeStockMovementInput,
+  RedeemPrizeInput,
   RefundCustomerInput,
   RefundExpenseInput,
+  RefundSupplierInput,
   StockMovimientoInput,
   TransferCashInput,
   UpdateCashAccountInput,
+  UpdatePrizeInput,
 } from "./provider";
 
 export class IndexedDbDataProvider extends MockDataProvider {
@@ -98,6 +111,10 @@ export class IndexedDbDataProvider extends MockDataProvider {
       payrollPeriodos: this.payrollPeriodos,
       payrollDetalles: this.payrollDetalles,
       payrollAdelantos: this.payrollAdelantos,
+      premios: this.premios,
+      movimientosPremios: this.movimientosPremios,
+      canjesPremios: this.canjesPremios,
+      arqueosAlmacen: this.arqueosAlmacen,
     };
   }
 
@@ -158,6 +175,10 @@ export class IndexedDbDataProvider extends MockDataProvider {
             payrollPerDb,
             payrollDetDb,
             payrollAdvDb,
+            premiosDb,
+            movPremiosDb,
+            canjesPremiosDb,
+            arqueosAlmacenDb,
           ] = await Promise.all([
             listSynced<Customer>("cliente"),
             listSynced<Order>("pedido"),
@@ -179,10 +200,14 @@ export class IndexedDbDataProvider extends MockDataProvider {
             listSynced<PayrollPeriod>("nomina_periodo"),
             listSynced<PayrollDetail>("nomina_detalle"),
             listSynced<PayrollAdvance>("nomina_adelanto"),
+            listSynced<Prize>("premio"),
+            listSynced<PrizeStockMovement>("premio_stock"),
+            listSynced<PrizeRedemption>("canje_premio"),
+            listSynced<WarehouseAudit>("arqueo_almacen"),
           ]);
 
           if (customersDb.length > 0) this.clientes = customersDb;
-          if (ordersDb.length > 0) this.pedidos = ordersDb;
+          if (ordersDb.length > 0) this.pedidos = assignMissingOrderNumbers(ordersDb);
           if (paymentsDb.length > 0) this.cobros = paymentsDb;
           if (zonesDb.length > 0) this.zonas = zonesDb;
           if (productsDb.length > 0) this.productos = productsDb;
@@ -200,13 +225,39 @@ export class IndexedDbDataProvider extends MockDataProvider {
           if (payrollDetDb.length > 0) this.payrollDetalles = payrollDetDb;
           if (payrollAdvDb.length > 0) this.payrollAdelantos = payrollAdvDb;
 
+          // Idempotent backfill for browsers with previously populated IndexedDB (ADR-44)
+          if (premiosDb.length > 0) {
+            this.premios = premiosDb;
+          } else if (this.premios.length > 0) {
+            await Promise.all(this.premios.map((p) => putSynced("premio", p.id, p, p.version)));
+          }
+          if (movPremiosDb.length > 0) {
+            this.movimientosPremios = movPremiosDb;
+          } else if (this.movimientosPremios.length > 0) {
+            await Promise.all(
+              this.movimientosPremios.map((m) => putSynced("premio_stock", m.id, m, m.version)),
+            );
+          }
+          if (canjesPremiosDb.length > 0) {
+            this.canjesPremios = canjesPremiosDb;
+          }
+          if (arqueosAlmacenDb.length > 0) {
+            this.arqueosAlmacen = arqueosAlmacenDb;
+          }
+
           if (ratesDb.length > 0) {
-            db.tasas_cambio.length = 0;
-            db.tasas_cambio.push(...ratesDb.sort((a, b) => (a.fecha < b.fecha ? 1 : -1)));
+            setRuntimeRates(ratesDb);
           }
           if (configDb.length > 0) {
-            db.configuracion.length = 0;
-            db.configuracion.push(...configDb);
+            const existingKeys = new Set(configDb.map((c) => c.clave));
+            const missingSeedConfigs = db.configuracion.filter((c) => !existingKeys.has(c.clave));
+            if (missingSeedConfigs.length > 0) {
+              await Promise.all(
+                missingSeedConfigs.map((c) => putSynced("configuracion", c.id, c, 1)),
+              );
+              configDb.push(...missingSeedConfigs);
+            }
+            setRuntimeConfig(configDb);
           }
         }
 
@@ -347,13 +398,27 @@ export class IndexedDbDataProvider extends MockDataProvider {
     await this.ensureInitialized();
     const order = await super.cerrarPedidoManual(input);
     await this.syncAndEnqueue("pedido", "update", order, input);
+
+    if (typeof window !== "undefined") {
+      const customer = this.clientes.find((c) => c.id === order.cliente_id);
+      if (customer) {
+        await putSynced("cliente", customer.id, customer, customer.version).catch(() => {});
+      }
+    }
     return order;
   }
 
   override async updatePedido(id: string, patch: Partial<Order>): Promise<Order> {
     await this.ensureInitialized();
+    const prevHistCount = this.historial.length;
     const order = await super.updatePedido(id, patch);
     await this.syncAndEnqueue("pedido", "update", order, patch);
+    if (this.historial.length > prevHistCount) {
+      const newEntries = this.historial.slice(prevHistCount);
+      for (const entry of newEntries) {
+        await this.syncAndEnqueue("pedido_historial", "create", entry, entry);
+      }
+    }
     return order;
   }
 
@@ -540,6 +605,17 @@ export class IndexedDbDataProvider extends MockDataProvider {
     await this.ensureInitialized();
     const dev = await super.createDevolucion(input);
     await this.syncAndEnqueue("devolucion", "create", dev, input);
+
+    if (typeof window !== "undefined") {
+      const order = this.pedidos.find((p) => p.id === input.pedido_id);
+      if (order) {
+        await putSynced("pedido", order.id, order, order.version).catch(() => {});
+      }
+      const customer = this.clientes.find((c) => c.id === input.cliente_id);
+      if (customer) {
+        await putSynced("cliente", customer.id, customer, customer.version).catch(() => {});
+      }
+    }
     return dev;
   }
 
@@ -564,6 +640,12 @@ export class IndexedDbDataProvider extends MockDataProvider {
     const account = await super.updateCajaCuenta(id, patch);
     await this.syncAndEnqueue("caja_cuenta", "update", account, patch);
     return account;
+  }
+
+  override async deleteCajaCuenta(id: string): Promise<void> {
+    await this.ensureInitialized();
+    await super.deleteCajaCuenta(id);
+    await this.syncAndEnqueue("caja_cuenta", "delete", { id } as CashAccount, { id });
   }
 
   override async createCategoriaFlujo(input: CreateCategoryInput): Promise<CashCategory> {
@@ -594,6 +676,16 @@ export class IndexedDbDataProvider extends MockDataProvider {
     await this.ensureInitialized();
     const payable = await super.createCuentaPorPagar(input);
     await this.syncAndEnqueue("cuenta_por_pagar", "create", payable, input);
+    if (
+      input.caja_cuenta_id &&
+      (input.condicion_pago === "contado" || (input.inicial_usd ?? 0) > 0.01) &&
+      typeof window !== "undefined"
+    ) {
+      const mov = this.flujoCaja.find((m) => m.cuenta_por_pagar_id === payable.id);
+      if (mov) await putSynced("flujo_caja", mov.id, mov, 1).catch(() => {});
+      const pago = this.pagosProveedores.find((p) => p.cuenta_por_pagar_id === payable.id);
+      if (pago) await putSynced("pago_proveedor", pago.id, pago, 1).catch(() => {});
+    }
     return payable;
   }
 
@@ -601,6 +693,14 @@ export class IndexedDbDataProvider extends MockDataProvider {
     await this.ensureInitialized();
     const payment = await super.registrarAbonoProveedor(input);
     await this.syncAndEnqueue("pago_proveedor", "create", payment, input);
+    if (typeof window !== "undefined") {
+      const mov = this.flujoCaja.find((m) => m.id === payment.movimiento_flujo_id);
+      if (mov) await putSynced("flujo_caja", mov.id, mov, 1).catch(() => {});
+      const updatedPayable = this.cuentasPorPagar.find((c) => c.id === payment.cuenta_por_pagar_id);
+      if (updatedPayable) {
+        await putSynced("cuenta_por_pagar", updatedPayable.id, updatedPayable, 1).catch(() => {});
+      }
+    }
     return payment;
   }
 
@@ -613,6 +713,22 @@ export class IndexedDbDataProvider extends MockDataProvider {
       await putSynced("caja_cuenta", acc.id, acc, 1).catch(() => {});
     }
     return mov;
+  }
+
+  override async updateFlujoCajaMovimiento(
+    id: string,
+    patch: Partial<CashMovementInput>,
+  ): Promise<CashFlowMovement> {
+    await this.ensureInitialized();
+    const mov = await super.updateFlujoCajaMovimiento(id, patch);
+    await this.syncAndEnqueue("flujo_caja", "update", mov, { id, ...patch });
+    return mov;
+  }
+
+  override async deleteFlujoCajaMovimiento(id: string): Promise<void> {
+    await this.ensureInitialized();
+    await super.deleteFlujoCajaMovimiento(id);
+    await this.syncAndEnqueue("flujo_caja", "delete", { id } as unknown as CashFlowMovement, { id });
   }
 
   override async updateFlujoCajaEstado(
@@ -640,6 +756,13 @@ export class IndexedDbDataProvider extends MockDataProvider {
     return mov;
   }
 
+  override async registrarReembolsoProveedor(input: RefundSupplierInput): Promise<CashFlowMovement> {
+    await this.ensureInitialized();
+    const mov = await super.registrarReembolsoProveedor(input);
+    await this.syncAndEnqueue("flujo_caja", "create", mov, input);
+    return mov;
+  }
+
   override async registrarReembolsoGasto(input: RefundExpenseInput): Promise<CashFlowMovement> {
     await this.ensureInitialized();
     const mov = await super.registrarReembolsoGasto(input);
@@ -657,6 +780,18 @@ export class IndexedDbDataProvider extends MockDataProvider {
     return period;
   }
 
+  override async recalculatePayrollPeriod(
+    periodId: string,
+  ): Promise<{ period: PayrollPeriod; details: PayrollDetail[] }> {
+    await this.ensureInitialized();
+    const res = await super.recalculatePayrollPeriod(periodId);
+    await this.syncAndEnqueue("nomina_periodo", "update", res.period, { periodId });
+    for (const det of res.details) {
+      await putSynced("nomina_detalle", det.id, det, 1).catch(() => {});
+    }
+    return res;
+  }
+
   override async updatePayrollPeriod(
     id: string,
     patch: Partial<PayrollPeriod>,
@@ -667,6 +802,43 @@ export class IndexedDbDataProvider extends MockDataProvider {
     return period;
   }
 
+  override async deletePayrollPeriod(id: string): Promise<void> {
+    await this.ensureInitialized();
+    const result = await deletePayrollPeriodInState(this, id);
+    if (typeof window !== "undefined") {
+      try {
+        await removeSynced("nomina_periodo", id);
+        await enqueuePending({
+          id: generateUuid(),
+          entidad: "nomina_periodo",
+          accion: "delete",
+          registroId: id,
+          payload: { id },
+          version: 1,
+          timestamp: new Date().toISOString(),
+          intentos: 0,
+        });
+        for (const detId of result.deletedDetailIds) {
+          await removeSynced("nomina_detalle", detId).catch(() => {});
+        }
+        for (const movId of result.revertedMovementIds) {
+          await removeSynced("flujo_caja", movId).catch(() => {});
+        }
+        for (const accId of result.revertedAccountIds) {
+          const acc = this.cajas.find((c) => c.id === accId);
+          if (acc) {
+            await putSynced("caja_cuenta", acc.id, acc, 1).catch(() => {});
+          }
+        }
+        for (const adv of result.restoredAdvances) {
+          await putSynced("nomina_adelanto", adv.id, adv, 1).catch(() => {});
+        }
+      } catch (err) {
+        console.warn("[IndexedDbDataProvider] Failed to delete nomina_periodo offline:", err);
+      }
+    }
+  }
+
   override async updatePayrollDetail(
     id: string,
     patch: Partial<PayrollDetail>,
@@ -674,13 +846,32 @@ export class IndexedDbDataProvider extends MockDataProvider {
     await this.ensureInitialized();
     const detail = await super.updatePayrollDetail(id, patch);
     await this.syncAndEnqueue("nomina_detalle", "update", detail, patch);
+    const parentPeriod = this.payrollPeriodos.find((p) => p.id === detail.nomina_periodo_id);
+    if (parentPeriod) {
+      await putSynced("nomina_periodo", parentPeriod.id, parentPeriod, parentPeriod.version ?? 1).catch(
+        () => {},
+      );
+    }
     return detail;
   }
 
   override async createPayrollAdvance(input: CreatePayrollAdvanceInput): Promise<PayrollAdvance> {
     await this.ensureInitialized();
+    const prevFlowId = this.flujoCaja[0]?.id;
     const advance = await super.createPayrollAdvance(input);
     await this.syncAndEnqueue("nomina_adelanto", "create", advance, input);
+    if (advance.estado === "aprobado") {
+      const latestMov = this.flujoCaja[0];
+      if (latestMov && latestMov.id !== prevFlowId) {
+        await putSynced("flujo_caja", latestMov.id, latestMov, 1).catch(() => {});
+      }
+      if (advance.caja_origen_id) {
+        const updatedCaja = this.cajas.find((c) => c.id === advance.caja_origen_id);
+        if (updatedCaja) {
+          await putSynced("caja_cuenta", updatedCaja.id, updatedCaja, 1).catch(() => {});
+        }
+      }
+    }
     return advance;
   }
 
@@ -689,9 +880,50 @@ export class IndexedDbDataProvider extends MockDataProvider {
     patch: Partial<PayrollAdvance>,
   ): Promise<PayrollAdvance> {
     await this.ensureInitialized();
+    const prevCajaId = this.payrollAdelantos.find((a) => a.id === id)?.caja_origen_id;
     const advance = await super.updatePayrollAdvance(id, patch);
     await this.syncAndEnqueue("nomina_adelanto", "update", advance, patch);
+    if (advance.estado === "aprobado" || advance.estado === "descontado") {
+      if (advance.flujo_caja_movimiento_id) {
+        const mov = this.flujoCaja.find((m) => m.id === advance.flujo_caja_movimiento_id);
+        if (mov) {
+          await putSynced("flujo_caja", mov.id, mov, 1).catch(() => {});
+        }
+      }
+      const touchedCajaIds = new Set<string>();
+      if (prevCajaId) touchedCajaIds.add(prevCajaId);
+      if (advance.caja_origen_id) touchedCajaIds.add(advance.caja_origen_id);
+      for (const cajaId of touchedCajaIds) {
+        const updatedCaja = this.cajas.find((c) => c.id === cajaId);
+        if (updatedCaja) {
+          await putSynced("caja_cuenta", updatedCaja.id, updatedCaja, 1).catch(() => {});
+        }
+      }
+    }
     return advance;
+  }
+
+  override async deletePayrollAdvance(id: string): Promise<void> {
+    await this.ensureInitialized();
+    await super.deletePayrollAdvance(id);
+
+    if (typeof window !== "undefined") {
+      try {
+        await removeSynced("nomina_adelanto", id);
+        await enqueuePending({
+          id: generateUuid(),
+          entidad: "nomina_adelanto",
+          accion: "delete",
+          registroId: id,
+          payload: { id },
+          version: 1,
+          timestamp: new Date().toISOString(),
+          intentos: 0,
+        });
+      } catch (err) {
+        console.warn("[IndexedDbDataProvider] Failed to persist advance deletion offline:", err);
+      }
+    }
   }
 
   override async disbursePayroll(
@@ -701,14 +933,28 @@ export class IndexedDbDataProvider extends MockDataProvider {
     const res = await super.disbursePayroll(input);
     await this.syncAndEnqueue("nomina_periodo", "update", res.period, input);
     for (const mov of res.movements) {
-      await putSynced("flujo_caja", mov.id, mov, 1).catch(() => {});
+      await this.syncAndEnqueue("flujo_caja", "create", mov, mov);
+    }
+    if (input.cajaOrigenId) {
+      const updatedCaja = this.cajas.find((c) => c.id === input.cajaOrigenId);
+      if (updatedCaja) {
+        await putSynced("caja_cuenta", updatedCaja.id, updatedCaja, 1).catch(() => {});
+      }
+    }
+    if (res.period.estado === "pagada") {
+      for (const det of this.payrollDetalles.filter((d) => d.nomina_periodo_id === res.period.id)) {
+        await putSynced("nomina_detalle", det.id, det, 1).catch(() => {});
+      }
+      for (const adv of this.payrollAdelantos) {
+        await putSynced("nomina_adelanto", adv.id, adv, 1).catch(() => {});
+      }
     }
     return res;
   }
 
   override async updateProfileCompensation(
     profileId: string,
-    config: ProfileCompensationConfig,
+    config: ProfileCompensationConfig | null,
   ): Promise<Profile> {
     await this.ensureInitialized();
     const profile = await super.updateProfileCompensation(profileId, config);
@@ -749,9 +995,199 @@ export class IndexedDbDataProvider extends MockDataProvider {
     return rate;
   }
 
+  override async listPremios(): Promise<Prize[]> {
+    await this.ensureInitialized();
+    return super.listPremios();
+  }
+
+  override async createPremio(input: CreatePrizeInput): Promise<Prize> {
+    await this.ensureInitialized();
+    const prevMovCount = this.movimientosPremios.length;
+    const prize = await super.createPremio(input);
+    await this.syncAndEnqueue("premio", "create", prize, prize);
+    if (this.movimientosPremios.length > prevMovCount) {
+      const mov = this.movimientosPremios[this.movimientosPremios.length - 1];
+      await this.syncAndEnqueue("premio_stock", "create", mov, mov);
+    }
+    return prize;
+  }
+
+  override async updatePremio(id: string, patch: UpdatePrizeInput): Promise<Prize> {
+    await this.ensureInitialized();
+    const updated = await super.updatePremio(id, patch);
+    await this.syncAndEnqueue("premio", "update", updated, updated);
+    return updated;
+  }
+
+  override async deletePremio(id: string): Promise<void> {
+    await this.ensureInitialized();
+    await super.deletePremio(id);
+    const deleted = this.premios.find((p) => p.id === id);
+    if (deleted) {
+      await this.syncAndEnqueue("premio", "delete", deleted, deleted);
+    }
+  }
+
+  override async listMovimientosPremios(premioId?: string): Promise<PrizeStockMovement[]> {
+    await this.ensureInitialized();
+    return super.listMovimientosPremios(premioId);
+  }
+
+  override async registrarMovimientoPremio(
+    input: PrizeStockMovementInput,
+  ): Promise<PrizeStockMovement> {
+    await this.ensureInitialized();
+    const mov = await super.registrarMovimientoPremio(input);
+    const prize = this.premios.find((p) => p.id === input.premio_id);
+    if (prize) {
+      await this.syncAndEnqueue("premio", "update", prize, prize);
+    }
+    await this.syncAndEnqueue("premio_stock", "create", mov, mov);
+    return mov;
+  }
+
+  override async listCanjesPremios(pedidoId?: string): Promise<PrizeRedemption[]> {
+    await this.ensureInitialized();
+    return super.listCanjesPremios(pedidoId);
+  }
+
+  override async canjearPremioPedido(input: RedeemPrizeInput): Promise<PrizeRedemption> {
+    await this.ensureInitialized();
+    const prevMovCount = this.movimientosPremios.length;
+    const prevHistCount = this.historial.length;
+    const redemption = await super.canjearPremioPedido(input);
+    const prize = this.premios.find((p) => p.id === redemption.premio_id);
+    if (prize) {
+      await putSynced("premio", prize.id, prize, prize.version);
+    }
+    await this.syncAndEnqueue("canje_premio", "create", redemption, redemption);
+    if (this.movimientosPremios.length > prevMovCount) {
+      const mov = this.movimientosPremios[this.movimientosPremios.length - 1];
+      await putSynced("premio_stock", mov.id, mov, mov.version);
+    }
+    if (this.historial.length > prevHistCount) {
+      const hist = this.historial[this.historial.length - 1];
+      await this.syncAndEnqueue("pedido_historial", "create", hist, hist);
+    }
+    return redemption;
+  }
+
+  override async anularCanjePremio(
+    canjeId: string,
+    anuladoPor: string,
+    motivo: string,
+  ): Promise<PrizeRedemption> {
+    await this.ensureInitialized();
+    const prevMovCount = this.movimientosPremios.length;
+    const prevHistCount = this.historial.length;
+    const updated = await super.anularCanjePremio(canjeId, anuladoPor, motivo);
+    const prize = this.premios.find((p) => p.id === updated.premio_id);
+    if (prize) {
+      await putSynced("premio", prize.id, prize, prize.version);
+    }
+    await this.syncAndEnqueue("canje_premio", "update", updated, updated);
+    if (this.movimientosPremios.length > prevMovCount) {
+      const mov = this.movimientosPremios[this.movimientosPremios.length - 1];
+      await putSynced("premio_stock", mov.id, mov, mov.version);
+    }
+    if (this.historial.length > prevHistCount) {
+      const hist = this.historial[this.historial.length - 1];
+      await this.syncAndEnqueue("pedido_historial", "create", hist, hist);
+    }
+    return updated;
+  }
+
+  override async otorgarConcesionPremio(
+    pedidoId: string,
+    usuarioId: string,
+    motivo: string,
+  ): Promise<Order> {
+    await this.ensureInitialized();
+    const prevHistCount = this.historial.length;
+    const updated = await super.otorgarConcesionPremio(pedidoId, usuarioId, motivo);
+    await this.syncAndEnqueue("pedido", "update", updated, updated);
+    if (this.historial.length > prevHistCount) {
+      const hist = this.historial[this.historial.length - 1];
+      await this.syncAndEnqueue("pedido_historial", "create", hist, hist);
+    }
+    return updated;
+  }
+
+  override async revocarConcesionPremio(
+    pedidoId: string,
+    usuarioId: string,
+    motivo: string,
+  ): Promise<Order> {
+    await this.ensureInitialized();
+    const prevHistCount = this.historial.length;
+    const updated = await super.revocarConcesionPremio(pedidoId, usuarioId, motivo);
+    await this.syncAndEnqueue("pedido", "update", updated, updated);
+    if (this.historial.length > prevHistCount) {
+      const hist = this.historial[this.historial.length - 1];
+      await this.syncAndEnqueue("pedido_historial", "create", hist, hist);
+    }
+    return updated;
+  }
+
+  override async cambiarModalidadPremioPedido(
+    pedidoId: string,
+    conPremio: boolean,
+    usuarioId: string,
+    motivo?: string,
+    premioSolicitado?: { id: string; nombre: string } | null,
+  ): Promise<Order> {
+    await this.ensureInitialized();
+    const prevHistCount = this.historial.length;
+    const updated = await super.cambiarModalidadPremioPedido(
+      pedidoId,
+      conPremio,
+      usuarioId,
+      motivo,
+      premioSolicitado,
+    );
+    await this.syncAndEnqueue("pedido", "update", updated, updated);
+    if (updated.items) {
+      for (const item of updated.items) {
+        await this.syncAndEnqueue("pedido_detalle", "update", { ...item, version: updated.version }, item);
+      }
+    }
+    const cust = this.clientes.find((c) => c.id === updated.cliente_id);
+    if (cust) {
+      await this.syncAndEnqueue("cliente", "update", cust, cust);
+    }
+    if (this.historial.length > prevHistCount) {
+      const hist = this.historial[this.historial.length - 1];
+      await this.syncAndEnqueue("pedido_historial", "create", hist, hist);
+    }
+    return updated;
+  }
+
+  override async listArqueosAlmacen(supervisorId?: string): Promise<WarehouseAudit[]> {
+    await this.ensureInitialized();
+    return super.listArqueosAlmacen(supervisorId);
+  }
+
+  override async createArqueoAlmacen(input: CreateWarehouseAuditInput): Promise<WarehouseAudit> {
+    await this.ensureInitialized();
+    const record = await super.createArqueoAlmacen(input);
+    await this.syncAndEnqueue("arqueo_almacen", "create", record, record);
+    return record;
+  }
+
+  override async deleteArqueoAlmacen(id: string): Promise<void> {
+    await this.ensureInitialized();
+    await super.deleteArqueoAlmacen(id);
+    const updated = this.arqueosAlmacen.find((a) => a.id === id);
+    if (updated) {
+      await this.syncAndEnqueue("arqueo_almacen", "delete", updated, {
+        deleted_at: updated.deleted_at,
+      });
+    }
+  }
+
   async resetAndReseed(): Promise<void> {
     this.clientes = [...db.clientes];
-    this.pedidos = [...db.pedidos];
+    this.pedidos = assignMissingOrderNumbers([...db.pedidos]);
     this.cobros = [...db.cobros];
     this.zonas = [...db.zonas];
     this.productos = [...db.productos];
@@ -768,6 +1204,12 @@ export class IndexedDbDataProvider extends MockDataProvider {
     this.payrollPeriodos = [...(db.payroll_periodos ?? [])];
     this.payrollDetalles = [...(db.payroll_detalles ?? [])];
     this.payrollAdelantos = [...(db.payroll_adelantos ?? [])];
+    this.premios = [...(db.premios ?? [])];
+    this.movimientosPremios = [...(db.premios_stock_movimientos ?? [])];
+    this.canjesPremios = [...(db.canjes_premios ?? [])];
+    this.arqueosAlmacen = [];
+    setRuntimeConfig(db.configuracion);
+    setRuntimeRates(db.tasas_cambio);
 
     if (typeof window === "undefined" || typeof window.indexedDB === "undefined") {
       return;

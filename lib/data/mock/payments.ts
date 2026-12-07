@@ -107,6 +107,37 @@ export async function updateCobroInState(
   const ts = nowIso();
   const anterior = ctx.cobros[idx];
   const tasa = input.tasa_bcv > 0 ? input.tasa_bcv : anterior.tasa_aplicada;
+  const tasaUsdRef = ctx.tasaActual("USD");
+  const newMontoUsd = convertPaymentToUsd(input.monto, input.moneda, tasa, tasaUsdRef);
+
+  // Reconcile customer wallet (overpayment delta + saldo_a_favor spend delta), matching Postgres trigger
+  const ped = ctx.pedidos.find((p) => p.id === anterior.pedido_id);
+  const cliIdx = ctx.clientes.findIndex((c) => c.id === anterior.cliente_id);
+  if (ped && cliIdx !== -1) {
+    const netObligation = Math.max(0, ped.monto_total_usd - (ped.saldo_condonado_usd ?? 0));
+    const otherPaid = ctx.cobros
+      .filter((c) => c.pedido_id === ped.id && c.deleted_at === null && c.id !== anterior.id)
+      .reduce((sum, c) => sum + c.monto_usd, 0);
+    const paidBefore = roundCurrency(otherPaid + anterior.monto_usd);
+    const paidAfter = roundCurrency(otherPaid + newMontoUsd);
+    const overpayBefore = Math.max(0, roundCurrency(paidBefore - netObligation));
+    const overpayAfter = Math.max(0, roundCurrency(paidAfter - netObligation));
+    const spendBefore = anterior.metodo_pago === "saldo_a_favor" ? anterior.monto_usd : 0;
+    const spendAfter = input.metodo_pago === "saldo_a_favor" ? newMontoUsd : 0;
+    const walletDelta = roundCurrency((overpayAfter - overpayBefore) - (spendAfter - spendBefore));
+
+    if (walletDelta !== 0) {
+      const currentWallet = ctx.clientes[cliIdx].saldo_a_favor_usd ?? 0;
+      ctx.clientes[cliIdx] = {
+        ...ctx.clientes[cliIdx],
+        saldo_a_favor_usd: roundCurrency(Math.max(0, currentWallet + walletDelta)),
+        version: ctx.clientes[cliIdx].version + 1,
+        updated_at: ts,
+      };
+      dataCache.invalidate("clientes");
+    }
+  }
+
   const actualizado: Cobro = {
     ...anterior,
     monto: input.monto,
@@ -116,7 +147,7 @@ export async function updateCobroInState(
     banco_emisor: input.banco_emisor ?? null,
     fecha_cobro: input.fecha_cobro ?? anterior.fecha_cobro,
     tasa_aplicada: tasa,
-    monto_usd: convertPaymentToUsd(input.monto, input.moneda, tasa),
+    monto_usd: newMontoUsd,
     verificado: false,
     verificado_por: null,
     verificado_at: null,
@@ -188,15 +219,36 @@ export async function deleteCobroInState(ctx: MockStateContext, id: string): Pro
   if (idx === -1) throw new Error(`Cobro no encontrado: ${id}`);
   const ts = nowIso();
   const cobro = ctx.cobros[idx];
+
+  const ped = ctx.pedidos.find((p) => p.id === cobro.pedido_id);
+  const cliIdx = ctx.clientes.findIndex((c) => c.id === cobro.cliente_id);
+
+  const otherPaid = ctx.cobros
+    .filter((c) => c.pedido_id === cobro.pedido_id && c.deleted_at === null && c.id !== cobro.id)
+    .reduce((sum, c) => sum + c.monto_usd, 0);
+
   ctx.cobros[idx] = { ...cobro, deleted_at: ts, updated_at: ts };
 
-  if (cobro.metodo_pago === "saldo_a_favor") {
-    const cliIdx = ctx.clientes.findIndex((c) => c.id === cobro.cliente_id);
-    if (cliIdx !== -1) {
+  if (cliIdx !== -1) {
+    let walletDelta = 0;
+    if (ped) {
+      const netObligation = Math.max(0, ped.monto_total_usd - (ped.saldo_condonado_usd ?? 0));
+      const paidBefore = roundCurrency(otherPaid + cobro.monto_usd);
+      const paidAfter = roundCurrency(otherPaid);
+      const overpayBefore = Math.max(0, roundCurrency(paidBefore - netObligation));
+      const overpayAfter = Math.max(0, roundCurrency(paidAfter - netObligation));
+      walletDelta += overpayAfter - overpayBefore;
+    }
+    if (cobro.metodo_pago === "saldo_a_favor") {
+      walletDelta += cobro.monto_usd;
+    }
+    walletDelta = roundCurrency(walletDelta);
+
+    if (walletDelta !== 0) {
       const saldoBilletera = ctx.clientes[cliIdx].saldo_a_favor_usd ?? 0;
       ctx.clientes[cliIdx] = {
         ...ctx.clientes[cliIdx],
-        saldo_a_favor_usd: roundCurrency(saldoBilletera + cobro.monto_usd),
+        saldo_a_favor_usd: roundCurrency(Math.max(0, saldoBilletera + walletDelta)),
         version: ctx.clientes[cliIdx].version + 1,
         updated_at: ts,
       };

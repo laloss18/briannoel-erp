@@ -1,4 +1,5 @@
 import os from "node:os";
+import path from "node:path";
 import withSerwistInit from "@serwist/next";
 import type { NextConfig } from "next";
 
@@ -8,7 +9,7 @@ const withSerwist = withSerwistInit({
   disable: process.env.NODE_ENV === "development",
 });
 
-function detectarIpsLocales(): string[] {
+function detectLocalLanOrigins(): string[] {
   const ips = new Set<string>([
     "localhost",
     "127.0.0.1",
@@ -34,16 +35,16 @@ function detectarIpsLocales(): string[] {
 
   try {
     const interfaces = os.networkInterfaces();
-    for (const lista of Object.values(interfaces)) {
-      if (!lista) continue;
-      for (const info of lista) {
+    for (const entries of Object.values(interfaces)) {
+      if (!entries) continue;
+      for (const info of entries) {
         if (info.family === "IPv4" && !info.internal && info.address) {
           ips.add(info.address);
         }
       }
     }
   } catch {
-    // Ignorar en entornos sin acceso a interfaces de red
+    // Ignore in environments without network interface access
   }
 
   if (process.env.DEV_LAN_ORIGIN) {
@@ -74,7 +75,23 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
-  allowedDevOrigins: detectarIpsLocales(),
+  webpack(config) {
+    if (process.env.NEXT_PUBLIC_DATA_MODE === "supabase") {
+      const emptyProvider = path.join(process.cwd(), "lib/data/empty-provider.ts");
+      config.resolve = config.resolve ?? {};
+      config.resolve.alias = {
+        ...(config.resolve.alias ?? {}),
+        [path.join(process.cwd(), "lib/data/mock-provider")]: emptyProvider,
+        [path.join(process.cwd(), "lib/data/mock-provider.ts")]: emptyProvider,
+        [path.join(process.cwd(), "lib/data/offline-provider")]: emptyProvider,
+        [path.join(process.cwd(), "lib/data/offline-provider.ts")]: emptyProvider,
+        "@/lib/data/mock-provider": emptyProvider,
+        "@/lib/data/offline-provider": emptyProvider,
+      };
+    }
+    return config;
+  },
+  allowedDevOrigins: detectLocalLanOrigins(),
   async headers() {
     return [
       {

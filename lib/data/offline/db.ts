@@ -1,6 +1,12 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { MutationEntity, PendingMutation, SyncedRecord, BlobRecord } from "./types";
 
+interface MetaRecord {
+  key: string;
+  value: unknown;
+  updated_at: string;
+}
+
 interface BriannoelDB extends DBSchema {
   synced: {
     key: string;
@@ -22,10 +28,14 @@ interface BriannoelDB extends DBSchema {
     key: string;
     value: BlobRecord;
   };
+  meta: {
+    key: string;
+    value: MetaRecord;
+  };
 }
 
 const DB_NAME = "briannoel-erp-v1";
-const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<BriannoelDB>> | null = null;
 
@@ -51,6 +61,10 @@ export function getOfflineDB(): Promise<IDBPDatabase<BriannoelDB>> {
 
         if (!db.objectStoreNames.contains("blobs")) {
           db.createObjectStore("blobs", { keyPath: "id" });
+        }
+
+        if (!db.objectStoreNames.contains("meta")) {
+          db.createObjectStore("meta", { keyPath: "key" });
         }
       },
     });
@@ -103,10 +117,13 @@ export async function removeSynced(entidad: MutationEntity, id: string): Promise
   await db.delete("synced", buildKey(entidad, id));
 }
 
-export async function enqueuePending(mutation: PendingMutation): Promise<void> {
+export async function enqueuePending(
+  mutation: PendingMutation,
+  options?: { silent?: boolean },
+): Promise<void> {
   const db = await getOfflineDB();
   await db.put("pending", mutation);
-  if (typeof window !== "undefined") {
+  if (!options?.silent && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("offline-queue-changed"));
   }
 }
@@ -126,9 +143,56 @@ export async function dequeuePending(id: string): Promise<void> {
   }
 }
 
+export async function discardPendingMutation(id: string): Promise<void> {
+  await dequeuePending(id);
+}
+
 export async function countPending(): Promise<number> {
   const db = await getOfflineDB();
   return db.count("pending");
+}
+
+export async function getMeta<T = unknown>(key: string): Promise<T | null> {
+  const db = await getOfflineDB();
+  const record = await db.get("meta", key);
+  return record ? (record.value as T) : null;
+}
+
+export async function setMeta<T = unknown>(key: string, value: T): Promise<void> {
+  const db = await getOfflineDB();
+  await db.put("meta", {
+    key,
+    value,
+    updated_at: new Date().toISOString(),
+  });
+}
+
+export async function putBlobRecord(record: BlobRecord): Promise<void> {
+  const db = await getOfflineDB();
+  await db.put("blobs", record);
+}
+
+export async function getBlobRecord(id: string): Promise<BlobRecord | null> {
+  const db = await getOfflineDB();
+  const record = await db.get("blobs", id);
+  return record ?? null;
+}
+
+export async function listPendingBlobs(): Promise<BlobRecord[]> {
+  const db = await getOfflineDB();
+  const all = await db.getAll("blobs");
+  return all.filter((record) => !record.subido);
+}
+
+export async function markBlobUploaded(id: string, storagePath: string): Promise<void> {
+  const db = await getOfflineDB();
+  const existing = await db.get("blobs", id);
+  if (!existing) return;
+  await db.put("blobs", {
+    ...existing,
+    storagePath,
+    subido: true,
+  });
 }
 
 type SeedItem = { id: string; version?: number; updated_at?: string };
@@ -156,6 +220,10 @@ export interface SeedCollections {
   payrollPeriodos?: SeedItem[];
   payrollDetalles?: SeedItem[];
   payrollAdelantos?: SeedItem[];
+  premios?: SeedItem[];
+  movimientosPremios?: SeedItem[];
+  canjesPremios?: SeedItem[];
+  arqueosAlmacen?: SeedItem[];
 }
 
 export async function seedIfEmpty(seedData: SeedCollections): Promise<boolean> {
@@ -205,6 +273,10 @@ export async function seedIfEmpty(seedData: SeedCollections): Promise<boolean> {
   guardarLote("nomina_periodo", seedData.payrollPeriodos);
   guardarLote("nomina_detalle", seedData.payrollDetalles);
   guardarLote("nomina_adelanto", seedData.payrollAdelantos);
+  guardarLote("premio", seedData.premios);
+  guardarLote("premio_stock", seedData.movimientosPremios);
+  guardarLote("canje_premio", seedData.canjesPremios);
+  guardarLote("arqueo_almacen", seedData.arqueosAlmacen);
 
   await tx.done;
   return true;
@@ -212,11 +284,12 @@ export async function seedIfEmpty(seedData: SeedCollections): Promise<boolean> {
 
 export async function clearAllOfflineData(): Promise<void> {
   const db = await getOfflineDB();
-  const tx = db.transaction(["synced", "pending", "blobs"], "readwrite");
+  const tx = db.transaction(["synced", "pending", "blobs", "meta"], "readwrite");
   await Promise.all([
     tx.objectStore("synced").clear(),
     tx.objectStore("pending").clear(),
     tx.objectStore("blobs").clear(),
+    tx.objectStore("meta").clear(),
   ]);
   await tx.done;
 }

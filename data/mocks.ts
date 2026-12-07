@@ -1,3 +1,4 @@
+import { VENEZUELA_ESTADOS, VENEZUELA_MUNICIPIOS } from "@/lib/domain/venezuela-geo";
 import type {
   AccountPayable,
   CashAccount,
@@ -18,6 +19,9 @@ import type {
   ProfileCompensationConfig,
   Pedido,
   PedidoHistorial,
+  Prize,
+  PrizeRedemption,
+  PrizeStockMovement,
   Producto,
   Profile,
   Recompensa,
@@ -58,6 +62,7 @@ function createRng(seed = 42) {
 export const profiles: Profile[] = [
   { id: "00000000-0000-4000-8000-0000000000f1", role: "owner", name: "María Pérez", phone: "+584121112233", email: "maria.perez@briannoel.com", created_at: iso(200), updated_at: iso(10) },
   { id: "00000000-0000-4000-8000-0000000000f2", role: "admin", name: "Carlos Rodríguez", phone: "+584143334455", email: "carlos.rodriguez@briannoel.com", created_at: iso(200), updated_at: iso(20) },
+  { id: "00000000-0000-4000-8000-0000000000a1", role: "almacen", name: "Roberto Almacén", phone: "+584145550199", email: "almacen@briannoel.com", created_at: iso(200), updated_at: iso(5) },
   // Supervisores (4)
   { id: "00000000-0000-4000-8000-0000000000f3", role: "supervisor", name: "José García", phone: "+584245556677", email: "jose.garcia@briannoel.com", created_at: iso(200), updated_at: iso(5) },
   { id: "00000000-0000-4000-8000-0000000000f8", role: "supervisor", name: "Rafael Mendoza", phone: "+584126665544", email: "rafael.mendoza@briannoel.com", created_at: iso(200), updated_at: iso(6) },
@@ -112,9 +117,8 @@ function getDefaultCompensation(role: Role): ProfileCompensationConfig {
         baseSalaryUsd: 50,
         salesCommissionType: "none",
         salesCommissionValue: 0,
-        collectionsCommissionType: "hybrid",
+        collectionsCommissionType: "percentage",
         collectionsCommissionValue: 5.0,
-        collectionsDailyRateUsd: 10,
         bppBonusThreshold: 85,
         bppBonusUsd: 20,
       };
@@ -149,47 +153,8 @@ const COBRADOR6 = profiles[11].id;
 const PROMOTOR1 = profiles[12].id;
 const PROMOTOR2 = profiles[13].id;
 
-export const estados: Estado[] = [
-  { id: "00000000-0000-4000-8000-0000000000e1", nombre: "Carabobo", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000e2", nombre: "Aragua", created_at: iso(250), updated_at: iso(250) },
-];
-
-export const municipios: Municipio[] = [
-  // Carabobo
-  { id: "00000000-0000-4000-8000-0000000000m1", estado_id: estados[0].id, nombre: "Valencia", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000m2", estado_id: estados[0].id, nombre: "Naguanagua", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000m3", estado_id: estados[0].id, nombre: "San Diego", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000m6", estado_id: estados[0].id, nombre: "Bejuma", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000m7", estado_id: estados[0].id, nombre: "Carlos Arvelo (Güigüe)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000m8", estado_id: estados[0].id, nombre: "Diego Ibarra (Mariara)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000m9", estado_id: estados[0].id, nombre: "Guacara", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000ma1", estado_id: estados[0].id, nombre: "Juan José Mora (Morón)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000ma2", estado_id: estados[0].id, nombre: "Libertador (Tocuyito)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000ma3", estado_id: estados[0].id, nombre: "Los Guayos", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000ma4", estado_id: estados[0].id, nombre: "Miranda", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000ma5", estado_id: estados[0].id, nombre: "Montalbán", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000ma6", estado_id: estados[0].id, nombre: "Puerto Cabello", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000ma7", estado_id: estados[0].id, nombre: "San Joaquín", created_at: iso(250), updated_at: iso(250) },
-  // Aragua
-  { id: "00000000-0000-4000-8000-0000000000m4", estado_id: estados[1].id, nombre: "Girardot (Maracay)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000m5", estado_id: estados[1].id, nombre: "Santiago Mariño (Turmero)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000ma8", estado_id: estados[1].id, nombre: "Bolívar (San Mateo)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000ma9", estado_id: estados[1].id, nombre: "Camatagua", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mb1", estado_id: estados[1].id, nombre: "Francisco Linares Alcántara (Santa Rita)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mb2", estado_id: estados[1].id, nombre: "José Ángel Lamas (Santa Cruz)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mb3", estado_id: estados[1].id, nombre: "José Félix Ribas (La Victoria)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mb4", estado_id: estados[1].id, nombre: "José Rafael Revenga (El Consejo)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mb5", estado_id: estados[1].id, nombre: "Libertador (Palo Negro)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mb6", estado_id: estados[1].id, nombre: "Mario Briceño Iragorry (El Limón)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mb7", estado_id: estados[1].id, nombre: "Ocumare de la Costa de Oro", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mb8", estado_id: estados[1].id, nombre: "San Casimiro", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mb9", estado_id: estados[1].id, nombre: "San Sebastián", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mc1", estado_id: estados[1].id, nombre: "Santos Michelena (Las Tejerías)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mc2", estado_id: estados[1].id, nombre: "Sucre (Cagua)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mc3", estado_id: estados[1].id, nombre: "Tovar (Colonia Tovar)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mc4", estado_id: estados[1].id, nombre: "Urdaneta (Barbacoas)", created_at: iso(250), updated_at: iso(250) },
-  { id: "00000000-0000-4000-8000-0000000000mc5", estado_id: estados[1].id, nombre: "Zamora (Villa de Cura)", created_at: iso(250), updated_at: iso(250) },
-];
+export const estados: Estado[] = VENEZUELA_ESTADOS;
+export const municipios: Municipio[] = VENEZUELA_MUNICIPIOS;
 
 // 44 Zonas: 22 Carabobo + 22 Aragua (>20 por cada estado geográfico)
 export const zonas: Zona[] = [
@@ -649,6 +614,10 @@ export const devoluciones: Devolucion[] = [
     registrado_por: SUPERVISOR1,
     cantidad: 1,
     motivo: "dano",
+    tipo_resolucion: "dinero",
+    destino_dinero: "ajuste_deuda",
+    caja_cuenta_id: null,
+    notas: null,
     ajusta_stock: true,
     ajusta_deuda: true,
     monto_ajuste_usd: 2,
@@ -698,13 +667,15 @@ export const tasas_cambio: TasaCambio[] = [
 ];
 
 export const configuracion: Configuracion[] = [
-  { id: "00000000-0000-4000-8000-0000000000g1", clave: "precio_unitario_credito", valor: 2.0, descripcion: "Precio unitario (USD) de Galletas Trigo de Oro 90g a crédito", updated_by: OWNER, created_at: iso(200), updated_at: iso(15) },
+  { id: "00000000-0000-4000-8000-0000000000g1", clave: "precio_unitario_credito", valor: 1.4285, descripcion: "Precio unitario (USD) de Galletas Trigo de Oro 90g a crédito normal", updated_by: OWNER, created_at: iso(200), updated_at: iso(15) },
   { id: "00000000-0000-4000-8000-0000000000g4", clave: "precio_unitario_contado", valor: 1.75, descripcion: "Precio unitario (USD) a contado", updated_by: OWNER, created_at: iso(200), updated_at: iso(15) },
+  { id: "00000000-0000-4000-8000-0000000000ga", clave: "precio_unitario_premio", valor: 2.0, descripcion: "Precio unitario full (USD) para pedidos a crédito con opción a premio", updated_by: OWNER, created_at: iso(200), updated_at: iso(15) },
+  { id: "00000000-0000-4000-8000-0000000000gb", clave: "unidades_minimas_premio", valor: 42, descripcion: "Cantidad mínima de unidades por bloque para optar a premio en stock", updated_by: OWNER, created_at: iso(200), updated_at: iso(15) },
   { id: "00000000-0000-4000-8000-0000000000g5", clave: "iva_pct", valor: 16, descripcion: "IVA (%) aplicado al pedido", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
   { id: "00000000-0000-4000-8000-0000000000g6", clave: "recargo_mora_pct", valor: 16, descripcion: "Recargo único por mora (%) sobre el total de la factura sin recargo", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
   { id: "00000000-0000-4000-8000-0000000000g7", clave: "ventana_contado_dias", valor: 3, descripcion: "Días para pagar un pedido de contado antes de convertirse a crédito", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
   { id: "00000000-0000-4000-8000-0000000000g8", clave: "dias_mora", valor: 6, descripcion: "Días vencidos antes de aplicar el recargo único por mora", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
-  { id: "00000000-0000-4000-8000-0000000000g9", clave: "limite_credito_unidades", valor: 40, descripcion: "Unidades base para el límite de crédito inicial del cliente", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
+  { id: "00000000-0000-4000-8000-0000000000g9", clave: "limite_credito_unidades", valor: 42, descripcion: "Unidades base para el límite de crédito inicial del cliente", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
   { id: "00000000-0000-4000-8000-0000000000g2", clave: "descuento_usd_pct", valor: 10, descripcion: "Descuento % sugerido al pagar en USD efectivo", updated_by: OWNER, created_at: iso(200), updated_at: iso(30) },
   { id: "00000000-0000-4000-8000-0000000000g3", clave: "plazo_credito_default", valor: 15, descripcion: "Plazo de crédito por defecto en días", updated_by: OWNER, created_at: iso(200), updated_at: iso(60) },
 ];
@@ -779,7 +750,8 @@ export const productos: Producto[] = [
     sku: "GTO-90",
     descripcion: "Galletas dulces crujientes tradicionales de 90g.",
     precio_base_contado: 1.75,
-    precio_base_credito: 2.0,
+    precio_base_credito: 1.4285,
+    precio_base_credito_premio: 2.0,
     activo: true,
     version: 1,
     deleted_at: null,
@@ -793,6 +765,7 @@ export const productos: Producto[] = [
     descripcion: "Galletas dulces sabor chocolate de 90g.",
     precio_base_contado: 2.2,
     precio_base_credito: 2.2,
+    precio_base_credito_premio: 2.6,
     activo: true,
     version: 1,
     deleted_at: null,
@@ -806,6 +779,7 @@ export const productos: Producto[] = [
     descripcion: "Presentación familiar de galletas dulces 250g.",
     precio_base_contado: 3.5,
     precio_base_credito: 3.5,
+    precio_base_credito_premio: 4.0,
     activo: true,
     version: 1,
     deleted_at: null,
@@ -817,18 +791,19 @@ export const productos: Producto[] = [
 export const cajas_cuentas: CashAccount[] = [
   {
     id: "00000000-0000-4000-8000-00000000acc1",
-    nombre: "Caja Bóveda USD (Efectivo)",
+    nombre: "Cuenta Bóveda USD (Efectivo)",
     tipo: "efectivo_usd",
     moneda: "USD",
     saldo_actual_usd: 2450.0,
     saldo_actual_ves: 98000.0,
     activo: true,
+    es_predeterminada: true,
     created_at: iso(200),
     updated_at: iso(1),
   },
   {
     id: "00000000-0000-4000-8000-00000000acc2",
-    nombre: "Caja Ruta Efectivo Bs",
+    nombre: "Cuenta Ruta Efectivo Bs",
     tipo: "efectivo_ves",
     moneda: "VES",
     saldo_actual_usd: 280.0,
@@ -1133,7 +1108,7 @@ export const payroll_adelantos: PayrollAdvance[] = [
     aprobado_por: ADMIN,
     caja_origen_id: "00000000-0000-4000-8000-00000000acc1",
     nomina_periodo_id: null,
-    saldo_restante_usd: 0,
+    saldo_restante_usd: 35.0,
     created_at: iso(3),
     updated_at: iso(2),
   },
@@ -1147,7 +1122,7 @@ export const payroll_adelantos: PayrollAdvance[] = [
     aprobado_por: null,
     caja_origen_id: null,
     nomina_periodo_id: null,
-    saldo_restante_usd: 0,
+    saldo_restante_usd: 50.0,
     created_at: iso(1),
     updated_at: iso(1),
   },
@@ -1291,3 +1266,127 @@ export const payroll_detalles: PayrollDetail[] = [
     updated_at: iso(1),
   },
 ];
+
+// ==========================================
+// Catálogo e Inventario de Premios (ADR-44)
+// ==========================================
+
+export const premios: Prize[] = [
+  {
+    id: "00000000-0000-4000-8000-00000000prz1",
+    nombre: "Licuadora 2 Velocidades",
+    sku: "PRZ-LIC-01",
+    categoria: "Electrodomésticos",
+    descripcion: "Licuadora de vaso de vidrio 1.5L para canje por factura completa.",
+    costo_referencial_usd: 22.0,
+    stock_actual: 8,
+    activo: true,
+    version: 1,
+    deleted_at: null,
+    created_at: iso(60),
+    updated_at: iso(5),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000prz2",
+    nombre: "Cafetera Eléctrica 6 Tazas",
+    sku: "PRZ-CAF-02",
+    categoria: "Electrodomésticos",
+    descripcion: "Cafetera compacta con filtro permanente lavable.",
+    costo_referencial_usd: 18.5,
+    stock_actual: 12,
+    activo: true,
+    version: 1,
+    deleted_at: null,
+    created_at: iso(55),
+    updated_at: iso(4),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000prz3",
+    nombre: "Plancha a Vapor",
+    sku: "PRZ-PLA-03",
+    categoria: "Hogar",
+    descripcion: "Plancha doméstica con suela antiadherente.",
+    costo_referencial_usd: 16.0,
+    stock_actual: 10,
+    activo: true,
+    version: 1,
+    deleted_at: null,
+    created_at: iso(50),
+    updated_at: iso(3),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000prz4",
+    nombre: "Juego de Ollas 4 Piezas",
+    sku: "PRZ-OLL-04",
+    categoria: "Cocina",
+    descripcion: "Set de ollas de aluminio anodizado con tapas de vidrio.",
+    costo_referencial_usd: 24.0,
+    stock_actual: 5,
+    activo: true,
+    version: 1,
+    deleted_at: null,
+    created_at: iso(45),
+    updated_at: iso(2),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000prz5",
+    nombre: "Ventilador de Mesa 12\"",
+    sku: "PRZ-VEN-05",
+    categoria: "Hogar",
+    descripcion: "Ventilador oscilante de 3 velocidades.",
+    costo_referencial_usd: 20.0,
+    stock_actual: 6,
+    activo: true,
+    version: 1,
+    deleted_at: null,
+    created_at: iso(40),
+    updated_at: iso(1),
+  },
+];
+
+export const premios_stock_movimientos: PrizeStockMovement[] = [
+  {
+    id: "00000000-0000-4000-8000-00000000pmv1",
+    premio_id: "00000000-0000-4000-8000-00000000prz1",
+    tipo_movimiento: "entrada",
+    cantidad: 8,
+    pedido_id: null,
+    canje_id: null,
+    registrado_por: OWNER,
+    notas: "Compra inicial de lote de premios",
+    version: 1,
+    deleted_at: null,
+    created_at: iso(60),
+    updated_at: iso(60),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000pmv2",
+    premio_id: "00000000-0000-4000-8000-00000000prz2",
+    tipo_movimiento: "entrada",
+    cantidad: 12,
+    pedido_id: null,
+    canje_id: null,
+    registrado_por: OWNER,
+    notas: "Compra inicial de lote de premios",
+    version: 1,
+    deleted_at: null,
+    created_at: iso(55),
+    updated_at: iso(55),
+  },
+  {
+    id: "00000000-0000-4000-8000-00000000pmv3",
+    premio_id: "00000000-0000-4000-8000-00000000prz3",
+    tipo_movimiento: "entrada",
+    cantidad: 10,
+    pedido_id: null,
+    canje_id: null,
+    registrado_por: OWNER,
+    notas: "Compra inicial de lote de premios",
+    version: 1,
+    deleted_at: null,
+    created_at: iso(50),
+    updated_at: iso(50),
+  },
+];
+
+export const canjes_premios: PrizeRedemption[] = [];

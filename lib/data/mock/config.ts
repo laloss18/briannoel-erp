@@ -1,16 +1,23 @@
-import * as db from "@/data/mocks";
 import { setStoredExchangeRate } from "@/lib/domain/exchange-rate";
-import { dataCache } from "../cache";
-import type {
-  Configuracion,
-  Estado,
-  Municipio,
-  Producto,
-  Profile,
-  Role,
-  TasaCambio,
-  Zona,
+import {
+  getLatestRuntimeRate,
+  getRuntimeConfigRows,
+  prependRuntimeRate,
+  upsertRuntimeConfigRow,
+} from "@/lib/domain/runtime-store";
+import { generateUuid } from "@/lib/utils/uuid";
+import {
+  roundUnitPrice,
+  type Configuracion,
+  type Estado,
+  type Municipio,
+  type Producto,
+  type Profile,
+  type Role,
+  type TasaCambio,
+  type Zona,
 } from "@/types";
+import { dataCache } from "../cache";
 import type { CreateUsuarioInput } from "../provider";
 import { type MockStateContext, newId, nowIso } from "./state";
 
@@ -46,7 +53,7 @@ export async function createUsuarioInState(
   input: CreateUsuarioInput,
 ): Promise<Profile> {
   const ts = nowIso();
-  const perfil: Profile = {
+  const profile: Profile = {
     id: newId(),
     role: input.role,
     name: input.nombre,
@@ -55,17 +62,17 @@ export async function createUsuarioInState(
     created_at: ts,
     updated_at: ts,
   };
-  ctx.profiles.push(perfil);
+  ctx.profiles.push(profile);
   dataCache.invalidate("profiles");
-  return perfil;
+  return profile;
 }
 
-export async function listEstadosFromMocks(): Promise<Estado[]> {
-  return dataCache.fetchOr("estados", async () => [...db.estados]);
+export async function listEstadosInState(ctx: MockStateContext): Promise<Estado[]> {
+  return dataCache.fetchOr("estados", async () => [...(ctx.estados ?? [])]);
 }
 
-export async function listMunicipiosFromMocks(): Promise<Municipio[]> {
-  return dataCache.fetchOr("municipios", async () => [...db.municipios]);
+export async function listMunicipiosInState(ctx: MockStateContext): Promise<Municipio[]> {
+  return dataCache.fetchOr("municipios", async () => [...(ctx.municipios ?? [])]);
 }
 
 export async function listZonasInState(ctx: MockStateContext): Promise<Zona[]> {
@@ -77,11 +84,11 @@ export async function createZonaInState(
   input: { municipio_id: string | null; nombre: string },
 ): Promise<Zona> {
   const ts = nowIso();
-  const existente = ctx.zonas.find(
+  const existing = ctx.zonas.find(
     (z) => z.municipio_id === input.municipio_id && z.nombre.toLowerCase() === input.nombre.toLowerCase(),
   );
-  if (existente) return existente;
-  const zona: Zona = {
+  if (existing) return existing;
+  const zone: Zona = {
     id: newId(),
     municipio_id: input.municipio_id,
     nombre: input.nombre,
@@ -89,9 +96,9 @@ export async function createZonaInState(
     created_at: ts,
     updated_at: ts,
   };
-  ctx.zonas.push(zona);
+  ctx.zonas.push(zone);
   dataCache.invalidate("zonas");
-  return zona;
+  return zone;
 }
 
 export async function updateZonaInState(
@@ -102,16 +109,16 @@ export async function updateZonaInState(
   const idx = ctx.zonas.findIndex((z) => z.id === id);
   if (idx === -1) throw new Error("Zona no encontrada");
   const ts = nowIso();
-  const actual = ctx.zonas[idx];
-  const actualizada: Zona = {
-    ...actual,
-    nombre: patch.nombre !== undefined ? patch.nombre.trim() : actual.nombre,
-    municipio_id: patch.municipio_id !== undefined ? patch.municipio_id : actual.municipio_id,
+  const current = ctx.zonas[idx];
+  const updated: Zona = {
+    ...current,
+    nombre: patch.nombre !== undefined ? patch.nombre.trim() : current.nombre,
+    municipio_id: patch.municipio_id !== undefined ? patch.municipio_id : current.municipio_id,
     updated_at: ts,
   };
-  ctx.zonas[idx] = actualizada;
+  ctx.zonas[idx] = updated;
   dataCache.invalidate("zonas");
-  return actualizada;
+  return updated;
 }
 
 export async function deleteZonaInState(ctx: MockStateContext, id: string): Promise<void> {
@@ -137,17 +144,23 @@ export async function createProductoInState(
   input: Omit<Producto, "id" | "created_at" | "updated_at" | "version" | "deleted_at">,
 ): Promise<Producto> {
   const ts = nowIso();
-  const nuevo: Producto = {
+  const created: Producto = {
     ...input,
+    precio_base_contado: roundUnitPrice(input.precio_base_contado),
+    precio_base_credito: roundUnitPrice(input.precio_base_credito),
+    precio_base_credito_premio:
+      input.precio_base_credito_premio !== undefined
+        ? roundUnitPrice(input.precio_base_credito_premio)
+        : undefined,
     id: newId(),
     version: 1,
     deleted_at: null,
     created_at: ts,
     updated_at: ts,
   };
-  ctx.productos.push(nuevo);
+  ctx.productos.push(created);
   dataCache.invalidate("productos");
-  return { ...nuevo };
+  return { ...created };
 }
 
 export async function updateProductoInState(
@@ -158,9 +171,21 @@ export async function updateProductoInState(
   const idx = ctx.productos.findIndex((item) => item.id === id);
   if (idx === -1) throw new Error("Producto no encontrado");
   const ts = nowIso();
+  const normalizedPatch: Partial<Producto> = {
+    ...patch,
+    ...(patch.precio_base_contado !== undefined
+      ? { precio_base_contado: roundUnitPrice(patch.precio_base_contado) }
+      : {}),
+    ...(patch.precio_base_credito !== undefined
+      ? { precio_base_credito: roundUnitPrice(patch.precio_base_credito) }
+      : {}),
+    ...(patch.precio_base_credito_premio !== undefined
+      ? { precio_base_credito_premio: roundUnitPrice(patch.precio_base_credito_premio) }
+      : {}),
+  };
   ctx.productos[idx] = {
     ...ctx.productos[idx],
-    ...patch,
+    ...normalizedPatch,
     updated_at: ts,
     version: ctx.productos[idx].version + 1,
   };
@@ -182,66 +207,56 @@ export async function deleteProductoInState(ctx: MockStateContext, id: string): 
 }
 
 export async function getTasaActualFromState(divisa: "USD" | "EUR" = "USD"): Promise<TasaCambio | null> {
-  return dataCache.fetchOr(`tasa:actual:${divisa}`, async () => {
-    const ordenadas = [...db.tasas_cambio]
-      .filter((t) => (t.moneda_origen ?? "USD") === divisa)
-      .sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
-    return ordenadas[0] ?? null;
-  });
+  return dataCache.fetchOr(`tasa:actual:${divisa}`, async () => getLatestRuntimeRate(divisa));
 }
 
-export async function createTasaInMocks(input: {
+export async function createTasaInRuntime(input: {
   tasa: number;
   moneda_origen?: "USD" | "EUR";
   fuente?: "BCV" | "manual";
 }): Promise<TasaCambio> {
-  const ahora = new Date().toISOString();
-  const divisa = input.moneda_origen ?? "USD";
-  const nueva: TasaCambio = {
-    id: `tasa-${Date.now()}`,
-    fecha: ahora.slice(0, 10),
-    moneda_origen: divisa,
+  const now = new Date().toISOString();
+  const currency = input.moneda_origen ?? "USD";
+  const created: TasaCambio = {
+    id: generateUuid(),
+    fecha: now.slice(0, 10),
+    moneda_origen: currency,
     moneda_destino: "VES",
     tasa: input.tasa,
     fuente: (input.fuente ?? "BCV") as "BCV" | "manual",
-    created_at: ahora,
+    created_at: now,
   };
-  db.tasas_cambio.unshift(nueva);
+  prependRuntimeRate(created);
   dataCache.clear();
   if (typeof window !== "undefined") {
-    setStoredExchangeRate(nueva.tasa, divisa);
-    window.dispatchEvent(new CustomEvent("tasa:actualizada", { detail: nueva }));
+    setStoredExchangeRate(created.tasa, currency);
+    window.dispatchEvent(new CustomEvent("tasa:actualizada", { detail: created }));
   }
-  return nueva;
+  return created;
 }
 
-export async function getConfigFromMocks(): Promise<Configuracion[]> {
-  return dataCache.fetchOr("config", async () => [...db.configuracion]);
+export async function getConfigFromRuntime(): Promise<Configuracion[]> {
+  return dataCache.fetchOr("config", async () => getRuntimeConfigRows());
 }
 
-export async function updateConfigClaveInMocks(
+export async function updateConfigClaveInRuntime(
   clave: string,
   valor: number | string | boolean,
 ): Promise<Configuracion> {
-  const ahora = new Date().toISOString();
-  let row = db.configuracion.find((c) => c.clave === clave);
-  if (row) {
-    row.valor = valor;
-    row.updated_at = ahora;
-    row.updated_by = null;
-  } else {
-    const nueva: Configuracion = {
-      id: `cfg-${Date.now()}`,
-      clave,
-      valor,
-      descripcion: null,
-      updated_by: null,
-      created_at: ahora,
-      updated_at: ahora,
-    };
-    db.configuracion.push(nueva);
-    row = nueva;
-  }
+  const now = new Date().toISOString();
+  const existing = getRuntimeConfigRows().find((c) => c.clave === clave);
+  const row: Configuracion = existing
+    ? { ...existing, valor, updated_at: now, updated_by: null }
+    : {
+        id: generateUuid(),
+        clave,
+        valor,
+        descripcion: null,
+        updated_by: null,
+        created_at: now,
+        updated_at: now,
+      };
+  upsertRuntimeConfigRow(row);
   dataCache.clear();
   return row;
 }

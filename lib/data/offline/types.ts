@@ -1,6 +1,8 @@
 export type MutationEntity =
   | "cliente"
   | "pedido"
+  | "pedido_detalle"
+  | "pedido_historial"
   | "cobro"
   | "zona"
   | "producto"
@@ -20,7 +22,11 @@ export type MutationEntity =
   | "pago_proveedor"
   | "nomina_periodo"
   | "nomina_detalle"
-  | "nomina_adelanto";
+  | "nomina_adelanto"
+  | "premio"
+  | "premio_stock"
+  | "canje_premio"
+  | "arqueo_almacen";
 
 export type MutationAction = "create" | "update" | "delete";
 
@@ -51,4 +57,9 @@ export interface BlobRecord {
   mimeType: string;
   tamano: number;
   creado_en: string;
+  entidad?: MutationEntity;
+  registroId?: string;
+  campo?: string;
+  storagePath?: string;
+  subido?: boolean;
 }

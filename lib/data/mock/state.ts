@@ -1,5 +1,8 @@
-import * as db from "@/data/mocks";
-import { buildAppConfig, type AppConfig } from "@/lib/domain/config";
+import type { AppConfig } from "@/lib/domain/config";
+import {
+  getRuntimeAppConfig,
+  getRuntimeExchangeRate,
+} from "@/lib/domain/runtime-store";
 import { generateUuid } from "@/lib/utils/uuid";
 import type {
   AccountPayable,
@@ -9,12 +12,17 @@ import type {
   Cliente,
   Cobro,
   Devolucion,
+  Estado,
   EstadoPedido,
+  Municipio,
   PayrollAdvance,
   PayrollDetail,
   PayrollPeriod,
   Pedido,
   PedidoHistorial,
+  Prize,
+  PrizeRedemption,
+  PrizeStockMovement,
   Producto,
   Profile,
   StockVehiculo,
@@ -22,6 +30,7 @@ import type {
   SupplierPayment,
   TipoVenta,
   VisitaProgramada,
+  WarehouseAudit,
   Zona,
 } from "@/types";
 import { DEFAULT_PRODUCT_NAME } from "@/types";
@@ -31,9 +40,6 @@ export const nowIso = () => new Date().toISOString();
 export const newId = () => generateUuid();
 
 export const DIAS_CREDITO_DEFAULT = 15;
-export const PRODUCTOR_DEFAULT =
-  db.profiles.find((p) => p.role === "promotor")?.id ?? db.profiles[12].id;
-export const SUPERVISOR_DEFAULT = db.profiles[2].id;
 
 export interface MockStateContext {
   clientes: Cliente[];
@@ -45,6 +51,8 @@ export interface MockStateContext {
   stock: StockVehiculo[];
   profiles: Profile[];
   zonas: Zona[];
+  estados?: Estado[];
+  municipios?: Municipio[];
   productos: Producto[];
   cajas: CashAccount[];
   flujoCaja: CashFlowMovement[];
@@ -55,11 +63,33 @@ export interface MockStateContext {
   payrollPeriodos: PayrollPeriod[];
   payrollDetalles: PayrollDetail[];
   payrollAdelantos: PayrollAdvance[];
+  premios: Prize[];
+  movimientosPremios: PrizeStockMovement[];
+  canjesPremios: PrizeRedemption[];
+  arqueosAlmacen: WarehouseAudit[];
   tasaActual(divisa?: "USD" | "EUR"): number;
 }
 
+/** Resolves a fallback promoter ID from active runtime profiles. */
+export function resolveDefaultPromoterId(ctx: MockStateContext): string {
+  return (
+    ctx.profiles.find((p) => p.role === "promotor")?.id ??
+    ctx.profiles[0]?.id ??
+    "00000000-0000-4000-8000-000000000000"
+  );
+}
+
+/** Resolves a fallback supervisor ID from active runtime profiles. */
+export function resolveDefaultSupervisorId(ctx: MockStateContext): string {
+  return (
+    ctx.profiles.find((p) => p.role === "supervisor")?.id ??
+    ctx.profiles[0]?.id ??
+    "00000000-0000-4000-8000-000000000000"
+  );
+}
+
 export function getAppConfig(): AppConfig {
-  return buildAppConfig(db.configuracion);
+  return getRuntimeAppConfig();
 }
 
 export function getPrecioUsd(tipo: TipoVenta): number {
@@ -71,11 +101,8 @@ export function getPlazoDefault(): number {
   return getAppConfig().plazoCreditoDefault || DIAS_CREDITO_DEFAULT;
 }
 
-export function getTasaActualFromMocks(divisa: "USD" | "EUR" = "USD"): number {
-  const ordenadas = [...db.tasas_cambio]
-    .filter((t) => (t.moneda_origen ?? "USD") === divisa)
-    .sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
-  return ordenadas[0]?.tasa ?? (divisa === "EUR" ? 46.2 : 42.5);
+export function getTasaActualFromRuntime(divisa: "USD" | "EUR" = "USD"): number {
+  return getRuntimeExchangeRate(divisa);
 }
 
 export function registrarHistorialInState(
@@ -109,6 +136,8 @@ export function pushStockInState(
     tipo_movimiento: input.tipo_movimiento,
     cantidad: input.cantidad,
     pedido_id: input.pedido_id ?? null,
+    premio_id: input.premio_id ?? null,
+    destinatario_tipo: input.destinatario_tipo ?? null,
     notas: input.notas ?? null,
     version: 1,
     deleted_at: null,

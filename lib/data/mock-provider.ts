@@ -1,4 +1,9 @@
 import * as db from "@/data/mocks";
+import {
+  setRuntimeConfig,
+  setRuntimeRates,
+} from "@/lib/domain/runtime-store";
+import { assignMissingOrderNumbers } from "@/lib/domain/orders";
 import { dataCache } from "./cache";
 import type {
   AccountPayable,
@@ -17,6 +22,9 @@ import type {
   PayrollPeriod,
   Pedido,
   PedidoHistorial,
+  Prize,
+  PrizeRedemption,
+  PrizeStockMovement,
   Producto,
   Profile,
   ProfileCompensationConfig,
@@ -26,6 +34,7 @@ import type {
   SupplierPayment,
   TasaCambio,
   VisitaProgramada,
+  WarehouseAudit,
   Zona,
 } from "@/types";
 import type {
@@ -40,19 +49,25 @@ import type {
   CreatePayableInput,
   CreatePayrollAdvanceInput,
   CreatePayrollPeriodInput,
+  CreatePrizeInput,
   CreateSupplierInput,
   CreateUsuarioInput,
+  CreateWarehouseAuditInput,
   DataProvider,
   DevolucionInput,
   DisbursePayrollInput,
   PaySupplierInput,
   PedidoInput,
+  PrizeStockMovementInput,
+  RedeemPrizeInput,
   RefundCustomerInput,
   RefundExpenseInput,
+  RefundSupplierInput,
   StockMovimientoInput,
   SyncResult,
   TransferCashInput,
   UpdateCashAccountInput,
+  UpdatePrizeInput,
 } from "./provider";
 import {
   createCajaCuentaInState,
@@ -60,6 +75,8 @@ import {
   createCuentaPorPagarInState,
   createFlujoCajaMovimientoInState,
   createProveedorInState,
+  deleteCajaCuentaInState,
+  deleteFlujoCajaMovimientoInState,
   listCajasCuentasInState,
   listCategoriasFlujoInState,
   listCuentasPorPagarInState,
@@ -69,28 +86,30 @@ import {
   registrarAbonoProveedorInState,
   registrarReembolsoClienteInState,
   registrarReembolsoGastoInState,
+  registrarReembolsoProveedorInState,
   transferirEntreCajasInState,
   updateCajaCuentaInState,
   updateCategoriaFlujoInState,
   updateFlujoCajaEstadoInState,
+  updateFlujoCajaMovimientoInState,
 } from "./mock/cashflow";
 import {
   createProductoInState,
-  createTasaInMocks,
+  createTasaInRuntime,
   createUsuarioInState,
   createZonaInState,
   deleteProductoInState,
   deleteZonaInState,
-  getConfigFromMocks,
+  getConfigFromRuntime,
   getPerfilInState,
   getProductoInState,
   getTasaActualFromState,
-  listEstadosFromMocks,
-  listMunicipiosFromMocks,
+  listEstadosInState,
+  listMunicipiosInState,
   listProductosInState,
   listProfilesInState,
   listZonasInState,
-  updateConfigClaveInMocks,
+  updateConfigClaveInRuntime,
   updatePerfilInState,
   updateProductoInState,
   updateZonaInState,
@@ -122,22 +141,42 @@ import {
 import {
   createPayrollAdvanceInState,
   createPayrollPeriodInState,
+  deletePayrollAdvanceInState,
+  deletePayrollPeriodInState,
   disbursePayrollInState,
   getPayrollPeriodInState,
   listPayrollAdvancesInState,
   listPayrollDetailsInState,
   listPayrollPeriodsInState,
+  recalculatePayrollPeriodInState,
   updatePayrollAdvanceInState,
   updatePayrollDetailInState,
   updatePayrollPeriodInState,
   updateProfileCompensationInState,
 } from "./mock/payroll";
-import { getTasaActualFromMocks, type MockStateContext } from "./mock/state";
 import {
+  anularCanjePremioInState,
+  cambiarModalidadPremioPedidoInState,
+  canjearPremioPedidoInState,
+  createPremioInState,
+  deletePremioInState,
+  listCanjesPremiosInState,
+  listMovimientosPremiosInState,
+  listPremiosInState,
+  otorgarConcesionPremioInState,
+  registrarMovimientoPremioInState,
+  revocarConcesionPremioInState,
+  updatePremioInState,
+} from "./mock/prizes";
+import { getTasaActualFromRuntime, type MockStateContext } from "./mock/state";
+import {
+  createArqueoAlmacenInState,
   createDevolucionInState,
   createStockMovimientoInState,
   createVisitaInState,
+  deleteArqueoAlmacenInState,
   deleteStockMovimientoInState,
+  listArqueosAlmacenInState,
   listDevolucionesInState,
   listStockInState,
   listVisitasInState,
@@ -146,7 +185,7 @@ import {
 
 export class MockDataProvider implements DataProvider, MockStateContext {
   clientes: Cliente[] = [...db.clientes];
-  pedidos: Pedido[] = [...db.pedidos];
+  pedidos: Pedido[] = assignMissingOrderNumbers([...db.pedidos]);
   cobros: Cobro[] = [...db.cobros];
   visitas: VisitaProgramada[] = [...db.visitas_programadas];
   devoluciones: Devolucion[] = [...db.devoluciones];
@@ -154,6 +193,8 @@ export class MockDataProvider implements DataProvider, MockStateContext {
   stock: StockVehiculo[] = [...db.stock_vehiculo];
   profiles: Profile[] = [...db.profiles];
   zonas: Zona[] = [...db.zonas];
+  estados: Estado[] = [...db.estados];
+  municipios: Municipio[] = [...db.municipios];
   productos: Producto[] = [...(db.productos ?? [])];
   cajas: CashAccount[] = [...(db.cajas_cuentas ?? [])];
   flujoCaja: CashFlowMovement[] = [...(db.flujo_caja_movimientos ?? [])];
@@ -164,13 +205,19 @@ export class MockDataProvider implements DataProvider, MockStateContext {
   payrollPeriodos: PayrollPeriod[] = [...(db.payroll_periodos ?? [])];
   payrollDetalles: PayrollDetail[] = [...(db.payroll_detalles ?? [])];
   payrollAdelantos: PayrollAdvance[] = [...(db.payroll_adelantos ?? [])];
+  premios: Prize[] = [...(db.premios ?? [])];
+  movimientosPremios: PrizeStockMovement[] = [...(db.premios_stock_movimientos ?? [])];
+  canjesPremios: PrizeRedemption[] = [...(db.canjes_premios ?? [])];
+  arqueosAlmacen: WarehouseAudit[] = [];
 
   constructor() {
+    setRuntimeConfig(db.configuracion);
+    setRuntimeRates(db.tasas_cambio);
     dataCache.clear();
   }
 
   tasaActual(divisa: "USD" | "EUR" = "USD"): number {
-    return getTasaActualFromMocks(divisa);
+    return getTasaActualFromRuntime(divisa);
   }
 
   async getPerfil(userId: string) {
@@ -193,11 +240,11 @@ export class MockDataProvider implements DataProvider, MockStateContext {
   }
 
   async listEstados(): Promise<Estado[]> {
-    return listEstadosFromMocks();
+    return listEstadosInState(this);
   }
 
   async listMunicipios(): Promise<Municipio[]> {
-    return listMunicipiosFromMocks();
+    return listMunicipiosInState(this);
   }
 
   async listZonas() {
@@ -383,18 +430,18 @@ export class MockDataProvider implements DataProvider, MockStateContext {
     moneda_origen?: "USD" | "EUR";
     fuente?: "BCV" | "manual";
   }): Promise<TasaCambio> {
-    return createTasaInMocks(input);
+    return createTasaInRuntime(input);
   }
 
   async getConfig() {
-    return getConfigFromMocks();
+    return getConfigFromRuntime();
   }
 
   async updateConfigClave(
     clave: string,
     valor: number | string | boolean,
   ): Promise<Configuracion> {
-    return updateConfigClaveInMocks(clave, valor);
+    return updateConfigClaveInRuntime(clave, valor);
   }
 
   async listCajasCuentas(): Promise<CashAccount[]> {
@@ -407,6 +454,10 @@ export class MockDataProvider implements DataProvider, MockStateContext {
 
   async updateCajaCuenta(id: string, patch: UpdateCashAccountInput): Promise<CashAccount> {
     return updateCajaCuentaInState(this, id, patch);
+  }
+
+  async deleteCajaCuenta(id: string): Promise<void> {
+    return deleteCajaCuentaInState(this, id);
   }
 
   async listCategoriasFlujo(): Promise<CashCategory[]> {
@@ -452,6 +503,10 @@ export class MockDataProvider implements DataProvider, MockStateContext {
     return registrarReembolsoClienteInState(this, input);
   }
 
+  async registrarReembolsoProveedor(input: RefundSupplierInput): Promise<CashFlowMovement> {
+    return registrarReembolsoProveedorInState(this, input);
+  }
+
   async registrarReembolsoGasto(input: RefundExpenseInput): Promise<CashFlowMovement> {
     return registrarReembolsoGastoInState(this, input);
   }
@@ -462,6 +517,17 @@ export class MockDataProvider implements DataProvider, MockStateContext {
 
   async createFlujoCajaMovimiento(input: CashMovementInput): Promise<CashFlowMovement> {
     return createFlujoCajaMovimientoInState(this, input);
+  }
+
+  async updateFlujoCajaMovimiento(
+    id: string,
+    patch: Partial<CashMovementInput>,
+  ): Promise<CashFlowMovement> {
+    return updateFlujoCajaMovimientoInState(this, id, patch);
+  }
+
+  async deleteFlujoCajaMovimiento(id: string): Promise<void> {
+    return deleteFlujoCajaMovimientoInState(this, id);
   }
 
   async updateFlujoCajaEstado(
@@ -488,8 +554,18 @@ export class MockDataProvider implements DataProvider, MockStateContext {
     return createPayrollPeriodInState(this, input);
   }
 
+  async recalculatePayrollPeriod(
+    periodId: string,
+  ): Promise<{ period: PayrollPeriod; details: PayrollDetail[] }> {
+    return recalculatePayrollPeriodInState(this, periodId);
+  }
+
   async updatePayrollPeriod(id: string, patch: Partial<PayrollPeriod>): Promise<PayrollPeriod> {
     return updatePayrollPeriodInState(this, id, patch);
+  }
+
+  async deletePayrollPeriod(id: string): Promise<void> {
+    await deletePayrollPeriodInState(this, id);
   }
 
   async listPayrollDetails(periodId?: string): Promise<PayrollDetail[]> {
@@ -515,6 +591,10 @@ export class MockDataProvider implements DataProvider, MockStateContext {
     return updatePayrollAdvanceInState(this, id, patch);
   }
 
+  async deletePayrollAdvance(id: string): Promise<void> {
+    await deletePayrollAdvanceInState(this, id);
+  }
+
   async disbursePayroll(input: DisbursePayrollInput): Promise<{
     period: PayrollPeriod;
     movements: CashFlowMovement[];
@@ -524,9 +604,94 @@ export class MockDataProvider implements DataProvider, MockStateContext {
 
   async updateProfileCompensation(
     profileId: string,
-    config: ProfileCompensationConfig,
+    config: ProfileCompensationConfig | null,
   ): Promise<Profile> {
     return updateProfileCompensationInState(this, profileId, config);
+  }
+
+  async listPremios(): Promise<Prize[]> {
+    return listPremiosInState(this);
+  }
+
+  async createPremio(input: CreatePrizeInput): Promise<Prize> {
+    return createPremioInState(this, input);
+  }
+
+  async updatePremio(id: string, patch: UpdatePrizeInput): Promise<Prize> {
+    return updatePremioInState(this, id, patch);
+  }
+
+  async deletePremio(id: string): Promise<void> {
+    return deletePremioInState(this, id);
+  }
+
+  async listMovimientosPremios(premioId?: string): Promise<PrizeStockMovement[]> {
+    return listMovimientosPremiosInState(this, premioId);
+  }
+
+  async registrarMovimientoPremio(input: PrizeStockMovementInput): Promise<PrizeStockMovement> {
+    return registrarMovimientoPremioInState(this, input);
+  }
+
+  async listCanjesPremios(pedidoId?: string): Promise<PrizeRedemption[]> {
+    return listCanjesPremiosInState(this, pedidoId);
+  }
+
+  async canjearPremioPedido(input: RedeemPrizeInput): Promise<PrizeRedemption> {
+    return canjearPremioPedidoInState(this, input);
+  }
+
+  async anularCanjePremio(
+    canjeId: string,
+    anuladoPor: string,
+    motivo: string,
+  ): Promise<PrizeRedemption> {
+    return anularCanjePremioInState(this, canjeId, anuladoPor, motivo);
+  }
+
+  async otorgarConcesionPremio(
+    pedidoId: string,
+    usuarioId: string,
+    motivo: string,
+  ): Promise<Pedido> {
+    return otorgarConcesionPremioInState(this, pedidoId, usuarioId, motivo);
+  }
+
+  async revocarConcesionPremio(
+    pedidoId: string,
+    usuarioId: string,
+    motivo: string,
+  ): Promise<Pedido> {
+    return revocarConcesionPremioInState(this, pedidoId, usuarioId, motivo);
+  }
+
+  async cambiarModalidadPremioPedido(
+    pedidoId: string,
+    conPremio: boolean,
+    usuarioId: string,
+    motivo?: string,
+    premioSolicitado?: { id: string; nombre: string } | null,
+  ): Promise<Pedido> {
+    return cambiarModalidadPremioPedidoInState(
+      this,
+      pedidoId,
+      conPremio,
+      usuarioId,
+      motivo,
+      premioSolicitado,
+    );
+  }
+
+  async listArqueosAlmacen(supervisorId?: string): Promise<WarehouseAudit[]> {
+    return listArqueosAlmacenInState(this, supervisorId);
+  }
+
+  async createArqueoAlmacen(input: CreateWarehouseAuditInput): Promise<WarehouseAudit> {
+    return createArqueoAlmacenInState(this, input);
+  }
+
+  async deleteArqueoAlmacen(id: string): Promise<void> {
+    return deleteArqueoAlmacenInState(this, id);
   }
 
   async sincronizar(): Promise<SyncResult> {
