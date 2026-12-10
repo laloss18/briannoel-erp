@@ -17,6 +17,10 @@ export const CORE_COLUMNS = {
     "phone",
     "email",
     "activo",
+    "estado_registro",
+    "motivo_rechazo",
+    "revisado_por",
+    "revisado_en",
     "compensation",
     "created_at",
     "updated_at",
@@ -68,6 +72,11 @@ export function mapCoreRowFromPostgres(
 ): unknown {
   switch (entity) {
     case "perfil": {
+      const rawStatus = row.estado_registro;
+      const estado_registro: Profile["estado_registro"] =
+        rawStatus === "pendiente" || rawStatus === "rechazado" || rawStatus === "aprobado"
+          ? rawStatus
+          : "aprobado";
       const profile: Profile = {
         id: String(row.id),
         role: row.role as Profile["role"],
@@ -75,6 +84,13 @@ export function mapCoreRowFromPostgres(
         phone: String(row.phone ?? ""),
         email: String(row.email ?? ""),
         activo: row.activo === undefined ? true : Boolean(row.activo),
+        estado_registro,
+        motivo_rechazo:
+          typeof row.motivo_rechazo === "string" ? row.motivo_rechazo : null,
+        revisado_por:
+          typeof row.revisado_por === "string" ? row.revisado_por : null,
+        revisado_en:
+          typeof row.revisado_en === "string" ? row.revisado_en : null,
         compensation: (row.compensation as Profile["compensation"]) ?? undefined,
         created_at: String(row.created_at ?? ""),
         updated_at: String(row.updated_at ?? ""),

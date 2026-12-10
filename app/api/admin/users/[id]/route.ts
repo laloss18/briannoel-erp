@@ -1,20 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { isSupabaseMode } from "@/lib/supabase/config";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { ROLES, type Role } from "@/types";
-
-interface CallerProfile {
-  id: string;
-  role: Role;
-  activo: boolean;
-}
-
-type AuthCheckResult =
-  | { admin: SupabaseClient; caller: CallerProfile; errorResponse?: never }
-  | { errorResponse: NextResponse; admin?: never; caller?: never };
+import { validateVenezuelanMobilePhone } from "@/lib/domain/customer-validation";
+import { requireAdminCaller } from "@/lib/supabase/require-admin";
+import { ROLES, type RegistrationStatus, type Role } from "@/types";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BAN_DURATION_FOREVER = "876000h";
@@ -25,72 +13,6 @@ function isValidRole(value: unknown): value is Role {
 
 function generateTemporaryPassword(): string {
   return randomBytes(9).toString("base64url").slice(0, 12);
-}
-
-async function requireAdminCaller(): Promise<AuthCheckResult> {
-  if (!isSupabaseMode()) {
-    return {
-      errorResponse: NextResponse.json(
-        { error: "Autenticación de Supabase no configurada." },
-        { status: 503 },
-      ),
-    };
-  }
-
-  try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return {
-        errorResponse: NextResponse.json({ error: "No autorizado." }, { status: 401 }),
-      };
-    }
-
-    const admin = createSupabaseAdminClient();
-    const { data: profile, error: profileError } = await admin
-      .from("profiles")
-      .select("id, role, activo")
-      .eq("id", user.id)
-      .single();
-
-    if (profileError || !profile) {
-      return {
-        errorResponse: NextResponse.json(
-          { error: "Perfil de operador no encontrado." },
-          { status: 403 },
-        ),
-      };
-    }
-
-    const callerRole = profile.role as Role;
-    const isActive = profile.activo === true;
-    if (!isActive || (callerRole !== "owner" && callerRole !== "admin")) {
-      return {
-        errorResponse: NextResponse.json(
-          { error: "Acceso denegado. Se requiere rol administrador activo." },
-          { status: 403 },
-        ),
-      };
-    }
-
-    return {
-      admin,
-      caller: {
-        id: String(profile.id),
-        role: callerRole,
-        activo: isActive,
-      },
-    };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Error interno de autenticación.";
-    return {
-      errorResponse: NextResponse.json({ error: message }, { status: 500 }),
-    };
-  }
 }
 
 export async function PATCH(
@@ -121,6 +43,9 @@ export async function PATCH(
   const rawPhone = body.phone !== undefined ? body.phone : body.telefono;
   const rawRole = body.role;
   const rawActivo = body.activo;
+  const rawEstadoRegistro = body.estado_registro;
+  const rawMotivoRechazo =
+    body.motivo_rechazo !== undefined ? body.motivo_rechazo : body.reason;
 
   const updates: Record<string, unknown> = {};
 
@@ -138,14 +63,19 @@ export async function PATCH(
     if (rawPhone !== null && typeof rawPhone !== "string") {
       return NextResponse.json({ error: "El teléfono debe ser texto." }, { status: 400 });
     }
-    const phone = typeof rawPhone === "string" ? rawPhone.trim() : "";
-    if (phone.length > 40) {
-      return NextResponse.json(
-        { error: "El teléfono no puede exceder 40 caracteres." },
-        { status: 400 },
-      );
+    const rawPhoneTrimmed = typeof rawPhone === "string" ? rawPhone.trim() : "";
+    if (rawPhoneTrimmed.length > 0) {
+      const phoneCheck = validateVenezuelanMobilePhone(rawPhoneTrimmed);
+      if (!phoneCheck.valid) {
+        return NextResponse.json(
+          { error: phoneCheck.error ?? "Teléfono móvil venezolano inválido." },
+          { status: 400 },
+        );
+      }
+      updates.phone = phoneCheck.normalized;
+    } else {
+      updates.phone = "";
     }
-    updates.phone = phone;
   }
 
   if (rawRole !== undefined) {
@@ -177,7 +107,18 @@ export async function PATCH(
     updates.activo = rawActivo;
   }
 
-  if (Object.keys(updates).length === 0) {
+  let requestedStatus: RegistrationStatus | undefined;
+  if (rawEstadoRegistro !== undefined) {
+    if (rawEstadoRegistro !== "aprobado" && rawEstadoRegistro !== "rechazado") {
+      return NextResponse.json(
+        { error: "Estado de registro inválido. Usa 'aprobado' o 'rechazado'." },
+        { status: 400 },
+      );
+    }
+    requestedStatus = rawEstadoRegistro;
+  }
+
+  if (Object.keys(updates).length === 0 && requestedStatus === undefined) {
     return NextResponse.json(
       { error: "Debes indicar al menos un campo para actualizar." },
       { status: 400 },
@@ -186,7 +127,7 @@ export async function PATCH(
 
   const { data: targetProfile, error: targetError } = await auth.admin
     .from("profiles")
-    .select("id, role, activo")
+    .select("id, role, activo, estado_registro")
     .eq("id", id)
     .single();
 
@@ -201,20 +142,69 @@ export async function PATCH(
     );
   }
 
-  if (typeof updates.activo === "boolean") {
-    const banDuration = updates.activo ? "none" : BAN_DURATION_FOREVER;
-    const { error: authUpdateError } = await auth.admin.auth.admin.updateUserById(id, {
-      ban_duration: banDuration,
-    });
-    if (authUpdateError) {
+  const currentStatus =
+    (targetProfile.estado_registro as RegistrationStatus | undefined) ?? "aprobado";
+  const nowIso = new Date().toISOString();
+
+  let authUpdatePayload: { ban_duration?: string; email_confirm?: boolean } | null = null;
+
+  if (requestedStatus === "aprobado") {
+    if (currentStatus !== "pendiente" && currentStatus !== "rechazado") {
       return NextResponse.json(
-        { error: authUpdateError.message || "No se pudo actualizar el estado en Auth." },
-        { status: 500 },
+        { error: "Este usuario ya se encuentra aprobado." },
+        { status: 409 },
       );
     }
+    updates.estado_registro = "aprobado";
+    updates.activo = true;
+    updates.motivo_rechazo = null;
+    updates.revisado_por = auth.caller.id;
+    updates.revisado_en = nowIso;
+    authUpdatePayload = { ban_duration: "none", email_confirm: true };
+  } else if (requestedStatus === "rechazado") {
+    if (id === auth.caller.id) {
+      return NextResponse.json(
+        { error: "No puedes rechazar tu propio usuario." },
+        { status: 400 },
+      );
+    }
+    if (currentStatus !== "pendiente") {
+      return NextResponse.json(
+        {
+          error:
+            currentStatus === "aprobado"
+              ? "Un usuario aprobado no puede marcarse como rechazado. Usa desactivar acceso."
+              : "La solicitud ya fue rechazada.",
+        },
+        { status: 409 },
+      );
+    }
+    const reason = typeof rawMotivoRechazo === "string" ? rawMotivoRechazo.trim() : "";
+    if (reason.length < 3 || reason.length > 300) {
+      return NextResponse.json(
+        { error: "Debes indicar un motivo de rechazo (entre 3 y 300 caracteres)." },
+        { status: 400 },
+      );
+    }
+    updates.estado_registro = "rechazado";
+    updates.activo = false;
+    updates.motivo_rechazo = reason;
+    updates.revisado_por = auth.caller.id;
+    updates.revisado_en = nowIso;
+    authUpdatePayload = { ban_duration: BAN_DURATION_FOREVER };
+  } else if (typeof updates.activo === "boolean") {
+    if (updates.activo === true && currentStatus !== "aprobado") {
+      return NextResponse.json(
+        { error: "Debes aprobar la solicitud antes de activar este usuario." },
+        { status: 409 },
+      );
+    }
+    authUpdatePayload = {
+      ban_duration: updates.activo ? "none" : BAN_DURATION_FOREVER,
+    };
   }
 
-  updates.updated_at = new Date().toISOString();
+  updates.updated_at = nowIso;
 
   const { data: updatedProfile, error: updateError } = await auth.admin
     .from("profiles")
@@ -228,6 +218,19 @@ export async function PATCH(
       { error: updateError?.message ?? "No se pudo actualizar el perfil." },
       { status: 500 },
     );
+  }
+
+  if (authUpdatePayload) {
+    const { error: authUpdateError } = await auth.admin.auth.admin.updateUserById(
+      id,
+      authUpdatePayload,
+    );
+    if (authUpdateError) {
+      return NextResponse.json(
+        { error: authUpdateError.message || "No se pudo actualizar el estado en Auth." },
+        { status: 500 },
+      );
+    }
   }
 
   return NextResponse.json({ profile: updatedProfile }, { status: 200 });
@@ -282,7 +285,7 @@ export async function POST(
 
   const { data: targetProfile, error: targetError } = await auth.admin
     .from("profiles")
-    .select("id, role")
+    .select("id, role, estado_registro")
     .eq("id", id)
     .single();
 
@@ -294,6 +297,15 @@ export async function POST(
     return NextResponse.json(
       { error: "Un administrador no puede restablecer la contraseña de un owner." },
       { status: 403 },
+    );
+  }
+
+  const currentStatus =
+    (targetProfile.estado_registro as RegistrationStatus | undefined) ?? "aprobado";
+  if (currentStatus !== "aprobado") {
+    return NextResponse.json(
+      { error: "Solo se puede restablecer la contraseña de usuarios aprobados." },
+      { status: 409 },
     );
   }
 
@@ -309,4 +321,56 @@ export async function POST(
   }
 
   return NextResponse.json({ ok: true, temporaryPassword: password }, { status: 200 });
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> },
+): Promise<NextResponse> {
+  const auth = await requireAdminCaller();
+  if (auth.errorResponse) return auth.errorResponse;
+
+  const { id } = await context.params;
+  if (!UUID_REGEX.test(id)) {
+    return NextResponse.json({ error: "ID de usuario inválido." }, { status: 400 });
+  }
+
+  if (id === auth.caller.id) {
+    return NextResponse.json(
+      { error: "No puedes eliminar tu propio usuario." },
+      { status: 400 },
+    );
+  }
+
+  // Atomic guard: only rejected registration requests can be deleted
+  const { data: deletedRows, error: deleteProfileError } = await auth.admin
+    .from("profiles")
+    .delete()
+    .eq("id", id)
+    .eq("estado_registro", "rechazado")
+    .select("id");
+
+  if (deleteProfileError) {
+    return NextResponse.json(
+      { error: deleteProfileError.message || "No se pudo eliminar la solicitud." },
+      { status: 500 },
+    );
+  }
+
+  if (!deletedRows || deletedRows.length === 0) {
+    return NextResponse.json(
+      { error: "Solo se pueden eliminar solicitudes en estado rechazado." },
+      { status: 409 },
+    );
+  }
+
+  const { error: deleteAuthError } = await auth.admin.auth.admin.deleteUser(id);
+  if (deleteAuthError) {
+    return NextResponse.json(
+      { error: deleteAuthError.message || "No se pudo eliminar la cuenta en Auth." },
+      { status: 500 },
+    );
+  }
+
+  return NextResponse.json({ ok: true, id }, { status: 200 });
 }

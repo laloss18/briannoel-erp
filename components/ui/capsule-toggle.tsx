@@ -35,7 +35,7 @@ export function CapsuleToggle<T extends string = string>({
       role="group"
       aria-label={ariaLabel ?? "Selector de opciones"}
       className={cn(
-        "inline-flex max-w-full items-center gap-1 rounded-full border border-border/60 select-none scroll-fade-x",
+        "inline-flex max-w-full overflow-x-auto items-center gap-1 rounded-full border border-border/60 select-none scroll-fade-x",
         size === "xs"
           ? "bg-surface-muted/70 p-0.5 min-h-8 text-xs"
           : size === "sm"

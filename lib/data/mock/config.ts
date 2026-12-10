@@ -18,7 +18,11 @@ import {
   type Zona,
 } from "@/types";
 import { dataCache } from "../cache";
-import type { CreateUsuarioInput } from "../provider";
+import type {
+  CreateUsuarioInput,
+  RegisterPendingProfileInput,
+  ReviewRegistrationInput,
+} from "../provider";
 import { type MockStateContext, newId, nowIso } from "./state";
 
 export async function getPerfilInState(ctx: MockStateContext, userId: string): Promise<Profile | null> {
@@ -28,7 +32,14 @@ export async function getPerfilInState(ctx: MockStateContext, userId: string): P
 export async function listProfilesInState(ctx: MockStateContext, role?: Role): Promise<Profile[]> {
   const key = role ? `profiles:${role}` : "profiles:all";
   return dataCache.fetchOr(key, async () =>
-    role ? ctx.profiles.filter((p) => p.role === role) : [...ctx.profiles],
+    role
+      ? ctx.profiles.filter(
+          (p) =>
+            p.role === role &&
+            p.activo !== false &&
+            (p.estado_registro ?? "aprobado") === "aprobado",
+        )
+      : [...ctx.profiles],
   );
 }
 
@@ -59,12 +70,105 @@ export async function createUsuarioInState(
     name: input.nombre,
     phone: input.telefono,
     email: input.email,
+    activo: true,
+    estado_registro: "aprobado",
+    motivo_rechazo: null,
     created_at: ts,
     updated_at: ts,
   };
   ctx.profiles.push(profile);
   dataCache.invalidate("profiles");
   return profile;
+}
+
+export async function registerPendingProfileInState(
+  ctx: MockStateContext,
+  input: RegisterPendingProfileInput,
+): Promise<Profile> {
+  const email = input.email.trim().toLowerCase();
+  const existing = ctx.profiles.find((p) => p.email.trim().toLowerCase() === email);
+  if (existing) {
+    throw new Error("Ya existe una cuenta registrada con ese correo.");
+  }
+  const ts = nowIso();
+  const profile: Profile = {
+    id: newId(),
+    role: "promotor",
+    name: input.name.trim(),
+    phone: input.phone.trim(),
+    email,
+    activo: false,
+    estado_registro: "pendiente",
+    motivo_rechazo: null,
+    revisado_por: null,
+    revisado_en: null,
+    created_at: ts,
+    updated_at: ts,
+  };
+  ctx.profiles.push(profile);
+  dataCache.invalidate("profiles");
+  return profile;
+}
+
+export async function reviewRegistrationInState(
+  ctx: MockStateContext,
+  userId: string,
+  decision: ReviewRegistrationInput,
+): Promise<Profile | null> {
+  const idx = ctx.profiles.findIndex((p) => p.id === userId);
+  if (idx === -1) throw new Error(`Perfil no encontrado: ${userId}`);
+
+  const current = ctx.profiles[idx];
+  const currentStatus = current.estado_registro ?? "aprobado";
+  const ts = nowIso();
+
+  if (decision.action === "approve") {
+    if (currentStatus !== "pendiente" && currentStatus !== "rechazado") {
+      throw new Error("Este usuario ya se encuentra aprobado.");
+    }
+    const updated: Profile = {
+      ...current,
+      role: decision.role,
+      activo: true,
+      estado_registro: "aprobado",
+      motivo_rechazo: null,
+      revisado_por: decision.reviewerId ?? null,
+      revisado_en: ts,
+      updated_at: ts,
+    };
+    ctx.profiles[idx] = updated;
+    dataCache.invalidate("profiles");
+    return updated;
+  }
+
+  if (decision.action === "reject") {
+    if (currentStatus !== "pendiente") {
+      throw new Error("Solo se pueden rechazar solicitudes pendientes.");
+    }
+    const reason = decision.reason.trim();
+    if (reason.length < 3 || reason.length > 300) {
+      throw new Error("Debes indicar un motivo de rechazo (entre 3 y 300 caracteres).");
+    }
+    const updated: Profile = {
+      ...current,
+      activo: false,
+      estado_registro: "rechazado",
+      motivo_rechazo: reason,
+      revisado_por: decision.reviewerId ?? null,
+      revisado_en: ts,
+      updated_at: ts,
+    };
+    ctx.profiles[idx] = updated;
+    dataCache.invalidate("profiles");
+    return updated;
+  }
+
+  if (currentStatus !== "rechazado") {
+    throw new Error("Solo se pueden eliminar solicitudes en estado rechazado.");
+  }
+  ctx.profiles.splice(idx, 1);
+  dataCache.invalidate("profiles");
+  return null;
 }
 
 export async function listEstadosInState(ctx: MockStateContext): Promise<Estado[]> {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, Menu } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { BrandIcon } from "@/components/ui/brand-icon";
 import { Button } from "@/components/ui/button";
 import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { useSession } from "@/lib/session/session-provider";
@@ -67,11 +68,10 @@ export function AppHeader() {
             )}
             <Link
               href="/"
+              aria-label="Inicio — Briannoel"
               className="flex min-h-[44px] min-w-[44px] items-center justify-center sm:justify-start gap-2 lg:hidden shrink-0 py-1"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-xs font-bold text-primary-foreground">
-                BN
-              </span>
+              <BrandIcon size="sm" />
               <span className="hidden sm:inline text-sm sm:text-base font-bold tracking-tight text-foreground">
                 Briannoel
               </span>

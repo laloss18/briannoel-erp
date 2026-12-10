@@ -391,11 +391,24 @@ export interface RedeemPrizeInput {
   registrado_por: string;
 }
 
+export interface RegisterPendingProfileInput {
+  name: string;
+  phone: string;
+  email: string;
+}
+
+export type ReviewRegistrationInput =
+  | { action: "approve"; role: Role; reviewerId?: string }
+  | { action: "reject"; reason: string; reviewerId?: string }
+  | { action: "delete" };
+
 export interface DataProvider {
   getPerfil(userId: string): Promise<Profile | null>;
   listProfiles(role?: Role): Promise<Profile[]>;
   updatePerfil(userId: string, patch: Partial<Pick<Profile, "name" | "phone" | "email">>): Promise<Profile>;
   createUsuario(input: CreateUsuarioInput): Promise<Profile>;
+  registerPendingProfile?(input: RegisterPendingProfileInput): Promise<Profile>;
+  reviewRegistration?(userId: string, decision: ReviewRegistrationInput): Promise<Profile | null>;
 
   listEstados(): Promise<Estado[]>;
   listMunicipios(): Promise<Municipio[]>;

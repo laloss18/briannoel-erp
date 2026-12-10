@@ -4,6 +4,7 @@ import { Suspense, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff } from "lucide-react";
+import { BrandIcon } from "@/components/ui/brand-icon";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -289,9 +290,7 @@ export default function RecoverPasswordPage() {
       className="flex min-h-dvh max-w-md flex-col justify-center gap-4 py-6"
     >
       <div className="flex items-center justify-center gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-soft">
-          BN
-        </span>
+        <BrandIcon size="lg" />
         <div className="flex flex-col">
           <h1 className="text-xl font-bold tracking-tight text-foreground">Briannoel ERP</h1>
           <p className="text-xs font-medium text-muted">Restablecer acceso</p>

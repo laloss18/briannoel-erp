@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Field } from "@/components/ui/field";
 import { FormActionBar } from "@/components/ui/form-action-bar";
 import { Textarea } from "@/components/ui/input";
@@ -20,6 +21,9 @@ export interface ReasonConfirmModalProps {
   confirmText?: string;
   cancelText?: string;
   confirmVariant?: "danger" | "primary";
+  required?: boolean;
+  minLength?: number;
+  maxLength?: number;
 }
 
 export function ReasonConfirmModal({
@@ -37,16 +41,55 @@ export function ReasonConfirmModal({
   confirmText = "Confirmar",
   cancelText = "Cancelar",
   confirmVariant = "danger",
+  required = false,
+  minLength,
+  maxLength = 300,
 }: ReasonConfirmModalProps) {
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  function handleConfirmClick() {
+    const trimmed = reason.trim();
+    if (required && trimmed.length === 0) {
+      setValidationError("Este campo es obligatorio.");
+      return;
+    }
+    if (minLength !== undefined && trimmed.length < minLength) {
+      setValidationError(`Ingresa al menos ${minLength} caracteres.`);
+      return;
+    }
+    if (trimmed.length > maxLength) {
+      setValidationError(`No puede exceder ${maxLength} caracteres.`);
+      return;
+    }
+    setValidationError(null);
+    onConfirm();
+  }
+
+  function handleClose() {
+    setValidationError(null);
+    onClose();
+  }
+
   return (
-    <Modal open={open} title={title} onClose={onClose}>
+    <Modal open={open} title={title} onClose={handleClose}>
       <div className="flex flex-col gap-4">
-        <Field label={fieldLabel} htmlFor={fieldId} hint={hint}>
+        <Field
+          label={fieldLabel}
+          htmlFor={fieldId}
+          hint={hint}
+          required={required}
+          error={validationError ?? undefined}
+        >
           <Textarea
             id={fieldId}
             rows={3}
             value={reason}
-            onChange={(e) => onReasonChange(e.target.value)}
+            maxLength={maxLength}
+            error={Boolean(validationError)}
+            onChange={(e) => {
+              onReasonChange(e.target.value);
+              if (validationError) setValidationError(null);
+            }}
             placeholder={placeholder}
           />
         </Field>
@@ -56,8 +99,8 @@ export function ReasonConfirmModal({
           cancelLabel={cancelText}
           submitLabel={confirmText}
           loading={processing}
-          onCancel={onClose}
-          onSubmit={onConfirm}
+          onCancel={handleClose}
+          onSubmit={handleConfirmClick}
         />
       </div>
     </Modal>

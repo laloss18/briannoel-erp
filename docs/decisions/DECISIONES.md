@@ -503,6 +503,16 @@ Tomadas por el dueño del proyecto al inicio de la corrección:
   2. Configurar alias de Webpack en `next.config.ts` hacia `lib/data/empty-provider.ts` cuando `NEXT_PUBLIC_DATA_MODE=supabase` y regla ESLint `no-restricted-imports` en `eslint.config.mjs` para garantizar 0 bytes de `@/data/mocks` en producción.
   3. Actualizar `MemoryCache` (`lib/data/cache.ts`) con patrón Stale-While-Revalidate (`staleMs`/`ttlMs`, LRU max 150 entradas y deduplicación de revalidaciones en vuelo), `warmUpDataCache(role)` en idle callback según rol, lazy-loading (`next/dynamic`) de paneles/modales pesados y estrategias diferenciadas en Serwist (`app/sw.ts`: `NetworkOnly` para Supabase/Auth/API, `CacheFirst` para `/_next/static/*`, `NetworkFirst` 3s para navegación).
 
+### ADR-48: Auto-Registro desde la App con Confirmación de Correo y Aprobación Administrativa (2026-12)
+
+- **Contexto:** La creación de usuarios dependía exclusivamente del alta manual en `/usuarios` por `owner`/`admin` y entrega externa de contraseñas temporales. Al ser un ERP interno con datos comerciales y financieros, abrir un auto-registro sin control expondría información interna.
+- **Decisión (`0013_self_registration_approval.sql`):**
+  1. Incorporar `/registro` (ruta pública en `proxy.ts`) con nombre completo, correo electrónico, teléfono y contraseña (con confirmación), utilizando el flujo nativo de Supabase Auth (`signUp` + confirmación por correo en `/auth/callback` + botón de reenvío con cooldown) sin exponer endpoints públicos con `service_role`.
+  2. Agregar `estado_registro` (`pendiente` | `aprobado` | `rechazado`, `DEFAULT 'aprobado'`), `motivo_rechazo`, `revisado_por` y `revisado_en` en `public.profiles`, reemplazando en sitio `public.handle_new_auth_user()` para crear cada alta con `role = 'promotor'`, `activo = false`, `estado_registro = 'pendiente'` (ignorando cualquier `role` enviado desde el cliente).
+  3. Endurecer `public.app_current_role()` para exigir `activo = true AND estado_registro = 'aprobado'` y restringir todas las políticas `TO authenticated` abiertas (`pedido_detalles`, catálogos, `nominas_adelantos`, `recompensas`, `kpis_diarios`) a `(SELECT public.app_current_role()) IS NOT NULL`.
+  4. En `SessionProvider`, validar el perfil antes de ejecutar `ensureActiveUserOfflineScope` para no borrar colas offline de otros operadores en dispositivos compartidos. Mantener `ban_duration: "876000h"` en cuentas rechazadas y `motivo_rechazo` como campo de auditoría interna en `/usuarios`.
+  5. Habilitar gestión de solicitudes (`Pendientes` / `Rechazados`) en `/usuarios`, aviso sutil en el Dashboard (`/`) para `owner`/`admin` reutilizando `profiles`, API consolidada (`lib/supabase/require-admin.ts`, `PATCH`/`DELETE /api/admin/users/[id]`) y paridad completa en modo `mock` para pruebas E2E.
+
 ---
 
 *Registro creado en Octubre 2026. Toda decisión nueva debe añadirse aquí antes de tocar los documentos pilares.*

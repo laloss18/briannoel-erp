@@ -13,6 +13,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { BrandIcon } from "@/components/ui/brand-icon";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { SearchableListPopover } from "@/components/ui/searchable-list-popover";
@@ -516,7 +517,8 @@ export function PortfolioPdfModal({
           {/* Consolidated Editorial Header Card */}
           <div className="rounded-2xl border border-border/80 bg-surface p-3.5 sm:p-4 shadow-card flex flex-col gap-3 print:border-black print:shadow-none">
             <div className="flex flex-col gap-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <BrandIcon size="xs" printMonochrome />
                 <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold tracking-wider text-primary">
                   Briannoel C.A.
                 </span>

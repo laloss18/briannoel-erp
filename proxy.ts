@@ -6,6 +6,8 @@ function isPublicAuthRoute(pathname: string): boolean {
   return (
     pathname === "/login" ||
     pathname.startsWith("/login/") ||
+    pathname === "/registro" ||
+    pathname.startsWith("/registro/") ||
     pathname === "/recuperar" ||
     pathname.startsWith("/recuperar/") ||
     pathname === "/auth" ||

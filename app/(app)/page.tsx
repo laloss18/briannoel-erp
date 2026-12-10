@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { CardGridSkeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { StatusBanner } from "@/components/ui/status-banner";
 import { OrderCard } from "@/components/orders/order-card";
 import { buildOrderMenuItems } from "@/components/orders/build-order-menu";
 import { PaymentCard } from "@/components/payments/payment-card";
@@ -196,6 +197,11 @@ export default function HomePage() {
     }
   }
 
+  const pendingRegistrationCount =
+    user.role === "owner" || user.role === "admin"
+      ? profiles.filter((profile) => profile.estado_registro === "pendiente").length
+      : 0;
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -213,6 +219,25 @@ export default function HomePage() {
           ) : null
         }
       />
+
+      {pendingRegistrationCount > 0 ? (
+        <StatusBanner tone="warning" icon={Clock} role="status">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {pendingRegistrationCount === 1
+                ? "Hay 1 solicitud de registro pendiente de aprobación."
+                : `Hay ${pendingRegistrationCount} solicitudes de registro pendientes de aprobación.`}
+            </span>
+            <Link
+              href="/usuarios?estado=pendiente"
+              className="inline-flex items-center gap-1 font-bold underline underline-offset-2 hover:opacity-80"
+            >
+              <span>Revisar en Usuarios</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+          </div>
+        </StatusBanner>
+      ) : null}
 
       {/* Executive Bento Grid: Exchange Rate + Daily KPI Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">

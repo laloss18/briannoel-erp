@@ -8,6 +8,7 @@ import { warmUpDataCache } from "@/lib/data";
 import { getNavGroupsForRole } from "@/lib/utils/navigation";
 import { ROLE_LABELS } from "@/lib/utils/labels";
 import { Avatar } from "@/components/ui/avatar";
+import { BrandIcon } from "@/components/ui/brand-icon";
 import { useSession } from "@/lib/session/session-provider";
 
 export function SideNav() {
@@ -29,9 +30,7 @@ export function SideNav() {
         href="/"
         className="flex items-center gap-3 border-b border-border/60 px-5 py-4 shrink-0 transition-opacity hover:opacity-90"
       >
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground shadow-soft">
-          BN
-        </span>
+        <BrandIcon size="md" />
         <div className="flex flex-col">
           <span className="text-base font-bold tracking-[-0.02em] text-foreground">
             Briannoel

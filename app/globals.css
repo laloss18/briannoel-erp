@@ -23,8 +23,9 @@
   --color-border: #e4e1da;
   --color-border-strong: #cbc6bc;
 
-  /* Marca — Índigo Profundo (Mercury Style) */
+  /* Marca — Índigo Profundo (Mercury Style) & Ámbar Trigo (Emblema Brian Noel C.A.) */
   --color-primary: #3730a3;
+  --color-brand-amber: #f59e0b;
   --color-primary-hover: #2e2787;
   --color-primary-active: #251f70;
   --color-primary-disabled: #a5b4fc;
@@ -265,5 +266,10 @@
     break-inside: avoid !important;
     border: 1px solid #1e293b !important;
     margin-bottom: 12px !important;
+  }
+
+  [data-brand-icon="print-mono"] {
+    --brand-icon-fill: #000000;
+    --brand-icon-stroke: #000000;
   }
 }

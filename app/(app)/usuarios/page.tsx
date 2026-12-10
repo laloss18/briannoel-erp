@@ -1,30 +1,37 @@
 "use client";
 
+import { Suspense } from "react";
 import dynamic from "next/dynamic";
 import {
   AlertTriangle,
+  CheckCircle2,
   Edit2,
   KeyRound,
   Mail,
   Phone,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
   UserX,
   WifiOff,
+  XCircle,
 } from "lucide-react";
 import { RoleGuard } from "@/components/app/role-guard";
 import { CardMenu, type CardAction } from "@/components/ui/action-menu";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CapsuleToggle } from "@/components/ui/capsule-toggle";
+import { CapsuleToggle, type CapsuleToggleOption } from "@/components/ui/capsule-toggle";
 import { Card } from "@/components/ui/card";
 import { DataLedgerTable, type DataLedgerColumn } from "@/components/ui/data-ledger-table";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
 import { FilterSearchBar } from "@/components/ui/filter-search-bar";
+import { FormActionBar } from "@/components/ui/form-action-bar";
+import { Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pill } from "@/components/ui/pill";
 import { CardGridSkeleton, Skeleton } from "@/components/ui/skeleton";
@@ -49,6 +56,10 @@ const ReasonConfirmModal = dynamic(
   () => import("@/components/ui/reason-confirm-modal").then((m) => m.ReasonConfirmModal),
   { ssr: false },
 );
+const Modal = dynamic(
+  () => import("@/components/ui/modal").then((m) => m.Modal),
+  { ssr: false },
+);
 
 const ROLE_BADGE_TONES: Record<Role, Tone> = {
   owner: "primary",
@@ -58,6 +69,32 @@ const ROLE_BADGE_TONES: Record<Role, Tone> = {
   cobrador: "success",
   promotor: "neutral",
 };
+
+function getProfileStatusBadge(profile: Profile): { label: string; tone: Tone } {
+  const regStatus = profile.estado_registro ?? "aprobado";
+  if (regStatus === "pendiente") return { label: "Pendiente", tone: "warning" };
+  if (regStatus === "rechazado") return { label: "Rechazado", tone: "danger" };
+  return profile.activo !== false
+    ? { label: "Activo", tone: "success" }
+    : { label: "Inactivo", tone: "neutral" };
+}
+
+function UsersLoadingSkeleton() {
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title="Usuarios y accesos"
+        subtitle="Control de cuentas y roles del equipo"
+      />
+      <Skeleton className="h-12 w-full rounded-full" />
+      <div className="flex gap-2">
+        <Skeleton className="h-11 w-44 rounded-full" />
+        <Skeleton className="h-11 w-32 rounded-full" />
+      </div>
+      <CardGridSkeleton count={4} />
+    </div>
+  );
+}
 
 function UsersManagementContent() {
   const { viewMode, effectiveMode, setViewMode } = useResponsiveViewMode("table");
@@ -84,8 +121,20 @@ function UsersManagementContent() {
     statusReason,
     setStatusReason,
     togglingStatus,
+    approveTarget,
+    approveRole,
+    setApproveRole,
+    approving,
+    rejectTarget,
+    rejectReason,
+    setRejectReason,
+    rejecting,
+    deleteTarget,
+    deleting,
+    pendingCount,
     activeCount,
     inactiveCount,
+    rejectedCount,
     filteredUsers,
     handleRetryLoad,
     openCreateDrawer,
@@ -95,9 +144,64 @@ function UsersManagementContent() {
     handleResetPassword,
     openToggleStatusModal,
     handleConfirmToggleStatus,
+    openApproveModal,
+    closeApproveModal,
+    handleConfirmApprove,
+    openRejectModal,
+    closeRejectModal,
+    handleConfirmReject,
+    openDeleteModal,
+    closeDeleteModal,
+    handleConfirmDelete,
   } = useUsersManagement();
 
+  const selectableApprovalRoles = ROLES.filter(
+    (roleItem) => roleItem !== "owner" || currentUser?.role === "owner",
+  );
+
   function buildRowActions(profile: Profile): CardAction[] {
+    const regStatus = profile.estado_registro ?? "aprobado";
+
+    if (regStatus === "pendiente") {
+      return [
+        {
+          key: "approve",
+          label: "Aprobar solicitud",
+          icon: CheckCircle2,
+          description: "Asignar rol y habilitar acceso",
+          onSelect: () => openApproveModal(profile),
+        },
+        {
+          key: "reject",
+          label: "Rechazar solicitud",
+          icon: XCircle,
+          tone: "danger",
+          description: "Registrar motivo y denegar acceso",
+          onSelect: () => openRejectModal(profile),
+        },
+      ];
+    }
+
+    if (regStatus === "rechazado") {
+      return [
+        {
+          key: "approve",
+          label: "Aprobar solicitud",
+          icon: CheckCircle2,
+          description: "Reconsiderar, asignar rol y habilitar acceso",
+          onSelect: () => openApproveModal(profile),
+        },
+        {
+          key: "delete",
+          label: "Eliminar solicitud",
+          icon: Trash2,
+          tone: "danger",
+          description: "Borrar registro rechazado permanentemente",
+          onSelect: () => openDeleteModal(profile),
+        },
+      ];
+    }
+
     const isActive = profile.activo !== false;
     const isSelf = profile.id === currentUser?.id;
     const isProtectedOwner = profile.role === "owner" && currentUser?.role !== "owner";
@@ -160,6 +264,11 @@ function UsersManagementContent() {
                 ) : null}
               </div>
               <span className="font-mono text-xs text-muted break-all">{profile.email}</span>
+              {profile.estado_registro === "rechazado" && profile.motivo_rechazo ? (
+                <p className="mt-0.5 text-xs text-danger truncate">
+                  Motivo: {profile.motivo_rechazo}
+                </p>
+              ) : null}
             </div>
           </div>
         );
@@ -177,20 +286,25 @@ function UsersManagementContent() {
     {
       key: "rol",
       header: "Rol",
-      render: (profile) => (
-        <Badge tone={ROLE_BADGE_TONES[profile.role]} size="sm">
-          {ROLE_LABELS[profile.role]}
-        </Badge>
-      ),
+      render: (profile) =>
+        (profile.estado_registro ?? "aprobado") === "pendiente" ? (
+          <Badge tone="neutral" size="sm">
+            Por asignar
+          </Badge>
+        ) : (
+          <Badge tone={ROLE_BADGE_TONES[profile.role]} size="sm">
+            {ROLE_LABELS[profile.role]}
+          </Badge>
+        ),
     },
     {
       key: "estado",
       header: "Estado",
       render: (profile) => {
-        const isActive = profile.activo !== false;
+        const statusBadge = getProfileStatusBadge(profile);
         return (
-          <Badge tone={isActive ? "success" : "danger"} size="sm">
-            {isActive ? "Activo" : "Inactivo"}
+          <Badge tone={statusBadge.tone} size="sm">
+            {statusBadge.label}
           </Badge>
         );
       },
@@ -210,6 +324,16 @@ function UsersManagementContent() {
     },
   ];
 
+  const statusToggleOptions: CapsuleToggleOption<UserStatusFilter>[] = [
+    { value: "todos", label: `Todos (${users.length})` },
+    { value: "pendientes", label: `Pendientes (${pendingCount})` },
+    { value: "activos", label: `Activos (${activeCount})` },
+    { value: "inactivos", label: `Inactivos (${inactiveCount})` },
+    ...(rejectedCount > 0 || statusFilter === "rechazados"
+      ? [{ value: "rechazados" as const, label: `Rechazados (${rejectedCount})` }]
+      : []),
+  ];
+
   const clearFilters = () => {
     setSearchText("");
     setStatusFilter("todos");
@@ -217,20 +341,7 @@ function UsersManagementContent() {
   };
 
   if (loading) {
-    return (
-      <div className="flex flex-col gap-4">
-        <PageHeader
-          title="Usuarios y accesos"
-          subtitle="Control de cuentas y roles del equipo"
-        />
-        <Skeleton className="h-12 w-full rounded-full" />
-        <div className="flex gap-2">
-          <Skeleton className="h-11 w-44 rounded-full" />
-          <Skeleton className="h-11 w-32 rounded-full" />
-        </div>
-        <CardGridSkeleton count={4} />
-      </div>
-    );
+    return <UsersLoadingSkeleton />;
   }
 
   return (
@@ -255,8 +366,9 @@ function UsersManagementContent() {
 
       {isMockMode ? (
         <StatusBanner tone="warning" icon={WifiOff}>
-          Modo demostración activo: estás viendo perfiles locales de prueba. Crear, editar,
-          restablecer contraseñas o desactivar accesos requiere conexión en línea con Supabase.
+          Modo demostración activo: puedes probar la aprobación, rechazo o eliminación de
+          solicitudes de registro localmente. Crear, editar o restablecer contraseñas requiere
+          conexión con Supabase.
         </StatusBanner>
       ) : null}
 
@@ -294,17 +406,13 @@ function UsersManagementContent() {
             className="flex-1"
           />
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 min-w-0">
             <CapsuleToggle<UserStatusFilter>
               ariaLabel="Filtrar por estado de acceso"
               value={statusFilter}
               onChange={setStatusFilter}
               size="sm"
-              options={[
-                { value: "todos", label: `Todos (${users.length})` },
-                { value: "activos", label: `Activos (${activeCount})` },
-                { value: "inactivos", label: `Inactivos (${inactiveCount})` },
-              ]}
+              options={statusToggleOptions}
             />
             <ViewModeToggle value={viewMode} onChange={setViewMode} className="shrink-0" />
           </div>
@@ -337,14 +445,18 @@ function UsersManagementContent() {
         <EmptyState
           icon={Users}
           title={
-            users.length === 0
-              ? "Sin usuarios registrados"
-              : "Ningún usuario coincide con el filtro"
+            statusFilter === "pendientes"
+              ? "Sin solicitudes pendientes"
+              : users.length === 0
+                ? "Sin usuarios registrados"
+                : "Ningún usuario coincide con el filtro"
           }
           description={
-            users.length === 0
-              ? "Crea la primera cuenta del equipo para asignar roles y permisos."
-              : "Prueba ajustando la búsqueda o limpiando los filtros de estado y rol."
+            statusFilter === "pendientes"
+              ? "Cuando un colaborador solicite acceso desde la app aparecerá aquí para tu aprobación."
+              : users.length === 0
+                ? "Crea la primera cuenta del equipo para asignar roles y permisos."
+                : "Prueba ajustando la búsqueda o limpiando los filtros de estado y rol."
           }
           action={
             users.length > 0 ? (
@@ -380,8 +492,9 @@ function UsersManagementContent() {
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {filteredUsers.map((profile) => {
-            const isActive = profile.activo !== false;
+            const statusBadge = getProfileStatusBadge(profile);
             const isSelf = profile.id === currentUser?.id;
+            const isPending = (profile.estado_registro ?? "aprobado") === "pendiente";
 
             return (
               <Card key={profile.id} className="p-4 flex flex-col gap-3">
@@ -398,12 +511,18 @@ function UsersManagementContent() {
                         ) : null}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <Badge tone={ROLE_BADGE_TONES[profile.role]} size="sm">
-                          <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />
-                          <span>{ROLE_LABELS[profile.role]}</span>
-                        </Badge>
-                        <Badge tone={isActive ? "success" : "danger"} size="sm">
-                          {isActive ? "Activo" : "Inactivo"}
+                        {isPending ? (
+                          <Badge tone="neutral" size="sm">
+                            Por asignar
+                          </Badge>
+                        ) : (
+                          <Badge tone={ROLE_BADGE_TONES[profile.role]} size="sm">
+                            <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />
+                            <span>{ROLE_LABELS[profile.role]}</span>
+                          </Badge>
+                        )}
+                        <Badge tone={statusBadge.tone} size="sm">
+                          {statusBadge.label}
                         </Badge>
                       </div>
                     </div>
@@ -426,6 +545,11 @@ function UsersManagementContent() {
                       {profile.phone || "Sin teléfono registrado"}
                     </span>
                   </div>
+                  {profile.estado_registro === "rechazado" && profile.motivo_rechazo ? (
+                    <p className="text-danger font-medium">
+                      Motivo de rechazo: {profile.motivo_rechazo}
+                    </p>
+                  ) : null}
                 </div>
               </Card>
             );
@@ -452,6 +576,86 @@ function UsersManagementContent() {
           temporaryPassword={credentialsModal.temporaryPassword}
         />
       ) : null}
+
+      <Modal
+        open={approveTarget !== null}
+        title={`Aprobar acceso de ${approveTarget?.name ?? ""}`}
+        onClose={closeApproveModal}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-muted">
+            Selecciona el rol operativo que tendrá{" "}
+            <strong className="text-foreground">{approveTarget?.name}</strong> (
+            <span className="font-mono text-xs">{approveTarget?.email}</span>). Al confirmar, la
+            cuenta quedará activa de inmediato.
+          </p>
+          <Field label="Rol asignado" htmlFor="approve-user-role" required>
+            <Select
+              id="approve-user-role"
+              value={approveRole}
+              onChange={(event) => setApproveRole(event.target.value as Role)}
+            >
+              {selectableApprovalRoles.map((roleItem) => (
+                <option key={roleItem} value={roleItem}>
+                  {ROLE_LABELS[roleItem]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <FormActionBar
+            submitType="button"
+            submitVariant="primary"
+            cancelLabel="Cancelar"
+            submitLabel="Aprobar y activar"
+            loading={approving}
+            onCancel={closeApproveModal}
+            onSubmit={() => void handleConfirmApprove()}
+          />
+        </div>
+      </Modal>
+
+      <ReasonConfirmModal
+        open={rejectTarget !== null}
+        title={`Rechazar solicitud de ${rejectTarget?.name ?? ""}`}
+        fieldLabel="Motivo de rechazo"
+        fieldId="user-reject-reason"
+        hint="Este motivo quedará registrado como auditoría interna y el solicitante no podrá iniciar sesión."
+        placeholder="Ej. Persona no reconocida en el equipo comercial"
+        reason={rejectReason}
+        onReasonChange={setRejectReason}
+        onConfirm={() => void handleConfirmReject()}
+        onClose={closeRejectModal}
+        processing={rejecting}
+        confirmText="Rechazar solicitud"
+        confirmVariant="danger"
+        required
+        minLength={3}
+        maxLength={300}
+      />
+
+      <Modal
+        open={deleteTarget !== null}
+        title={`Eliminar solicitud de ${deleteTarget?.name ?? ""}`}
+        onClose={closeDeleteModal}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-muted">
+            Se eliminará permanentemente la solicitud rechazada de{" "}
+            <strong className="text-foreground">{deleteTarget?.name}</strong> (
+            <span className="font-mono text-xs">{deleteTarget?.email}</span>). Esta acción no se
+            puede deshacer.
+          </p>
+          <FormActionBar
+            submitType="button"
+            submitVariant="danger"
+            cancelLabel="Cancelar"
+            submitLabel="Eliminar solicitud"
+            loading={deleting}
+            onCancel={closeDeleteModal}
+            onSubmit={() => void handleConfirmDelete()}
+          />
+        </div>
+      </Modal>
 
       <ReasonConfirmModal
         open={statusTarget !== null}
@@ -492,7 +696,9 @@ function UsersManagementContent() {
 export default function UsuariosPage() {
   return (
     <RoleGuard roles={["owner", "admin"]}>
-      <UsersManagementContent />
+      <Suspense fallback={<UsersLoadingSkeleton />}>
+        <UsersManagementContent />
+      </Suspense>
     </RoleGuard>
   );
 }

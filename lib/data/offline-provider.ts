@@ -23,6 +23,7 @@ import type {
   Product,
   Profile,
   ProfileCompensationConfig,
+  Role,
   Supplier,
   SupplierPayment,
   VehicleStock,
@@ -66,6 +67,8 @@ import type {
   RefundCustomerInput,
   RefundExpenseInput,
   RefundSupplierInput,
+  RegisterPendingProfileInput,
+  ReviewRegistrationInput,
   StockMovimientoInput,
   TransferCashInput,
   UpdateCashAccountInput,
@@ -950,6 +953,37 @@ export class IndexedDbDataProvider extends MockDataProvider {
       }
     }
     return res;
+  }
+
+  override async getPerfil(userId: string): Promise<Profile | null> {
+    await this.ensureInitialized();
+    return super.getPerfil(userId);
+  }
+
+  override async listProfiles(role?: Role): Promise<Profile[]> {
+    await this.ensureInitialized();
+    return super.listProfiles(role);
+  }
+
+  override async registerPendingProfile(input: RegisterPendingProfileInput): Promise<Profile> {
+    await this.ensureInitialized();
+    const profile = await super.registerPendingProfile(input);
+    await putSynced("perfil", profile.id, profile, 1).catch(() => {});
+    return profile;
+  }
+
+  override async reviewRegistration(
+    userId: string,
+    decision: ReviewRegistrationInput,
+  ): Promise<Profile | null> {
+    await this.ensureInitialized();
+    const result = await super.reviewRegistration(userId, decision);
+    if (decision.action === "delete") {
+      await removeSynced("perfil", userId).catch(() => {});
+    } else if (result) {
+      await putSynced("perfil", result.id, result, 1).catch(() => {});
+    }
+    return result;
   }
 
   override async updateProfileCompensation(

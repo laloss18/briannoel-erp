@@ -8,6 +8,7 @@ import { useBodyScrollLock } from "@/lib/hooks/use-body-scroll-lock";
 import { LogOut, X } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { BrandIcon } from "@/components/ui/brand-icon";
 import { Button } from "@/components/ui/button";
 import { ROLE_LABELS } from "@/lib/utils/labels";
 import { getNavGroupsForRole } from "@/lib/utils/navigation";
@@ -59,9 +60,7 @@ export function MobileDrawerNav({ open, onClose }: MobileDrawerNavProps) {
         {/* Header / Brand */}
         <div className="flex h-15 items-center justify-between px-4 border-b border-border bg-surface-muted/30 shrink-0">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-primary text-xs font-bold text-primary-foreground">
-              BN
-            </span>
+            <BrandIcon size="sm" />
             <div className="flex flex-col">
               <span className="text-sm font-bold tracking-tight text-foreground leading-tight">
                 Briannoel

@@ -6,15 +6,23 @@
 ## Tablas Principales
 
 ### profiles
-| Campo | Tipo | PK |
-|-------|------|-----|
-| `id` | UUID | ✅ |
-| `role` | ENUM | ✅ (`promotor`, `supervisor`, `cobrador`, `almacen`, `admin`, `owner`) |
-| `name` | VARCHAR | ✅ |
-| `phone` | VARCHAR | ✅ |
-| `email` | VARCHAR | ✅ | Correo de acceso del usuario |
-| `created_at` | TIMESTAMP | ✅ |
-| `updated_at` | TIMESTAMP | ✅ |
+| Campo | Tipo | PK / Descripción |
+|-------|------|------------------|
+| `id` | UUID | ✅ PK (referencia `auth.users.id`) |
+| `role` | ENUM | `promotor`, `supervisor`, `cobrador`, `almacen`, `admin`, `owner` |
+| `name` | VARCHAR(150) | Nombre completo del colaborador |
+| `phone` | VARCHAR(40) | Teléfono de contacto |
+| `email` | VARCHAR(255) | Correo de acceso único (`UNIQUE`) |
+| `activo` | BOOLEAN | `DEFAULT true` — acceso habilitado en el sistema (`0004`) |
+| `estado_registro` | TEXT | `DEFAULT 'aprobado'` (`CHECK IN ('pendiente', 'aprobado', 'rechazado')`) — flujo de auto-registro con aprobación administrativa (`0013`) |
+| `motivo_rechazo` | TEXT | Auditoría interna cuando `estado_registro = 'rechazado'` (`0013`) |
+| `revisado_por` | UUID | FK → `profiles.id` (`ON DELETE SET NULL`), quién aprobó o rechazó la solicitud (`0013`) |
+| `revisado_en` | TIMESTAMPTZ | Fecha/hora de aprobación o rechazo (`0013`) |
+| `compensation` | JSONB | Configuración salarial / comisiones del colaborador |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+> **Trigger y RLS (`0013_self_registration_approval.sql`):** `public.handle_new_auth_user()` (`AFTER INSERT ON auth.users`, `SECURITY DEFINER`, `EXECUTE` revocado a roles cliente) crea perfiles auto-registrados con `role = 'promotor'`, `activo = false`, `estado_registro = 'pendiente'`. `public.app_current_role()` exige `activo = true AND estado_registro = 'aprobado'`, bloqueando lectura y escritura en todas las tablas operativas y catálogos mientras el perfil no esté aprobado.
 
 ### estados
 | Campo | Tipo | PK | Descripción |

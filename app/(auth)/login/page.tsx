@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, Eye, EyeOff, Info } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { BrandIcon } from "@/components/ui/brand-icon";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -23,10 +24,13 @@ function SupabaseLoginForm() {
   const { signInWithPassword } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const errorParam = searchParams.get("error");
   const callbackError =
-    searchParams.get("error") === "auth_callback"
-      ? "El enlace de recuperación expiró o no es válido. Solicita uno nuevo."
-      : null;
+    errorParam === "auth_callback"
+      ? "El enlace expiró o no es válido. Solicita uno nuevo."
+      : errorParam === "account_disabled"
+        ? "Tu cuenta no está habilitada para ingresar. Contacta al administrador."
+        : null;
 
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -168,12 +172,18 @@ function SupabaseLoginForm() {
           {submitting ? "Verificando…" : "Iniciar sesión"}
         </Button>
 
-        <div className="flex justify-center">
+        <div className="flex flex-col items-center gap-0.5">
           <Link
             href="/recuperar"
             className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-control)] px-3 text-sm font-medium text-muted transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
           >
             ¿Olvidaste tu contraseña?
+          </Link>
+          <Link
+            href="/registro"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-control)] px-3 text-sm font-semibold text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+          >
+            ¿No tienes cuenta? Solicitar acceso
           </Link>
         </div>
       </form>
@@ -198,7 +208,15 @@ export default function LoginPage() {
     getDataProvider()
       .listProfiles()
       .then((list) => {
-        if (active) setProfiles(list);
+        if (active) {
+          setProfiles(
+            list.filter(
+              (profile) =>
+                profile.activo !== false &&
+                (profile.estado_registro ?? "aprobado") === "aprobado",
+            ),
+          );
+        }
       });
     return () => {
       active = false;
@@ -217,9 +235,7 @@ export default function LoginPage() {
         className="flex min-h-dvh max-w-md flex-col justify-center gap-4 py-6"
       >
         <div className="flex items-center justify-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-soft">
-            BN
-          </span>
+          <BrandIcon size="lg" />
           <div className="flex flex-col">
             <h1 className="text-xl font-bold tracking-tight text-foreground">Briannoel ERP</h1>
             <p className="text-xs font-medium text-muted">Venta de campo en ruta</p>
@@ -246,9 +262,7 @@ export default function LoginPage() {
   return (
     <ResponsiveContainer size="narrow" className="flex min-h-dvh max-w-md flex-col justify-center gap-6 py-10">
       <div className="flex flex-col items-center gap-2 text-center">
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-xl font-bold text-primary-foreground shadow-soft">
-          BN
-        </span>
+        <BrandIcon size="xl" />
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Briannoel ERP</h1>
         <p className="text-sm text-muted">Venta de campo en ruta — crédito y contado</p>
       </div>
@@ -290,6 +304,14 @@ export default function LoginPage() {
             ))}
           </div>
         )}
+      </div>
+      <div className="flex justify-center">
+        <Link
+          href="/registro"
+          className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-control)] px-4 text-sm font-semibold text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+        >
+          ¿No tienes cuenta? Solicitar acceso
+        </Link>
       </div>
     </ResponsiveContainer>
   );

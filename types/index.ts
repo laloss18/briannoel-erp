@@ -80,6 +80,8 @@ export type ReturnMoneyDestination = "ajuste_deuda" | "billetera" | "reembolso_c
 
 export type PayrollStatus = "pendiente" | "pagada";
 
+export type RegistrationStatus = "pendiente" | "aprobado" | "rechazado";
+
 export interface Profile {
   id: string;
   role: Role;
@@ -87,6 +89,10 @@ export interface Profile {
   phone: string;
   email: string;
   activo?: boolean;
+  estado_registro?: RegistrationStatus;
+  motivo_rechazo?: string | null;
+  revisado_por?: string | null;
+  revisado_en?: string | null;
   compensation?: ProfileCompensationConfig;
   created_at: string;
   updated_at: string;

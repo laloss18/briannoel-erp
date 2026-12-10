@@ -46,6 +46,7 @@ Briannoel ERP adopta el lenguaje **Neo-Fintech Editorial Cálido** inspirado en 
 | Nombre Descriptivo | Hex (Texto / Fondo / Borde) | Tokens CSS | Clases Tailwind | Rol Funcional |
 |---|---|---|---|---|
 | **Marca Principal (Mercury Indigo)** | `#3730a3` / `#eef0ff` / `#c7d2fe` | `--color-primary`, `--color-primary-dark` (`#2e2787`), `--color-primary-soft`, `--color-primary-border` | `bg-primary`, `text-primary`, `bg-primary-soft`, `border-primary-border` | CTA principal, links activos, foco y selección. Texto sobre `bg-primary`: `text-primary-foreground` (`#ffffff`). |
+| **Emblema Corporativo (Trigo Ámbar)** | `#f59e0b` | `--color-brand-amber` | `var(--color-brand-amber)` | Fondo dorado exclusivo del icono de marca (`<BrandIcon />`) de Brian Noel C.A. |
 | **Éxito / Cobro al Día (Forest Emerald)** | `#0d6e4f` / `#e6f5ef` / `#a7f3d0` | `--color-success`, `--color-success-soft`, `--color-success-border` | `text-success`, `bg-success-soft`, `border-success-border` | Pagos confirmados, pedidos pagados, ingresos positivos. |
 | **Confirmación Háptica (Action Emerald)** | `#0f7a56` / `#d1fae5` | `--color-confirm`, `--color-confirm-dark` (`#0b5e42`), `--color-confirm-soft` | `bg-confirm`, `text-confirm`, `bg-confirm-soft` | Tecla de confirmación `[ ✓ ]` en el teclado Fintech y acciones de cierre positivo. |
 | **Advertencia (Warm Amber Ochre)** | `#92400e` / `#fef3c7` / `#fde68a` | `--color-warning`, `--color-warning-soft`, `--color-warning-border` | `text-warning`, `bg-warning-soft`, `border-warning-border` | Pendientes de verificación, pagos parciales, alertas moderadas. |
@@ -119,7 +120,7 @@ Para la Hoja de Ruta / Cartera PDF, `app/globals.css` fuerza fondo `#ffffff`, te
 - **`<Stepper>` (`stepper.tsx`):** Ajustador táctil de cantidades con pulsadores circulares (`sm` / `md`).
 - **`<CapsuleToggle>` (`capsule-toggle.tsx`):** Conmutador en cápsula para selección binaria/ternaria (`USD/EUR`, `Contado/Crédito`, pestañas).
 - **`<Badge>` (`badge.tsx`) y `<Chip>` (`chip.tsx`):** Píldoras semánticas para estados de pedido, cobro y deuda (`text-xs` mínimo).
-- **`<Avatar>` (`avatar.tsx`), `<IdChip>` (`id-chip.tsx`), `<InfoHint>` (`info-hint.tsx`), `<Spinner>` (`spinner.tsx`), `<Skeleton>` (`skeleton.tsx`).**
+- **`<Avatar>` (`avatar.tsx`), `<BrandIcon>` (`brand-icon.tsx`), `<IdChip>` (`id-chip.tsx`), `<InfoHint>` (`info-hint.tsx`), `<Spinner>` (`spinner.tsx`), `<Skeleton>` (`skeleton.tsx`).**
 
 ### 5.2 Formularios, Listas y Contenedores (Moléculas y Organismos)
 - **`<Field>`, `<Input>`, `<Select>`, `<Textarea>` (`field.tsx`, `input.tsx`):** Controles base estilizados con tokens editoriales y `font-size: 16px` en móvil.

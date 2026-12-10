@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowLeft, Check, Copy, MessageCircle, Printer, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { BrandIcon } from "@/components/ui/brand-icon";
 import { Button } from "@/components/ui/button";
 import { HeroAmountDisplay } from "@/components/ui/hero-amount-display";
 import { SheetDrawer } from "@/components/ui/sheet-drawer";
@@ -86,9 +87,12 @@ export function PaystubModal({
           {/* Header */}
           <div className="flex items-start justify-between border-b border-border/80 pb-3">
             <div className="min-w-0">
-              <p className="text-xs font-bold uppercase tracking-wider text-primary-dark/80">
-                Briannoel ERP
-              </p>
+              <div className="flex items-center gap-1.5">
+                <BrandIcon size="xs" printMonochrome className="h-5 w-5" />
+                <p className="text-xs font-bold uppercase tracking-wider text-primary-dark/80">
+                  Briannoel ERP
+                </p>
+              </div>
               <h3 className="text-base font-bold text-foreground mt-0.5 truncate">
                 {collaboratorName}
               </h3>

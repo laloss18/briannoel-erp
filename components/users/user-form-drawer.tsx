@@ -8,6 +8,7 @@ import { FormActionBar } from "@/components/ui/form-action-bar";
 import { Input, Select } from "@/components/ui/input";
 import { SheetDrawer } from "@/components/ui/sheet-drawer";
 import { StatusBanner } from "@/components/ui/status-banner";
+import { validateVenezuelanMobilePhone } from "@/lib/domain/customer-validation";
 import { ROLE_LABELS } from "@/lib/utils/labels";
 import { ROLES, type Profile, type Role } from "@/types";
 
@@ -82,8 +83,11 @@ function UserFormBody({
       nextErrors.nombre = "Ingresa un nombre entre 2 y 150 caracteres.";
     }
 
-    if (trimmedPhone.length > 40) {
-      nextErrors.telefono = "El teléfono no puede exceder 40 caracteres.";
+    if (trimmedPhone.length > 0) {
+      const phoneCheck = validateVenezuelanMobilePhone(trimmedPhone);
+      if (!phoneCheck.valid) {
+        nextErrors.telefono = phoneCheck.error;
+      }
     }
 
     if (!isEditing) {
@@ -118,13 +122,17 @@ function UserFormBody({
 
     setSubmitting(true);
     try {
+      const normalizedPhone = telefono.trim()
+        ? validateVenezuelanMobilePhone(telefono.trim()).normalized
+        : "";
+
       if (isEditing && editingUser) {
         const response = await fetch(`/api/admin/users/${editingUser.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: nombre.trim(),
-            phone: telefono.trim(),
+            phone: normalizedPhone,
             role,
           }),
         });
@@ -150,7 +158,7 @@ function UserFormBody({
         body: JSON.stringify({
           name: nombre.trim(),
           email: email.trim().toLowerCase(),
-          phone: telefono.trim(),
+          phone: normalizedPhone,
           role,
           password,
         }),
@@ -241,7 +249,7 @@ function UserFormBody({
       <Field
         label="Teléfono"
         htmlFor={`${formId}-telefono`}
-        hint="Opcional · Ej. +58 412 5550199"
+        hint="Opcional"
         error={errors.telefono}
       >
         <Input

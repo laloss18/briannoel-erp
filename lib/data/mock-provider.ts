@@ -63,6 +63,8 @@ import type {
   RefundCustomerInput,
   RefundExpenseInput,
   RefundSupplierInput,
+  RegisterPendingProfileInput,
+  ReviewRegistrationInput,
   StockMovimientoInput,
   SyncResult,
   TransferCashInput,
@@ -108,6 +110,8 @@ import {
   listMunicipiosInState,
   listProductosInState,
   listProfilesInState,
+  registerPendingProfileInState,
+  reviewRegistrationInState,
   listZonasInState,
   updateConfigClaveInRuntime,
   updatePerfilInState,
@@ -237,6 +241,17 @@ export class MockDataProvider implements DataProvider, MockStateContext {
 
   async createUsuario(input: CreateUsuarioInput): Promise<Profile> {
     return createUsuarioInState(this, input);
+  }
+
+  async registerPendingProfile(input: RegisterPendingProfileInput): Promise<Profile> {
+    return registerPendingProfileInState(this, input);
+  }
+
+  async reviewRegistration(
+    userId: string,
+    decision: ReviewRegistrationInput,
+  ): Promise<Profile | null> {
+    return reviewRegistrationInState(this, userId, decision);
   }
 
   async listEstados(): Promise<Estado[]> {

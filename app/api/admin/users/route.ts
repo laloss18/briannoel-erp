@@ -1,90 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { isSupabaseMode } from "@/lib/supabase/config";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { validateVenezuelanMobilePhone } from "@/lib/domain/customer-validation";
+import { requireAdminCaller } from "@/lib/supabase/require-admin";
 import { ROLES, type Role } from "@/types";
-
-interface CallerProfile {
-  id: string;
-  role: Role;
-  activo: boolean;
-}
-
-type AuthCheckResult =
-  | { admin: SupabaseClient; caller: CallerProfile; errorResponse?: never }
-  | { errorResponse: NextResponse; admin?: never; caller?: never };
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function isValidRole(value: unknown): value is Role {
   return typeof value === "string" && (ROLES as readonly string[]).includes(value);
-}
-
-async function requireAdminCaller(): Promise<AuthCheckResult> {
-  if (!isSupabaseMode()) {
-    return {
-      errorResponse: NextResponse.json(
-        { error: "Autenticación de Supabase no configurada." },
-        { status: 503 },
-      ),
-    };
-  }
-
-  try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return {
-        errorResponse: NextResponse.json({ error: "No autorizado." }, { status: 401 }),
-      };
-    }
-
-    const admin = createSupabaseAdminClient();
-    const { data: profile, error: profileError } = await admin
-      .from("profiles")
-      .select("id, role, activo")
-      .eq("id", user.id)
-      .single();
-
-    if (profileError || !profile) {
-      return {
-        errorResponse: NextResponse.json(
-          { error: "Perfil de operador no encontrado." },
-          { status: 403 },
-        ),
-      };
-    }
-
-    const callerRole = profile.role as Role;
-    const isActive = profile.activo === true;
-    if (!isActive || (callerRole !== "owner" && callerRole !== "admin")) {
-      return {
-        errorResponse: NextResponse.json(
-          { error: "Acceso denegado. Se requiere rol administrador activo." },
-          { status: 403 },
-        ),
-      };
-    }
-
-    return {
-      admin,
-      caller: {
-        id: String(profile.id),
-        role: callerRole,
-        activo: isActive,
-      },
-    };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Error interno de autenticación.";
-    return {
-      errorResponse: NextResponse.json({ error: message }, { status: 500 }),
-    };
-  }
 }
 
 export async function GET(): Promise<NextResponse> {
@@ -135,12 +57,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (rawPhone !== undefined && rawPhone !== null && typeof rawPhone !== "string") {
     return NextResponse.json({ error: "El teléfono debe ser texto." }, { status: 400 });
   }
-  const phone = typeof rawPhone === "string" ? rawPhone.trim() : "";
-  if (phone.length > 40) {
-    return NextResponse.json(
-      { error: "El teléfono no puede exceder 40 caracteres." },
-      { status: 400 },
-    );
+  const rawPhoneTrimmed = typeof rawPhone === "string" ? rawPhone.trim() : "";
+  let phone = "";
+  if (rawPhoneTrimmed.length > 0) {
+    const phoneCheck = validateVenezuelanMobilePhone(rawPhoneTrimmed);
+    if (!phoneCheck.valid) {
+      return NextResponse.json(
+        { error: phoneCheck.error ?? "Teléfono móvil venezolano inválido." },
+        { status: 400 },
+      );
+    }
+    phone = phoneCheck.normalized;
   }
 
   if (typeof rawEmail !== "string") {
@@ -203,6 +130,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         phone,
         role: rawRole,
         activo: true,
+        estado_registro: "aprobado",
+        motivo_rechazo: null,
       },
       { onConflict: "id" },
     )

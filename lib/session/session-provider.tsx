@@ -25,12 +25,21 @@ import {
   writeSession,
 } from "./session-store";
 
+export interface SignUpWithPasswordInput {
+  name: string;
+  phone: string;
+  email: string;
+  password: string;
+}
+
 export interface SessionValue {
   user: Profile | null;
   ready: boolean;
   authMode: "supabase" | "mock";
   signIn: (profile: Profile) => void;
   signInWithPassword: (email: string, password: string) => Promise<{ error: string | null }>;
+  signUpWithPassword?: (input: SignUpWithPasswordInput) => Promise<{ error: string | null }>;
+  resendSignupConfirmation?: (email: string) => Promise<{ error: string | null }>;
   sendPasswordReset: (email: string) => Promise<{ error: string | null }>;
   updatePassword: (newPassword: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void> | void;
@@ -71,7 +80,15 @@ function mapSupabaseAuthError(error: AuthError): string {
     return "Correo o contraseña incorrectos.";
   }
   if (code === "user_banned" || message.includes("banned")) {
-    return "Tu usuario está desactivado. Contacta al administrador.";
+    return "Tu cuenta no está habilitada para ingresar. Contacta al administrador.";
+  }
+  if (
+    code === "user_already_exists" ||
+    code === "email_exists" ||
+    message.includes("already registered") ||
+    message.includes("already exists")
+  ) {
+    return "Ya existe una cuenta registrada con ese correo.";
   }
   if (code === "email_not_confirmed" || message.includes("email not confirmed")) {
     return "Tu correo electrónico aún no ha sido confirmado.";
@@ -93,6 +110,11 @@ function mapSupabaseAuthError(error: AuthError): string {
 
 function toProfile(row: Record<string, unknown>): Profile {
   const now = new Date().toISOString();
+  const rawStatus = row.estado_registro;
+  const estado_registro: Profile["estado_registro"] =
+    rawStatus === "pendiente" || rawStatus === "rechazado" || rawStatus === "aprobado"
+      ? rawStatus
+      : "aprobado";
   return {
     id: String(row.id),
     role: row.role as Role,
@@ -100,10 +122,28 @@ function toProfile(row: Record<string, unknown>): Profile {
     phone: String(row.phone ?? ""),
     email: String(row.email ?? ""),
     activo: typeof row.activo === "boolean" ? row.activo : true,
+    estado_registro,
+    motivo_rechazo: typeof row.motivo_rechazo === "string" ? row.motivo_rechazo : null,
+    revisado_por: typeof row.revisado_por === "string" ? row.revisado_por : null,
+    revisado_en: typeof row.revisado_en === "string" ? row.revisado_en : null,
     compensation: (row.compensation ?? undefined) as Profile["compensation"],
     created_at: String(row.created_at ?? now),
     updated_at: String(row.updated_at ?? now),
   };
+}
+
+function getProfileBlockMessage(profile: Profile): string | null {
+  const status = profile.estado_registro ?? "aprobado";
+  if (status === "pendiente") {
+    return "Tu solicitud de registro está pendiente de aprobación por un administrador.";
+  }
+  if (status === "rechazado") {
+    return "Tu cuenta no está habilitada para ingresar. Contacta al administrador.";
+  }
+  if (profile.activo === false) {
+    return "Tu usuario está desactivado. Contacta al administrador.";
+  }
+  return null;
 }
 
 /**
@@ -162,9 +202,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
 
       const authUserId = session.user.id;
-      await ensureActiveUserOfflineScope(authUserId);
-      if (!active) return;
 
+      // Validate profile BEFORE touching IndexedDB so a pending/rejected/inactive user
+      // on a shared device never wipes another operator's unsynced offline records.
       const { data: profileRow, error: profileError } = await supabase
         .from("profiles")
         .select("*")
@@ -175,13 +215,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
       if (profileRow) {
         const profile = toProfile(profileRow as Record<string, unknown>);
-        if (profile.activo === false) {
+        if (getProfileBlockMessage(profile)) {
           await supabase.auth.signOut();
-          writeSession(null);
-          dataCache.clear();
+          const cached = parseProfileSnapshot(getSessionSnapshot());
+          if (cached?.id === authUserId) {
+            writeSession(null);
+            dataCache.clear();
+          }
           if (active) setAuthChecked(true);
           return;
         }
+        await ensureActiveUserOfflineScope(authUserId);
+        if (!active) return;
         writeSession(profile);
       } else if (profileError) {
         const cached = parseProfileSnapshot(getSessionSnapshot());
@@ -274,8 +319,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         };
       }
 
-      await ensureActiveUserOfflineScope(data.user.id);
-
+      // Validate profile BEFORE touching IndexedDB to protect shared-device offline queues
       const { data: profileRow, error: profileError } = await supabase
         .from("profiles")
         .select("*")
@@ -284,20 +328,85 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
       if (profileError || !profileRow) {
         await supabase.auth.signOut();
-        writeSession(null);
         return { error: "No se encontró el perfil del usuario en el sistema." };
       }
 
       const profile = toProfile(profileRow as Record<string, unknown>);
-      if (profile.activo === false) {
+      const blockMessage = getProfileBlockMessage(profile);
+      if (blockMessage) {
         await supabase.auth.signOut();
-        writeSession(null);
-        dataCache.clear();
-        return { error: "Tu usuario está desactivado. Contacta al administrador." };
+        return { error: blockMessage };
       }
 
+      await ensureActiveUserOfflineScope(data.user.id);
       writeSession(profile);
       setAuthChecked(true);
+      return { error: null };
+    },
+    [supabaseEnabled],
+  );
+
+  const signUpWithPassword = useCallback(
+    async (input: SignUpWithPasswordInput): Promise<{ error: string | null }> => {
+      if (!supabaseEnabled) {
+        return { error: DEMO_MODE_ERROR };
+      }
+
+      const supabase = createSupabaseBrowserClient();
+      const emailRedirectTo =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/registro?estado=pendiente")}`
+          : undefined;
+
+      const { data, error } = await supabase.auth.signUp({
+        email: input.email.trim().toLowerCase(),
+        password: input.password,
+        options: {
+          emailRedirectTo,
+          data: {
+            name: input.name.trim(),
+            phone: input.phone.trim(),
+          },
+        },
+      });
+
+      if (error) {
+        return { error: mapSupabaseAuthError(error) };
+      }
+
+      // If Supabase returned a session immediately (e.g., email confirmation disabled),
+      // sign out right away since the new profile starts in 'pendiente' state.
+      if (data.session) {
+        await supabase.auth.signOut();
+      }
+
+      // Treat identities: [] (duplicate email anti-enumeration) as generic success
+      return { error: null };
+    },
+    [supabaseEnabled],
+  );
+
+  const resendSignupConfirmation = useCallback(
+    async (email: string): Promise<{ error: string | null }> => {
+      if (!supabaseEnabled) {
+        return { error: DEMO_MODE_ERROR };
+      }
+
+      const supabase = createSupabaseBrowserClient();
+      const emailRedirectTo =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/registro?estado=pendiente")}`
+          : undefined;
+
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim().toLowerCase(),
+        options: { emailRedirectTo },
+      });
+
+      if (error) {
+        return { error: mapSupabaseAuthError(error) };
+      }
       return { error: null };
     },
     [supabaseEnabled],
@@ -376,6 +485,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       authMode,
       signIn,
       signInWithPassword,
+      signUpWithPassword,
+      resendSignupConfirmation,
       sendPasswordReset,
       updatePassword,
       signOut,
@@ -387,6 +498,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       authMode,
       signIn,
       signInWithPassword,
+      signUpWithPassword,
+      resendSignupConfirmation,
       sendPasswordReset,
       updatePassword,
       signOut,
