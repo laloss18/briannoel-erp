@@ -160,3 +160,36 @@ export function resolveBackRoute(pathname: string): string {
 
   return "/";
 }
+
+const ROUTE_TITLES: Record<string, string> = {
+  "/": "Inicio",
+  "/pedidos": "Pedidos",
+  "/pedidos/nuevo": "Nuevo pedido",
+  "/cobros": "Cobros y Caja",
+  "/clientes": "Clientes",
+  "/clientes/nuevo": "Nuevo cliente",
+  "/kpis": "Indicadores (KPIs)",
+  "/stock": "Stock del Vehículo",
+  "/flujo-efectivo": "Flujo de Efectivo",
+  "/nominas": "Nóminas e Incentivos",
+  "/productos": "Catálogo",
+  "/zonas": "Gestión de Zonas",
+  "/usuarios": "Usuarios y accesos",
+  "/ajustes": "Ajustes",
+  "/perfil": "Mi Perfil",
+};
+
+/**
+ * Resolves a concise Spanish title for the active route to display in the top bar.
+ */
+export function getRouteTitle(pathname: string): string {
+  const normalized = pathname !== "/" && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  if (ROUTE_TITLES[normalized]) {
+    return ROUTE_TITLES[normalized];
+  }
+  if (/^\/pedidos\/[^/]+\/editar$/.test(normalized)) return "Editar pedido";
+  if (/^\/pedidos\/[^/]+$/.test(normalized)) return "Detalle de pedido";
+  if (/^\/clientes\/[^/]+\/editar$/.test(normalized)) return "Editar cliente";
+  if (/^\/clientes\/[^/]+$/.test(normalized)) return "Detalle de cliente";
+  return "Briannoel";
+}

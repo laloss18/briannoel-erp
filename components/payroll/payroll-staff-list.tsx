@@ -457,7 +457,7 @@ export function PayrollStaffList({
                 onClick={() => handleSaveEdit(editingDetail.id)}
                 className="min-h-[44px]"
               >
-                {savingEdit ? "Guardando..." : "Aplicar ajuste"}
+                {savingEdit ? "Guardando…" : "Aplicar"}
               </Button>
             </div>
           </Card>

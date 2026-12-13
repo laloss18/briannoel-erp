@@ -194,7 +194,7 @@ describe("CustomerCard", () => {
       name: /Score crediticio 89 de 100 \(Excelente\)/i,
     });
     expect(scoreBtn).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /19 pedidos/i })).toBeInTheDocument();
+    expect(screen.getByText(/pedidos/i)).toHaveTextContent("19 pedidos");
 
     fireEvent.click(scoreBtn);
     expect(screen.getByRole("tooltip")).toBeInTheDocument();

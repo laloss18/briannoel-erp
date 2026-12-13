@@ -1,17 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Package, Tag, Trash2, X } from "lucide-react";
+import { ChevronDown, Minus, Package, Plus, Tag, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CompactFieldRow } from "@/components/ui/compact-field-row";
-import { HeroAmountDisplay } from "@/components/ui/hero-amount-display";
 import { NumericKeypad } from "@/components/ui/numeric-keypad";
 import {
   SearchableListPopover,
   type SearchableOption,
 } from "@/components/ui/searchable-list-popover";
 import { SheetDrawer } from "@/components/ui/sheet-drawer";
-import { Stepper } from "@/components/ui/stepper";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import { cn } from "@/lib/utils/cn";
 import type { OrderLineDraft } from "@/lib/hooks/use-new-order";
@@ -30,7 +27,7 @@ export interface OrderLineEditorSheetProps {
   onClose: () => void;
 }
 
-type KeypadTarget = "price" | "quantity";
+type KeypadTarget = "quantity" | "price";
 
 interface OrderLineEditorBodyProps {
   mode: "add" | "edit";
@@ -43,7 +40,9 @@ interface OrderLineEditorBodyProps {
 
 function getBasePrice(product: Product | undefined, saleType: SaleType): string {
   if (!product) return "2";
-  return String(saleType === "contado" ? product.precio_base_contado : product.precio_base_credito);
+  return String(
+    saleType === "contado" ? product.precio_base_contado : product.precio_base_credito,
+  );
 }
 
 function applyKeypadDigit(
@@ -79,7 +78,7 @@ function applyKeypadDigit(
   return `${current}${digit}`;
 }
 
-const QUANTITY_PRESETS = [1, 5, 10, 20] as const;
+const QUANTITY_PRESETS = [5, 10, 20, 50] as const;
 
 function OrderLineEditorBody({
   mode,
@@ -89,7 +88,7 @@ function OrderLineEditorBody({
   initialLine,
   onSave,
 }: OrderLineEditorBodyProps) {
-  const { currencyRef, convertRef, formatRef, formatWithEquivalent } = useCurrencyRef();
+  const { currencyRef, formatRef, formatWithEquivalent } = useCurrencyRef();
   const refSymbol = currencyRef === "EUR" ? "€" : "$";
 
   const defaultProduct =
@@ -101,26 +100,19 @@ function OrderLineEditorBody({
   const [precioUnitario, setPrecioUnitario] = useState(
     initialLine?.precioUnitario || getBasePrice(defaultProduct, saleType),
   );
-  const [keypadTarget, setKeypadTarget] = useState<KeypadTarget>(
-    canEditPrice ? "price" : "quantity",
-  );
+  const [keypadTarget, setKeypadTarget] = useState<KeypadTarget>("quantity");
   const [replaceNextDigit, setReplaceNextDigit] = useState(true);
   const [showProductPopover, setShowProductPopover] = useState(false);
-  const [showQuantityPopover, setShowQuantityPopover] = useState(false);
   const [productSearch, setProductSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const productBoxRef = useRef<HTMLDivElement>(null);
-  const quantityBoxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!showProductPopover && !showQuantityPopover) return;
+    if (!showProductPopover) return;
     const handleOutside = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node;
-      if (showProductPopover && productBoxRef.current && !productBoxRef.current.contains(target)) {
+      if (productBoxRef.current && !productBoxRef.current.contains(target)) {
         setShowProductPopover(false);
-      }
-      if (showQuantityPopover && quantityBoxRef.current && !quantityBoxRef.current.contains(target)) {
-        setShowQuantityPopover(false);
       }
     };
     document.addEventListener("mousedown", handleOutside);
@@ -129,7 +121,7 @@ function OrderLineEditorBody({
       document.removeEventListener("mousedown", handleOutside);
       document.removeEventListener("touchstart", handleOutside);
     };
-  }, [showProductPopover, showQuantityPopover]);
+  }, [showProductPopover]);
 
   const sortedProductOptions = useMemo<SearchableOption[]>(
     () =>
@@ -148,8 +140,8 @@ function OrderLineEditorBody({
   const catalogDefaultPriceNum = Number(catalogDefaultPriceStr) || 0;
   const isCustomPrice = Math.abs(priceNum - catalogDefaultPriceNum) > 0.00005;
   const subtotalUsd = qtyNum * priceNum;
-  const subtotalRef = convertRef(subtotalUsd);
   const subtotalFormatted = formatWithEquivalent(subtotalUsd);
+
   const unitPriceTyping =
     keypadTarget === "price" &&
     !replaceNextDigit &&
@@ -165,9 +157,23 @@ function OrderLineEditorBody({
     setError(null);
   };
 
+  const handleStepQuantity = (delta: number) => {
+    setError(null);
+    setKeypadTarget("quantity");
+    setReplaceNextDigit(true);
+    const next = Math.max(1, Math.round(qtyNum) + delta);
+    setCantidad(String(next));
+  };
+
+  const handleSelectPreset = (preset: number) => {
+    setError(null);
+    setKeypadTarget("quantity");
+    setReplaceNextDigit(true);
+    setCantidad(String(preset));
+  };
+
   const handleDigit = (digit: string) => {
     setError(null);
-    if (showQuantityPopover) setShowQuantityPopover(false);
     if (keypadTarget === "price" && canEditPrice) {
       setPrecioUnitario((prev) => applyKeypadDigit(prev, digit, true, replaceNextDigit, 4));
     } else {
@@ -178,7 +184,6 @@ function OrderLineEditorBody({
 
   const handleBackspace = () => {
     setError(null);
-    if (showQuantityPopover) setShowQuantityPopover(false);
     setReplaceNextDigit(false);
     if (keypadTarget === "price" && canEditPrice) {
       setPrecioUnitario((prev) => prev.slice(0, -1));
@@ -189,7 +194,6 @@ function OrderLineEditorBody({
 
   const handleClear = () => {
     setError(null);
-    if (showQuantityPopover) setShowQuantityPopover(false);
     setReplaceNextDigit(false);
     if (keypadTarget === "price" && canEditPrice) {
       setPrecioUnitario("");
@@ -237,57 +241,116 @@ function OrderLineEditorBody({
     });
   };
 
+  const roundedQty = qtyNum > 0 ? Math.round(qtyNum) : 0;
+
   return (
     <div className="flex flex-col gap-3">
-      {/* Hero always highlights line total (unit price × quantity) */}
-      <button
-        type="button"
-        onClick={() => {
-          switchTarget(canEditPrice ? "price" : "quantity");
-          setShowQuantityPopover(false);
-        }}
-        aria-label={`Total del renglón: ${subtotalFormatted.principal}`}
-        className="w-full rounded-2xl py-1 transition-colors hover:bg-surface-muted/40 cursor-pointer select-none"
-      >
-        <HeroAmountDisplay
-          size="compact"
-          currencySymbol={refSymbol}
-          amount={subtotalRef}
-          subtitle={
-            <span className="inline-flex flex-wrap items-center justify-center gap-1">
-              <strong className="text-foreground">
-                {qtyNum} {qtyNum === 1 ? "unidad" : "unidades"} × {unitPriceChipLabel} c/u
-              </strong>
-              {subtotalFormatted.ves ? (
-                <span className="text-muted">{subtotalFormatted.ves}</span>
-              ) : null}
-            </span>
-          }
-        />
-      </button>
+      {/* Adaptive Hero Display: reflects active keypad target (Quantity by default, or Unit Price) */}
+      <div className="flex flex-col items-center gap-1.5 rounded-2xl bg-surface-muted/45 border border-border/50 px-3 py-3 select-none">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+          {keypadTarget === "price" ? "Precio unitario" : "Cantidad"}
+        </span>
 
-      {/* Product selector opening alphabetical SearchableListPopover */}
+        {keypadTarget === "quantity" ? (
+          <div className="flex items-center justify-center gap-4 w-full">
+            <button
+              type="button"
+              onClick={() => handleStepQuantity(-1)}
+              disabled={roundedQty <= 1}
+              aria-label="Disminuir cantidad"
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-surface text-foreground hover:bg-surface-muted disabled:opacity-35 disabled:cursor-not-allowed active:scale-95 transition-all cursor-pointer after:absolute after:-inset-1.5 after:content-['']"
+            >
+              <Minus className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            <div className="flex items-baseline justify-center gap-1.5 min-w-[100px]">
+              <span
+                data-testid="hero-quantity-value"
+                className="text-4xl font-bold font-mono tabular-nums tracking-tight text-foreground leading-none"
+              >
+                {cantidad === "" ? "0" : roundedQty}
+              </span>
+              <span className="text-xs font-medium text-muted">
+                {roundedQty === 1 ? "ud." : "uds."}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleStepQuantity(1)}
+              aria-label="Aumentar cantidad"
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-surface text-foreground hover:bg-surface-muted active:scale-95 transition-all cursor-pointer after:absolute after:-inset-1.5 after:content-['']"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => switchTarget("quantity")}
+            aria-label="Volver a editar cantidad"
+            className="flex items-baseline justify-center gap-1.5 cursor-pointer hover:opacity-85 transition-opacity"
+          >
+            <span
+              data-testid="hero-price-value"
+              className="text-3xl sm:text-4xl font-bold font-mono tabular-nums tracking-tight text-primary leading-none"
+            >
+              {unitPriceChipLabel}
+            </span>
+            <span className="text-xs font-medium text-muted">c/u</span>
+          </button>
+        )}
+
+        {/* Live Subtotal Line */}
+        <div
+          data-testid="line-editor-total"
+          aria-label={`Total del renglón: ${subtotalFormatted.principal}`}
+          className="flex flex-wrap items-center justify-center gap-1.5 text-xs pt-0.5"
+        >
+          <span className="text-muted">Total:</span>
+          <strong className="font-mono font-bold tabular-nums text-foreground">
+            {subtotalFormatted.principal}
+          </strong>
+          {subtotalFormatted.ves ? (
+            <span className="font-mono tabular-nums text-muted">{subtotalFormatted.ves}</span>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Lightweight Product Selector opening alphabetical SearchableListPopover */}
       <div ref={productBoxRef} className="relative w-full">
-        <CompactFieldRow
-          label="Producto"
-          icon={<Package className="h-4 w-4 text-primary" />}
+        <button
+          type="button"
           onClick={() => {
             setProductSearch("");
-            setShowQuantityPopover(false);
             setShowProductPopover((prev) => !prev);
           }}
+          aria-expanded={showProductPopover}
+          aria-haspopup="listbox"
+          className={cn(
+            "flex h-11 w-full items-center justify-between gap-2 rounded-xl border bg-surface px-3 text-left transition-colors cursor-pointer",
+            showProductPopover
+              ? "border-primary ring-1 ring-primary"
+              : "border-border/70 hover:border-border-strong",
+          )}
         >
-          <span className="inline-flex items-center gap-1.5 font-bold text-foreground min-w-0">
-            <span className="truncate">{selectedProductName}</span>
+          <span className="inline-flex items-center gap-2 shrink-0 text-xs font-medium text-muted">
+            <Package className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+            <span>Producto</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <span className="truncate text-xs sm:text-sm font-semibold text-foreground">
+              {selectedProductName}
+            </span>
             <ChevronDown
               className={cn(
-                "h-4 w-4 shrink-0 text-muted transition-transform duration-150",
+                "h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-150",
                 showProductPopover && "rotate-180 text-primary",
               )}
               aria-hidden="true"
             />
           </span>
-        </CompactFieldRow>
+        </button>
 
         {showProductPopover ? (
           <SearchableListPopover
@@ -308,171 +371,86 @@ function OrderLineEditorBody({
         ) : null}
       </div>
 
-      {/* Single horizontal scrollable row of chips + editable Quantity Popover */}
-      <div ref={quantityBoxRef} className="relative w-full">
-        <div
-          role="toolbar"
-          aria-label="Atributos de producto"
-          className="scroll-fade-x flex items-center gap-2 py-0.5 select-none"
-        >
-          {canEditPrice ? (
-            <div
-              className={cn(
-                "inline-flex min-h-[44px] shrink-0 items-center rounded-full border transition-all",
-                keypadTarget === "price"
-                  ? "bg-primary-soft text-primary border-primary/40 shadow-2xs"
-                  : "bg-surface text-foreground border-border/70 hover:bg-surface-muted",
-              )}
-            >
+      {/* Compact single-row bar: quick quantity presets + editable unit price pill */}
+      <div
+        role="toolbar"
+        aria-label="Atributos de producto"
+        className="scroll-fade-x flex items-center justify-between gap-1.5 py-0.5 select-none"
+      >
+        <div className="flex items-center gap-1.5 shrink-0">
+          {QUANTITY_PRESETS.map((preset) => {
+            const isSelected = keypadTarget === "quantity" && roundedQty === preset;
+            return (
               <button
+                key={preset}
                 type="button"
-                id="pedido-precio-chip"
-                onClick={() => {
-                  switchTarget("price");
-                  setShowQuantityPopover(false);
-                }}
-                aria-pressed={keypadTarget === "price"}
+                onClick={() => handleSelectPreset(preset)}
+                aria-label={`${preset} unidades`}
+                aria-pressed={isSelected}
                 className={cn(
-                  "inline-flex min-h-[44px] whitespace-nowrap items-center gap-1.5 py-1.5 text-xs font-bold font-mono tabular-nums cursor-pointer active:scale-95",
-                  isCustomPrice ? "pl-3.5 pr-1" : "px-3.5",
+                  "relative inline-flex h-8.5 min-w-10 items-center justify-center rounded-full border px-2.5 text-xs font-semibold font-mono tabular-nums transition-all cursor-pointer active:scale-95 after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-['']",
+                  isSelected
+                    ? "bg-primary-soft text-primary border-primary/40"
+                    : "bg-surface text-foreground/85 border-border/70 hover:bg-surface-muted/70",
                 )}
               >
-                <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{unitPriceChipLabel} c/u</span>
+                {preset}
               </button>
-              {isCustomPrice ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  id="pedido-precio-reset"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleResetPriceToCatalog();
-                  }}
-                  aria-label="Restaurar precio del catálogo"
-                  title="Restaurar precio del catálogo"
-                  className="min-h-[44px] min-w-[44px] p-0 shrink-0 rounded-full text-muted hover:bg-primary/15 hover:text-primary"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <span className="inline-flex min-h-[44px] shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold font-mono tabular-nums bg-surface-muted text-muted border border-border/60">
-              <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{unitPriceChipLabel} c/u</span>
-            </span>
-          )}
-
-          <button
-            type="button"
-            id="pedido-cantidad-chip"
-            onClick={() => {
-              setShowProductPopover(false);
-              switchTarget("quantity");
-              setShowQuantityPopover((prev) => !prev);
-            }}
-            aria-expanded={showQuantityPopover}
-            aria-pressed={keypadTarget === "quantity"}
-            aria-haspopup="dialog"
-            className={cn(
-              "inline-flex min-h-[44px] shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold font-mono tabular-nums border transition-all cursor-pointer active:scale-95",
-              showQuantityPopover || keypadTarget === "quantity"
-                ? "bg-primary-soft text-primary border-primary/40 shadow-2xs"
-                : "bg-surface text-foreground border-border/70 hover:bg-surface-muted",
-            )}
-          >
-            <Package className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              {qtyNum > 0 ? Math.round(qtyNum) : 0}{" "}
-              {Math.round(qtyNum) === 1 ? "unidad" : "unidades"}
-            </span>
-            <ChevronDown
-              className={cn(
-                "h-3.5 w-3.5 shrink-0 transition-transform duration-150",
-                showQuantityPopover && "rotate-180",
-              )}
-              aria-hidden="true"
-            />
-          </button>
+            );
+          })}
         </div>
 
-        {showQuantityPopover ? (
+        {canEditPrice ? (
           <div
-            role="dialog"
-            aria-label="Modificar cantidad de unidades"
-            onClick={(e) => e.stopPropagation()}
-            className="absolute left-0 right-0 bottom-full mb-1.5 z-40 rounded-2xl border border-border bg-surface p-3 shadow-float text-xs text-foreground animate-in fade-in slide-in-from-bottom-1 duration-150 flex flex-col gap-2.5"
+            className={cn(
+              "inline-flex h-8.5 shrink-0 items-center rounded-full border transition-all",
+              keypadTarget === "price"
+                ? "bg-primary-soft text-primary border-primary/40"
+                : "bg-surface text-foreground/85 border-border/70 hover:bg-surface-muted/70",
+            )}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-xs text-muted uppercase tracking-wider">
-                Cantidad de unidades
-              </span>
-              <Button
+            <button
+              type="button"
+              id="pedido-precio-chip"
+              onClick={() => switchTarget(keypadTarget === "price" ? "quantity" : "price")}
+              aria-pressed={keypadTarget === "price"}
+              className={cn(
+                "relative inline-flex h-8.5 whitespace-nowrap items-center gap-1.5 text-xs font-semibold font-mono tabular-nums cursor-pointer active:scale-95 after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-['']",
+                isCustomPrice ? "pl-2.5 pr-1" : "px-2.5",
+              )}
+            >
+              <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{unitPriceChipLabel} c/u</span>
+            </button>
+            {isCustomPrice ? (
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowQuantityPopover(false)}
-                aria-label="Cerrar selector de cantidad"
-                className="min-h-[44px] min-w-[44px] p-0 -mr-2 -my-2 rounded-full text-muted hover:bg-surface-muted hover:text-foreground"
+                id="pedido-precio-reset"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleResetPriceToCatalog();
+                }}
+                aria-label="Restaurar precio del catálogo"
+                title="Restaurar precio del catálogo"
+                className="relative flex h-7 w-7 mr-0.5 shrink-0 items-center justify-center rounded-full text-muted hover:bg-primary/15 hover:text-primary cursor-pointer after:absolute after:-inset-1.5 after:content-['']"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-
-            <div className="flex items-center justify-center">
-              <Stepper
-                size="sm"
-                value={Math.max(1, Math.round(qtyNum) || 1)}
-                min={1}
-                onChange={(nextVal) => {
-                  setCantidad(String(nextVal));
-                  setError(null);
-                }}
-                ariaLabel="cantidad de unidades"
-                editableInput={{
-                  id: "pedido-cantidad",
-                  rawValue: cantidad,
-                  onRawChange: (raw) => {
-                    setCantidad(raw);
-                    setError(null);
-                  },
-                }}
-              />
-            </div>
-
-            <div className="scroll-fade-x flex items-center gap-1.5 pt-0.5">
-              {QUANTITY_PRESETS.map((preset) => {
-                const isSelected = Math.round(qtyNum) === preset;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => {
-                      setCantidad(String(preset));
-                      setError(null);
-                      setShowQuantityPopover(false);
-                    }}
-                    className={cn(
-                      "inline-flex min-h-[44px] min-w-[48px] flex-1 items-center justify-center rounded-xl border px-2.5 text-xs font-bold font-mono tabular-nums transition-all cursor-pointer active:scale-95",
-                      isSelected
-                        ? "border-primary/40 bg-primary-soft text-primary"
-                        : "border-border/70 bg-surface-muted/40 text-foreground hover:bg-surface-muted",
-                    )}
-                  >
-                    {preset} {preset === 1 ? "ud." : "uds."}
-                  </button>
-                );
-              })}
-            </div>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
-        ) : null}
+        ) : (
+          <span className="inline-flex h-8.5 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-2.5 text-xs font-medium font-mono tabular-nums bg-surface-muted/70 text-muted border border-border/60">
+            <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{unitPriceChipLabel} c/u</span>
+          </span>
+        )}
       </div>
 
       {error ? <p className="text-xs font-semibold text-danger px-1">{error}</p> : null}
 
       <NumericKeypad
+        compact
+        allowDecimal={keypadTarget === "price"}
         onDigit={handleDigit}
         onBackspace={handleBackspace}
         onClear={handleClear}
@@ -512,7 +490,7 @@ export function OrderLineEditorSheet({
             }}
             aria-label="Eliminar producto"
             title="Eliminar producto"
-            className="min-h-[44px] min-w-[44px] p-0 rounded-full bg-danger-soft/60 text-danger hover:bg-danger-soft"
+            className="relative h-9 w-9 min-h-0 min-w-0 p-0 rounded-xl bg-danger-soft/60 text-danger hover:bg-danger-soft after:absolute after:-inset-1 after:content-['']"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
           </Button>

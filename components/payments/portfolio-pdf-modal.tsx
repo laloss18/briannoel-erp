@@ -462,7 +462,7 @@ export function PortfolioPdfModal({
               className="min-h-[44px] w-full sm:w-auto gap-1.5 font-semibold"
             >
               <Printer className="h-4 w-4" aria-hidden />
-              Imprimir / Guardar PDF
+              Imprimir
             </Button>
           </div>
 
@@ -900,7 +900,7 @@ export function PortfolioPdfModal({
           </Button>
           <Button type="button" variant="primary" onClick={handlePrint} className="gap-1.5 font-semibold">
             <Printer className="h-4 w-4" aria-hidden />
-            Imprimir / Guardar PDF
+            Imprimir
           </Button>
         </div>
       </div>

@@ -164,8 +164,10 @@ export function CustomerForm({
   const activeCanManageCredit = Boolean(canManageCredit ?? puedeGestionarCredito);
   const activeSubmitting = Boolean(submitting ?? enviando);
   const handleCancel = onCancel ?? onCancelar ?? (() => {});
-  void modo;
-  void mode;
+  const isEditMode = (mode ?? modo) === "editar";
+  const hasInitialPhotos = Boolean(
+    activeInitial.foto_fachada || activeInitial.foto_cliente || activeInitial.foto_identidad,
+  );
 
   const [values, setValues] = useState<CustomerFormValues>(activeInitial);
   const [errors, setErrors] = useState<ValidationErrors>({});
@@ -176,7 +178,7 @@ export function CustomerForm({
   const [submittedOnce, setSubmittedOnce] = useState(false);
   const [showGeoSection, setShowGeoSection] = useState(true);
   const [showCreditSection, setShowCreditSection] = useState(false);
-  const [showPhotosSection, setShowPhotosSection] = useState(false);
+  const [showPhotosSection, setShowPhotosSection] = useState(isEditMode && hasInitialPhotos);
   const [showDocPopover, setShowDocPopover] = useState(false);
   const [activeGeoPopover, setActiveGeoPopover] = useState<"estado" | "municipio" | "zona" | null>(
     null,
@@ -351,13 +353,16 @@ export function CustomerForm({
     }
   }
 
+const LIGHT_INPUT_CLASS =
+  "h-11 min-h-[44px] rounded-xl border border-border/70 bg-surface px-3 text-sm font-medium text-foreground placeholder:text-muted/70 hover:bg-surface hover:border-border-strong focus:bg-surface focus:border-primary focus:ring-2 focus:ring-primary/15";
+
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex flex-col gap-4 pb-2 w-full min-w-0 max-w-3xl mx-auto"
+      className="flex flex-col gap-3.5 pb-2 w-full min-w-0 max-w-3xl mx-auto"
       noValidate
     >
-      <Card className="flex flex-col gap-4 p-4 sm:p-5 overflow-visible">
+      <Card className="flex flex-col gap-3.5 p-4 sm:p-5 overflow-visible">
         <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
           1. Datos del cliente y contacto
         </h2>
@@ -368,12 +373,20 @@ export function CustomerForm({
             onChange={(e) => setField("nombre", e.target.value)}
             placeholder="Ej: Doña Carmen — Almacén La Esquina"
             autoComplete="off"
+            className={LIGHT_INPUT_CLASS}
           />
         </Field>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <Field label="Cédula o RIF" htmlFor="cedula" required error={errors.cedula_numero}>
-            <div className="flex gap-2 items-center min-w-0">
+            <div
+              className={cn(
+                "flex h-11 min-h-[44px] items-center rounded-xl border bg-surface transition-colors min-w-0",
+                errors.cedula_numero
+                  ? "border-danger ring-2 ring-danger/20"
+                  : "border-border/70 hover:border-border-strong focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15",
+              )}
+            >
               <div ref={docBoxRef} className="relative shrink-0">
                 <button
                   type="button"
@@ -382,7 +395,7 @@ export function CustomerForm({
                   aria-haspopup="listbox"
                   aria-expanded={showDocPopover}
                   onClick={() => setShowDocPopover((prev) => !prev)}
-                  className="flex h-12 w-[68px] items-center justify-between gap-1 rounded-xl border border-border/80 bg-surface-muted/40 px-2.5 text-sm font-bold text-foreground transition-colors hover:bg-surface-muted cursor-pointer"
+                  className="flex h-10 w-[56px] items-center justify-center gap-1 rounded-l-xl px-2 text-xs font-bold text-foreground transition-colors hover:bg-surface-muted/60 cursor-pointer"
                 >
                   <span>{values.cedula_tipo}</span>
                   <ChevronDown
@@ -443,13 +456,15 @@ export function CustomerForm({
                 ) : null}
               </div>
 
+              <div className="h-5 w-px bg-border/60 shrink-0" aria-hidden="true" />
+
               <Input
                 id="cedula"
                 inputMode="numeric"
                 value={values.cedula_numero}
                 onChange={(e) => setField("cedula_numero", e.target.value)}
                 placeholder="Ej: 12345678"
-                className="flex-1 min-w-0"
+                className="flex-1 min-w-0 h-10 min-h-0 border-0 bg-transparent rounded-none px-2.5 text-sm font-medium hover:bg-transparent focus:bg-transparent focus:ring-0"
               />
             </div>
             {duplicateCustomer ? (
@@ -484,6 +499,7 @@ export function CustomerForm({
               value={values.telefono}
               onChange={(e) => setField("telefono", e.target.value)}
               placeholder="Ej: 0412 000 0000"
+              className={LIGHT_INPUT_CLASS}
             />
           </Field>
         </div>
@@ -494,6 +510,7 @@ export function CustomerForm({
             value={values.direccion}
             onChange={(e) => setField("direccion", e.target.value)}
             placeholder="Ej: Av. Bolívar, local 3, Valencia"
+            className={LIGHT_INPUT_CLASS}
           />
         </Field>
 
@@ -557,9 +574,9 @@ export function CustomerForm({
                       setShowDocPopover(false);
                       setActiveGeoPopover((prev) => (prev === "estado" ? null : "estado"));
                     }}
-                    className="inline-flex min-h-[44px] items-center justify-end gap-1.5 text-xs font-bold text-foreground min-w-0 max-w-full cursor-pointer"
+                    className="inline-flex h-8 items-center justify-end gap-1.5 text-xs font-semibold text-foreground min-w-0 max-w-full cursor-pointer"
                   >
-                    <span className={cn("truncate", !selectedStateName && "font-semibold text-muted")}>
+                    <span className={cn("truncate", !selectedStateName && "font-medium text-muted")}>
                       {selectedStateName || "Sin estado"}
                     </span>
                     <ChevronDown
@@ -630,12 +647,12 @@ export function CustomerForm({
                         prev === "municipio" ? null : "municipio",
                       );
                     }}
-                    className="inline-flex min-h-[44px] items-center justify-end gap-1.5 text-xs font-bold text-foreground min-w-0 max-w-full cursor-pointer disabled:cursor-not-allowed"
+                    className="inline-flex h-8 items-center justify-end gap-1.5 text-xs font-semibold text-foreground min-w-0 max-w-full cursor-pointer disabled:cursor-not-allowed"
                   >
                     <span
                       className={cn(
                         "truncate",
-                        !selectedMunicipalityName && "font-semibold text-muted",
+                        !selectedMunicipalityName && "font-medium text-muted",
                       )}
                     >
                       {selectedMunicipalityName || "Sin municipio"}
@@ -704,9 +721,9 @@ export function CustomerForm({
                     setShowDocPopover(false);
                     setActiveGeoPopover((prev) => (prev === "zona" ? null : "zona"));
                   }}
-                  className="inline-flex min-h-[44px] items-center justify-end gap-1.5 text-xs font-bold text-foreground min-w-0 max-w-full cursor-pointer disabled:cursor-not-allowed"
+                  className="inline-flex h-8 items-center justify-end gap-1.5 text-xs font-semibold text-foreground min-w-0 max-w-full cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <span className={cn("truncate", !selectedZoneName && "font-semibold text-muted")}>
+                  <span className={cn("truncate", !selectedZoneName && "font-medium text-muted")}>
                     {selectedZoneName ||
                       (municipalityId ? "Sin zona" : "Elige estado y municipio")}
                   </span>
@@ -779,6 +796,7 @@ export function CustomerForm({
               value={values.zona_nueva}
               onChange={(e) => setField("zona_nueva", e.target.value)}
               placeholder="Ej: Barrio San José"
+              className={LIGHT_INPUT_CLASS}
             />
           </Field>
         ) : null}
@@ -791,7 +809,7 @@ export function CustomerForm({
       </Card>
 
       {activeCanManageCredit && (showCreditSection || Boolean(errors.limite_credito)) ? (
-        <Card className="flex flex-col gap-4 p-4 sm:p-5 overflow-hidden">
+        <Card className="flex flex-col gap-3.5 p-4 sm:p-5 overflow-hidden">
           <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
             2. Condiciones de crédito
           </h2>
@@ -800,7 +818,7 @@ export function CustomerForm({
             htmlFor="limite"
             required
             error={errors.limite_credito}
-            hint="Por defecto se sugiere 40 unidades por el precio de venta a crédito. Puedes ajustarlo o usar los valores rápidos."
+            hint="Sugerido: 40 unidades a crédito. Ajusta o elige un valor rápido."
           >
             <Input
               id="limite"
@@ -808,6 +826,7 @@ export function CustomerForm({
               value={values.limite_credito}
               onChange={(e) => setField("limite_credito", e.target.value)}
               placeholder="Ej: 80"
+              className={cn(LIGHT_INPUT_CLASS, "font-mono tabular-nums")}
             />
             <div className="flex flex-wrap gap-1.5 pt-2">
               {["50", "100", "200", "500"].map((preset) => (
@@ -816,32 +835,29 @@ export function CustomerForm({
                   type="button"
                   onClick={() => setField("limite_credito", preset)}
                   className={cn(
-                    "inline-flex min-h-[44px] items-center justify-center px-3.5 py-2 text-xs font-bold font-mono tabular-nums rounded-full border transition-all cursor-pointer active:scale-[0.97]",
+                    "relative inline-flex h-8.5 items-center justify-center px-3 text-xs font-semibold font-mono tabular-nums rounded-full border transition-all cursor-pointer active:scale-[0.97] after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-['']",
                     values.limite_credito === preset
-                      ? "bg-primary text-primary-foreground border-primary shadow-2xs"
-                      : "bg-surface-muted/60 text-muted border-border/60 hover:border-primary/50",
+                      ? "bg-primary-soft text-primary border-primary/40"
+                      : "bg-surface text-foreground/85 border-border/70 hover:bg-surface-muted/70",
                   )}
                 >
-                  ${preset} USD
+                  ${preset}
                 </button>
               ))}
             </div>
           </Field>
-          <p className="text-xs text-muted">
-            El score crediticio se calcula automáticamente según el comportamiento del cliente.
-          </p>
           {canManageConcession ? (
-            <label className="flex items-start gap-3 rounded-xl border border-border/70 bg-surface-muted/40 p-3 cursor-pointer">
+            <label className="flex items-start gap-3 rounded-xl border border-border/70 bg-surface-muted/35 p-3 cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(values.concesion_premio_habitual)}
                 onChange={(e) => setField("concesion_premio_habitual", e.target.checked)}
-                className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+                className="mt-0.5 h-4.5 w-4.5 shrink-0 accent-primary"
               />
               <span className="flex flex-col gap-0.5 text-xs">
-                <span className="font-bold text-foreground">Concesión de premio habitual</span>
+                <span className="font-semibold text-foreground">Concesión de premio habitual</span>
                 <span className="text-muted">
-                  Indicador informativo para gerencia al evaluar premios fuera del plazo de 15 días.
+                  Referencia para evaluar premios fuera del plazo de 15 días.
                 </span>
               </span>
             </label>
@@ -850,12 +866,12 @@ export function CustomerForm({
       ) : null}
 
       {showPhotosSection ? (
-        <Card className="flex flex-col gap-4 p-4 sm:p-5 overflow-visible">
+        <Card className="flex flex-col gap-3.5 p-4 sm:p-5 overflow-visible">
           <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
             {activeCanManageCredit ? "3. Fotos" : "2. Fotos"}{" "}
-            <span className="font-normal normal-case tracking-normal text-muted">(puedes omitirlas)</span>
+            <span className="font-normal normal-case tracking-normal text-muted">(opcional)</span>
           </h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
             <PhotoInput
               etiqueta="Fachada del negocio"
               value={values.foto_fachada}
@@ -876,15 +892,15 @@ export function CustomerForm({
       ) : null}
 
       <section>
-        <label className="flex items-start gap-3 rounded-2xl border border-border/80 bg-surface p-3.5 sm:p-4 shadow-2xs cursor-pointer">
+        <label className="flex items-start gap-3 rounded-xl border border-border/70 bg-surface p-3.5 cursor-pointer hover:border-border-strong transition-colors">
           <input
             type="checkbox"
             checked={values.consentimiento}
             onChange={(e) => setField("consentimiento", e.target.checked)}
-            className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+            className="mt-0.5 h-4.5 w-4.5 shrink-0 accent-primary"
           />
           <span className="flex flex-col gap-0.5 min-w-0">
-            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+            <span className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-foreground">
               <Check className="h-4 w-4 shrink-0 text-success" aria-hidden />
               El cliente autoriza guardar sus datos
             </span>

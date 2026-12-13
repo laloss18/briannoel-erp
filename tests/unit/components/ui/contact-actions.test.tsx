@@ -39,10 +39,11 @@ describe("ContactActions", () => {
     }
   });
 
-  it("enforces minimum 44px touch target height (min-h-11) on each action", () => {
+  it("enforces accessible touch target height (h-10 + extended hit area) on each action", () => {
     render(<ContactActions nombre="X" telefono="04122003719" latitud={1} longitud={2} />);
     for (const link of screen.getAllByRole("link")) {
-      expect(link.className).toContain("min-h-11");
+      expect(link.className).toContain("h-10");
+      expect(link.className).toContain("after:-inset-y-1");
     }
   });
 });

@@ -31,7 +31,7 @@ const mockProducts: Product[] = [
 ];
 
 describe("OrderLineEditorSheet", () => {
-  it("edits unit price via keypad, quantity via stepper, selects product from searchable list, and saves", () => {
+  it("defaults keypad to quantity, disables decimal key in quantity mode, and allows switching to unit price", () => {
     const onSave = vi.fn();
     render(
       <OrderLineEditorSheet
@@ -47,43 +47,49 @@ describe("OrderLineEditorSheet", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Agregar producto" })).toBeInTheDocument();
+    expect(screen.getByTestId("hero-quantity-value")).toHaveTextContent("1");
+    expect(screen.getByRole("button", { name: "Coma decimal" })).toBeDisabled();
 
     // Open searchable alphabetical product popover
-    fireEvent.click(screen.getByText("Producto").closest("div")!);
+    fireEvent.click(screen.getByRole("button", { name: /Producto/i }));
     expect(screen.getByRole("listbox", { name: "Lista de productos" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Buscar producto"), { target: { value: "Chocolate" } });
     fireEvent.click(screen.getByRole("option", { name: /Chocolate/i }));
 
-    // Verify unit price chip has no duplicated "$"
+    // Verify unit price chip displays catalog price
     const priceChip = screen.getByRole("button", { name: /c\/u/i });
     expect(priceChip).toHaveTextContent("$2.50 c/u");
     expect(priceChip.textContent).not.toContain("$ $");
 
-    // Enter unit price 3.5 via keypad (replaces base price)
+    // Typing on keypad edits quantity directly by default
+    fireEvent.click(screen.getByRole("button", { name: "1" }));
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(screen.getByTestId("hero-quantity-value")).toHaveTextContent("12");
+    expect(screen.getByTestId("line-editor-total")).toHaveTextContent("$30.00");
+
+    // Stepper + button increments to 13
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar cantidad" }));
+    expect(screen.getByTestId("hero-quantity-value")).toHaveTextContent("13");
+
+    // Switch to unit price mode via chip -> enables decimal key and updates price to 3.5
+    fireEvent.click(priceChip);
+    expect(screen.getByRole("button", { name: "Coma decimal" })).not.toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "3" }));
     fireEvent.click(screen.getByRole("button", { name: "Coma decimal" }));
     fireEvent.click(screen.getByRole("button", { name: "5" }));
-
-    // Open quantity popover from chip, increment quantity to 2, and close popover
-    fireEvent.click(screen.getByRole("button", { name: /1 unidad/i }));
-    expect(screen.getByRole("dialog", { name: "Modificar cantidad de unidades" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Aumentar cantidad de unidades/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Cerrar selector de cantidad" }));
-
-    // Highlighted hero amount equals unit price × quantity ($7.00)
-    expect(screen.getByRole("button", { name: /Total del renglón: \$7\.00/i })).toBeInTheDocument();
+    expect(screen.getByTestId("hero-price-value")).toHaveTextContent("$3.50");
 
     // Confirm
     fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
 
     expect(onSave).toHaveBeenCalledWith({
       productoId: "prod-2",
-      cantidad: "2",
+      cantidad: "13",
       precioUnitario: "3.5",
     });
   });
 
-  it("locks price editing for promotor role and edits quantity with keypad", () => {
+  it("locks price editing for promotor role and edits quantity with keypad or presets", () => {
     const onSave = vi.fn();
     render(
       <OrderLineEditorSheet
@@ -105,21 +111,22 @@ describe("OrderLineEditorSheet", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: /Editar precio/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /c\/u/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Eliminar producto" })).toBeInTheDocument();
 
-    // Typing on keypad edits quantity directly for promotor
-    fireEvent.click(screen.getByRole("button", { name: "5" }));
+    // Select quick preset 20
+    fireEvent.click(screen.getByRole("button", { name: "20 unidades" }));
+    expect(screen.getByTestId("hero-quantity-value")).toHaveTextContent("20");
     fireEvent.click(screen.getByRole("button", { name: "Listo" }));
 
     expect(onSave).toHaveBeenCalledWith({
       productoId: "prod-1",
-      cantidad: "5",
+      cantidad: "20",
       precioUnitario: "2",
     });
   });
 
-  it("supports up to 4 decimals, resets price to catalog default via X button, and switches keypad on quantity chip click", () => {
+  it("supports up to 4 decimals on unit price, resets price to catalog default via X button, and returns to quantity via preset", () => {
     const onSave = vi.fn();
     render(
       <OrderLineEditorSheet
@@ -142,6 +149,9 @@ describe("OrderLineEditorSheet", () => {
 
     // No reset button initially since price equals catalog default ($2.50)
     expect(screen.queryByRole("button", { name: "Restaurar precio del catálogo" })).not.toBeInTheDocument();
+
+    // Tap price chip to enter price editing mode
+    fireEvent.click(screen.getByRole("button", { name: /\$2\.50 c\/u/i }));
 
     // Type 1.2345 (5th decimal 9 is ignored)
     fireEvent.click(screen.getByRole("button", { name: "1" }));
@@ -168,14 +178,14 @@ describe("OrderLineEditorSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "4" }));
     fireEvent.click(screen.getByRole("button", { name: "5" }));
 
-    // Click quantity chip -> immediately activates keypad for quantity and opens popover
-    fireEvent.click(screen.getByRole("button", { name: /1 unidad/i }));
-    fireEvent.click(screen.getByRole("button", { name: "4" }));
+    // Tap quick preset 10 -> switches back to quantity mode and sets quantity to 10
+    fireEvent.click(screen.getByRole("button", { name: "10 unidades" }));
+    expect(screen.getByTestId("hero-quantity-value")).toHaveTextContent("10");
 
     fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
     expect(onSave).toHaveBeenCalledWith({
       productoId: "prod-2",
-      cantidad: "4",
+      cantidad: "10",
       precioUnitario: "1.2345",
     });
   });

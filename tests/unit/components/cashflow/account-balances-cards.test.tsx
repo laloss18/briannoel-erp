@@ -89,7 +89,7 @@ describe("AccountBalancesCards", () => {
       />,
     );
 
-    const addBtn = screen.getByRole("button", { name: /crear cuenta/i });
+    const addBtn = screen.getByRole("button", { name: /^crear$/i });
     fireEvent.click(addBtn);
     expect(newAccSpy).toHaveBeenCalledTimes(1);
   });

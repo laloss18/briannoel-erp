@@ -260,7 +260,7 @@ export default function PedidosPage() {
             !searchText && !hasActiveFilters && canCreate ? (
               <Button onClick={() => router.push("/pedidos/nuevo")}>
                 <Plus className="h-4 w-4" aria-hidden />
-                Nuevo pedido
+                Nuevo
               </Button>
             ) : null
           }

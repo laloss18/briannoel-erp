@@ -8,6 +8,7 @@ import {
   NEW_ZONE_VALUE,
   type CustomerFormValues,
 } from "@/components/customers/customer-form";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -87,7 +88,7 @@ export default function EditarClientePage() {
           icon={FileWarning}
           title="Cliente no encontrado"
           description="Es posible que se haya eliminado o que el enlace sea incorrecto."
-          action={<Button onClick={() => router.push("/clientes")}>Volver a clientes</Button>}
+          action={<Button onClick={() => router.push("/clientes")}>Volver</Button>}
         />
       </div>
     );
@@ -157,8 +158,16 @@ export default function EditarClientePage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <PageHeader title="Editar cliente" subtitle={customer.nombre} />
+    <div className="flex flex-col gap-4 w-full max-w-3xl mx-auto">
+      <PageHeader
+        title="Editar cliente"
+        subtitle={`${customer.nombre} · ${customer.cedula_tipo}-${customer.cedula_numero}`}
+        action={
+          <Badge tone={customer.activo ? "success" : "neutral"} size="sm">
+            {customer.activo ? "Activo" : "Inactivo"}
+          </Badge>
+        }
+      />
       {generalError ? (
         <StatusBanner tone="danger" icon={AlertCircle}>
           {generalError}

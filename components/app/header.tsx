@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { useSession } from "@/lib/session/session-provider";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
-import { resolveBackRoute } from "@/lib/utils/navigation";
+import { getRouteTitle, resolveBackRoute } from "@/lib/utils/navigation";
 import { OfflineBadge } from "./offline-badge";
 import { MobileDrawerNav } from "./mobile-drawer-nav";
 
@@ -39,55 +39,88 @@ export function AppHeader() {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const canGoBack = !MAIN_MODULE_ROUTES.includes(pathname);
+  const routeTitle = getRouteTitle(pathname);
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-border/80 bg-background/90 backdrop-blur-md pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex h-14 sm:h-15 w-full max-w-7xl items-center justify-between gap-2 px-3.5 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2 min-w-0 shrink-0">
+      <header className="sticky top-0 z-30 border-b border-border/75 bg-background/90 backdrop-blur-md pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex h-13 sm:h-14 w-full max-w-7xl items-center justify-between gap-2 px-3 sm:px-5 lg:px-8">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             {canGoBack ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => router.push(resolveBackRoute(pathname))}
-                aria-label="Volver a la vista anterior"
-                className="min-h-[44px] min-w-[44px] h-11 w-11 p-0 rounded-xl border-border bg-surface text-foreground shadow-none hover:bg-surface-hover hover:border-border-strong shrink-0 -ml-1"
-              >
-                <ArrowLeft className="h-5 w-5" aria-hidden />
-              </Button>
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => router.push(resolveBackRoute(pathname))}
+                  aria-label="Volver a la vista anterior"
+                  className="relative h-9 w-9 min-h-0 min-w-0 p-0 rounded-xl border-border/80 bg-surface text-foreground shadow-none hover:bg-surface-hover hover:border-border-strong shrink-0 after:absolute after:-inset-1 after:content-['']"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden />
+                </Button>
+                <span className="text-sm font-semibold tracking-tight text-foreground truncate">
+                  {routeTitle}
+                </span>
+              </>
             ) : (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setDrawerOpen(true)}
-                aria-label="Abrir menú de navegación"
-                className="min-h-[44px] min-w-[44px] h-11 w-11 p-0 rounded-xl border-border bg-surface text-foreground shadow-none hover:bg-surface-hover hover:border-border-strong lg:hidden shrink-0 -ml-1"
-              >
-                <Menu className="h-5 w-5" aria-hidden />
-              </Button>
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setDrawerOpen(true)}
+                  aria-label="Abrir menú de navegación"
+                  className="relative h-9 w-9 min-h-0 min-w-0 p-0 rounded-xl border-border/80 bg-surface text-foreground shadow-none hover:bg-surface-hover hover:border-border-strong lg:hidden shrink-0 after:absolute after:-inset-1 after:content-['']"
+                >
+                  <Menu className="h-4.5 w-4.5" aria-hidden />
+                </Button>
+                <Link
+                  href="/"
+                  aria-label="Inicio — Briannoel"
+                  className="relative flex items-center gap-2 lg:hidden shrink-0 py-1 after:absolute after:-inset-1 after:content-['']"
+                >
+                  <BrandIcon size="sm" className="h-7 w-7 sm:h-8 sm:w-8" />
+                  <span className="sr-only sm:not-sr-only text-sm font-bold tracking-tight text-foreground">
+                    Briannoel
+                  </span>
+                </Link>
+                <span
+                  data-testid="header-route-title"
+                  className="hidden lg:inline-block text-sm font-semibold tracking-tight text-foreground truncate"
+                >
+                  {routeTitle}
+                </span>
+              </>
             )}
-            <Link
-              href="/"
-              aria-label="Inicio — Briannoel"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center sm:justify-start gap-2 lg:hidden shrink-0 py-1"
-            >
-              <BrandIcon size="sm" />
-              <span className="hidden sm:inline text-sm sm:text-base font-bold tracking-tight text-foreground">
-                Briannoel
-              </span>
-            </Link>
           </div>
 
-          <div className="flex items-center gap-2 min-w-0 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <CapsuleToggle
-              size="sm"
+              size="xs"
+              ariaLabel="Moneda de referencia"
               options={[
-                { value: "USD", label: "$ USD" },
-                { value: "EUR", label: "€ EUR" },
+                {
+                  value: "USD",
+                  label: (
+                    <>
+                      <span>$</span>
+                      {" "}
+                      <span className="sr-only sm:not-sr-only">USD</span>
+                    </>
+                  ),
+                },
+                {
+                  value: "EUR",
+                  label: (
+                    <>
+                      <span>€</span>
+                      {" "}
+                      <span className="sr-only sm:not-sr-only">EUR</span>
+                    </>
+                  ),
+                },
               ]}
               value={currencyRef}
               onChange={(val) => changeCurrencyRef(val as "USD" | "EUR")}
-              className="shrink-0 p-0.5 [&>button]:min-h-8 [&>button]:h-8 [&>button]:px-2.5 [&>button]:py-0 [&>button]:text-xs [&>button]:leading-none"
+              className="shrink-0 min-h-8 p-0.5 [&>button]:min-h-7 [&>button]:h-7 [&>button]:px-2 sm:[&>button]:px-2.5 [&>button]:py-0 [&>button]:text-xs [&>button]:leading-none"
             />
 
             <OfflineBadge />
@@ -95,9 +128,9 @@ export function AppHeader() {
               <Link
                 href="/perfil"
                 aria-label={`Perfil de ${user.name}`}
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full ring-1 ring-border/80 transition-transform active:scale-95 shrink-0"
+                className="relative flex h-8 w-8 sm:h-8.5 sm:w-8.5 items-center justify-center rounded-full ring-1 ring-border/75 hover:ring-primary/50 transition-all active:scale-95 shrink-0 after:absolute after:-inset-1.5 after:content-['']"
               >
-                <Avatar nombre={user.name} size="sm" />
+                <Avatar nombre={user.name} size="sm" className="h-8 w-8 sm:h-8.5 sm:w-8.5" />
               </Link>
             ) : null}
           </div>

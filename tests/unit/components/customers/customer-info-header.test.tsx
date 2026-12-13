@@ -44,6 +44,23 @@ describe("CustomerInfoHeader", () => {
     expect(screen.queryByText(/10\.2500/)).not.toBeInTheDocument();
     expect(screen.queryByText(/-67\.6000/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /abrir ubicación.*en google maps/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /llamar a panadería el sol/i })).toBeInTheDocument();
     expect(screen.getByText("Límite de crédito")).toBeInTheDocument();
+  });
+
+  it("hides monetary amounts when verMontos is false (promotor role) while keeping debt status", () => {
+    render(
+      <CustomerInfoHeader
+        cliente={mockManualCustomer}
+        score={80}
+        resumen={{ pedidos: 3, deudaUsd: 45, deudaEstado: "vencido" }}
+        verMontos={false}
+      />,
+    );
+
+    expect(screen.queryByText(/\$45/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Límite de crédito")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/vencido/i).length).toBeGreaterThanOrEqual(1);
   });
 });

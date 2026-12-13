@@ -135,10 +135,10 @@ export default function NuevoClientePage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 w-full max-w-3xl mx-auto">
       <PageHeader
-        title="Capturar cliente"
-        subtitle="Nombre, cédula, teléfono nacional y ubicación (o marca «Fuera del local»)."
+        title="Nuevo cliente"
+        subtitle="Nombre, cédula, teléfono y ubicación."
       />
       {generalError ? (
         <StatusBanner tone="danger" icon={AlertCircle}>

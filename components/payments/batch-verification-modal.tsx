@@ -84,7 +84,7 @@ export function BatchVerificationModal({
             ) : (
               <>
                 <CheckCircle2 className="h-4 w-4" aria-hidden />
-                <span>Confirmar verificación ({count})</span>
+                <span>Confirmar ({count})</span>
               </>
             )}
           </Button>

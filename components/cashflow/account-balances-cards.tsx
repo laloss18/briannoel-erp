@@ -152,7 +152,7 @@ export function AccountBalancesCards({
               className="rounded-full px-3.5 min-h-[44px] sm:min-h-[36px]"
             >
               <Plus className="h-3.5 w-3.5 text-primary" aria-hidden />
-              <span>Crear Cuenta</span>
+              <span>Crear</span>
             </Button>
           )}
         </div>

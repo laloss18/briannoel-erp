@@ -28,15 +28,14 @@ export function ContactActions({
     return null;
   }
 
+  const actionClass =
+    "relative flex-1 min-w-0 inline-flex h-10 items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-border/70 bg-surface px-2 sm:px-2.5 text-xs font-semibold text-foreground/90 transition-colors hover:bg-surface-muted/70 active:scale-[0.98] overflow-hidden after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']";
+
   return (
     <div className={cn("flex items-center gap-1.5 sm:gap-2 w-full", className)} {...props}>
       {telHref && (
-        <a
-          href={telHref}
-          aria-label={`Llamar a ${nombre}`}
-          className="flex-1 min-w-0 inline-flex min-h-11 items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-border/80 bg-surface px-1.5 sm:px-2.5 py-2 text-xs font-semibold text-foreground/90 transition-colors hover:bg-surface-muted active:scale-[0.98] shadow-2xs overflow-hidden"
-        >
-          <Phone className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-primary shrink-0" aria-hidden="true" />
+        <a href={telHref} aria-label={`Llamar a ${nombre}`} className={actionClass}>
+          <Phone className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
           <span className="truncate">Llamar</span>
         </a>
       )}
@@ -46,9 +45,9 @@ export function ContactActions({
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`WhatsApp a ${nombre}`}
-          className="flex-1 min-w-0 inline-flex min-h-11 items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-border/80 bg-surface px-1.5 sm:px-2.5 py-2 text-xs font-semibold text-foreground/90 transition-colors hover:bg-surface-muted active:scale-[0.98] shadow-2xs overflow-hidden"
+          className={actionClass}
         >
-          <MessageCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-success shrink-0" aria-hidden="true" />
+          <MessageCircle className="h-3.5 w-3.5 text-success shrink-0" aria-hidden="true" />
           <span className="truncate tracking-tight sm:tracking-normal">WhatsApp</span>
         </a>
       )}
@@ -58,9 +57,9 @@ export function ContactActions({
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Ver mapa de ${nombre}`}
-          className="flex-1 min-w-0 inline-flex min-h-11 items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-border/80 bg-surface px-1.5 sm:px-2.5 py-2 text-xs font-semibold text-foreground/90 transition-colors hover:bg-surface-muted active:scale-[0.98] shadow-2xs overflow-hidden"
+          className={actionClass}
         >
-          <MapPin className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-warning shrink-0" aria-hidden="true" />
+          <MapPin className="h-3.5 w-3.5 text-warning shrink-0" aria-hidden="true" />
           <span className="truncate">Mapa</span>
         </a>
       )}

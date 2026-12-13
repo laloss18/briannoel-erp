@@ -40,7 +40,7 @@ export function CancelOrderModal({
       onConfirm={onConfirm}
       onClose={onClose}
       processing={processing}
-      confirmText="Cancelar pedido"
+      confirmText="Cancelar"
       cancelText="Volver"
       confirmVariant="danger"
     />

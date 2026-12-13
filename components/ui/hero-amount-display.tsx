@@ -26,25 +26,25 @@ export function HeroAmountDisplay({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center py-2 text-center select-none",
+        "flex flex-col items-center justify-center rounded-2xl border border-border/50 bg-surface-muted/45 px-3 py-3 text-center select-none",
         className,
       )}
     >
-      {badge && <div className="mb-2">{badge}</div>}
+      {badge && <div className="mb-1.5">{badge}</div>}
 
       <div className="flex items-baseline justify-center gap-1.5">
         <span
           className={cn(
-            "font-extrabold text-muted transition-colors",
-            size === "hero" ? "text-xl sm:text-2xl" : "text-lg sm:text-xl",
+            "font-bold text-muted transition-colors",
+            size === "hero" ? "text-lg sm:text-xl" : "text-base sm:text-lg",
           )}
         >
           {currencySymbol}
         </span>
         <span
           className={cn(
-            "font-extrabold tracking-tight text-foreground font-mono transition-all",
-            size === "hero" ? "text-4xl sm:text-5xl" : "text-3xl sm:text-4xl",
+            "font-bold tracking-tight text-foreground font-mono tabular-nums leading-none transition-all",
+            size === "hero" ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl",
           )}
         >
           {displayAmount}
@@ -52,7 +52,7 @@ export function HeroAmountDisplay({
       </div>
 
       {subtitle && (
-        <div className="mt-1 text-xs font-semibold text-muted tracking-tight">
+        <div className="mt-1.5 text-xs font-medium text-muted tracking-tight">
           {subtitle}
         </div>
       )}

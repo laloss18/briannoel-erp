@@ -81,7 +81,7 @@ describe("ZonesPage", () => {
     });
 
     // Desktop-only button in PageHeader (hidden on mobile where FAB handles it)
-    const headerButton = screen.getByRole("button", { name: /^nueva zona$/i });
+    const headerButton = screen.getByRole("button", { name: /^nueva$/i });
     expect(headerButton).toHaveClass("hidden", "md:inline-flex");
 
     // Dispatch FAB custom event

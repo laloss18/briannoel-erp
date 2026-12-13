@@ -69,6 +69,9 @@ export function toPostgresRow(
     case "pedido": {
       delete clean.items;
       delete clean.incluye_devolucion;
+      // numero_pedido is server-authoritative (assigned by pedidos_numero_pedido_seq);
+      // never send client-side provisional numbers that could collide with soft-deleted or RLS-hidden orders.
+      delete clean.numero_pedido;
       break;
     }
 

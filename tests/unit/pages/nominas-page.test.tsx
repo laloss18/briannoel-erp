@@ -268,7 +268,7 @@ describe("NominasPage", () => {
     // Owner can delete active payroll period with inline confirmation
     fireEvent.click(screen.getByRole("button", { name: /Eliminar pago NOM-2026-W44/i }));
     expect(screen.getByText(/¿Eliminar el pago NOM-2026-W44\?/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Eliminar pago" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
     expect(handleDeletePeriodMock).toHaveBeenCalledWith("per-1");
   });
 

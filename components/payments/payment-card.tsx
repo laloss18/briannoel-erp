@@ -526,7 +526,7 @@ export const PaymentCard = memo(function PaymentCard({
             >
               <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
               <span>
-                {payment.verificado ? "Sin Verificar" : "Verificar Pago"}
+                {payment.verificado ? "Sin Verificar" : "Verificar"}
               </span>
             </Button>
           )}

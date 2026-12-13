@@ -440,10 +440,10 @@ export function PayoutModal({
             <Check className="h-4 w-4 mr-1.5" aria-hidden />
             <span>
               {submitting
-                ? "Procesando..."
+                ? "Procesando…"
                 : !isZeroPayout && payAmountUsd < remainingUsd - 0.01
-                  ? "Registrar abono"
-                  : "Confirmar y pagar"}
+                  ? "Registrar"
+                  : "Confirmar"}
             </span>
           </Button>
         </div>

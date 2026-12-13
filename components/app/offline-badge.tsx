@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, RefreshCw, WifiOff } from "lucide-react";
+import { AlertTriangle, CloudCheck, RefreshCw, WifiOff } from "lucide-react";
 import { SyncStatusDrawer } from "@/components/sync/sync-status-drawer";
 import { useConnectivity } from "@/lib/connectivity/connectivity-provider";
 import { useSync } from "@/lib/sync/sync-context";
@@ -45,8 +45,8 @@ export function OfflineBadge() {
     pendingCount,
   });
 
-  const baseCircleClass =
-    "group relative inline-flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border transition-colors cursor-pointer select-none shrink-0 active:scale-[0.97]";
+  const basePillClass =
+    "group relative inline-flex h-8 sm:h-8.5 items-center justify-center gap-1.5 rounded-full border px-2 sm:px-2.5 text-xs font-medium leading-none transition-colors cursor-pointer select-none shrink-0 active:scale-[0.97] after:absolute after:-inset-y-1.5 after:-inset-x-1 after:content-['']";
 
   let buttonClassName: string;
   let titleText: string;
@@ -54,17 +54,17 @@ export function OfflineBadge() {
   let content: React.ReactNode;
 
   if (!online) {
-    buttonClassName = `${baseCircleClass} bg-warning-soft hover:bg-warning-soft/80 text-warning border-warning-border`;
+    buttonClassName = `${basePillClass} bg-warning-soft hover:bg-warning-soft/80 text-warning border-warning-border`;
     titleText =
       "Sin conexión. Los cambios se guardan en el dispositivo y se sincronizarán al recuperar señal. Toca para ver detalles.";
     ariaLabel = `${liveStatus} Ver estado de sincronización`;
     content = (
       <>
-        <WifiOff className="h-4 w-4 text-warning shrink-0" aria-hidden="true" />
-        <span className="sr-only">Sin conexión</span>
+        <WifiOff className="h-3.5 w-3.5 text-warning shrink-0" aria-hidden="true" />
+        <span className="sr-only sm:not-sr-only whitespace-nowrap">Sin conexión</span>
         {pendingCount > 0 ? (
           <span
-            className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-warning text-xs font-bold text-warning-foreground px-1 border border-border tabular-nums"
+            className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-warning px-1 text-xs font-bold leading-none text-warning-foreground tabular-nums"
             aria-hidden="true"
           >
             {pendingCount}
@@ -73,26 +73,26 @@ export function OfflineBadge() {
       </>
     );
   } else if (sincronizando) {
-    buttonClassName = `${baseCircleClass} bg-primary-soft hover:bg-primary-soft/80 text-primary border-primary-border`;
+    buttonClassName = `${basePillClass} bg-primary-soft hover:bg-primary-soft/80 text-primary border-primary-border`;
     titleText = "Sincronizando cambios con el servidor. Toca para ver detalles.";
     ariaLabel = `${liveStatus} Ver estado de sincronización`;
     content = (
       <>
-        <RefreshCw className="h-4 w-4 shrink-0 text-primary animate-spin" aria-hidden="true" />
-        <span className="sr-only">Sincronizando</span>
+        <RefreshCw className="h-3.5 w-3.5 shrink-0 text-primary animate-spin" aria-hidden="true" />
+        <span className="sr-only sm:not-sr-only whitespace-nowrap">Sincronizando</span>
       </>
     );
   } else if (hasSyncError) {
-    buttonClassName = `${baseCircleClass} bg-danger-soft hover:bg-danger-soft/80 text-danger border-danger-border`;
+    buttonClassName = `${basePillClass} bg-danger-soft hover:bg-danger-soft/80 text-danger border-danger-border`;
     titleText = "Hay errores pendientes de sincronización. Toca para revisar.";
     ariaLabel = `${liveStatus} Ver estado de sincronización`;
     content = (
       <>
-        <AlertTriangle className="h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
-        <span className="sr-only">Error de sync</span>
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+        <span className="sr-only sm:not-sr-only whitespace-nowrap">Error de sync</span>
         {pendingCount > 0 ? (
           <span
-            className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger text-xs font-bold text-danger-foreground px-1 border border-border tabular-nums"
+            className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-danger px-1 text-xs font-bold leading-none text-danger-foreground tabular-nums"
             aria-hidden="true"
           >
             {pendingCount}
@@ -101,18 +101,18 @@ export function OfflineBadge() {
       </>
     );
   } else if (pendingCount > 0) {
-    buttonClassName = `${baseCircleClass} bg-primary-soft hover:bg-primary-soft/80 text-primary border-primary-border`;
+    buttonClassName = `${basePillClass} bg-primary-soft hover:bg-primary-soft/80 text-primary border-primary-border`;
     titleText = "Hay cambios locales pendientes. Toca para ver estado y sincronizar.";
     ariaLabel = `${liveStatus} Ver estado de sincronización`;
     content = (
       <>
         <RefreshCw
-          className="h-4 w-4 shrink-0 text-primary transition-transform duration-200 group-hover:rotate-45"
+          className="h-3.5 w-3.5 shrink-0 text-primary transition-transform duration-200 group-hover:rotate-45"
           aria-hidden="true"
         />
-        <span className="sr-only">Sincronizar</span>
+        <span className="sr-only sm:not-sr-only whitespace-nowrap">Sincronizar</span>
         <span
-          className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground px-1 border border-border tabular-nums animate-in fade-in zoom-in duration-150"
+          className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold leading-none text-primary-foreground tabular-nums animate-in fade-in zoom-in duration-150"
           aria-hidden="true"
         >
           {pendingCount}
@@ -120,13 +120,16 @@ export function OfflineBadge() {
       </>
     );
   } else {
-    buttonClassName = `${baseCircleClass} bg-surface hover:bg-surface-hover text-muted border-border`;
+    buttonClassName = `${basePillClass} bg-surface/90 hover:bg-surface-hover text-foreground/80 border-border/80`;
     titleText = "Conexión activa con el servidor. Datos al día. Toca para ver detalles.";
     ariaLabel = `${liveStatus} Ver estado de sincronización`;
     content = (
       <>
-        <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-success animate-pulse" aria-hidden="true" />
-        <span className="sr-only">En línea</span>
+        <span className="h-2 w-2 shrink-0 rounded-full bg-success" aria-hidden="true" />
+        <CloudCheck className="h-3.5 w-3.5 shrink-0 text-muted group-hover:text-foreground transition-colors" aria-hidden="true" />
+        <span className="sr-only sm:not-sr-only whitespace-nowrap text-muted group-hover:text-foreground transition-colors">
+          En línea
+        </span>
       </>
     );
   }

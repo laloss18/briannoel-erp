@@ -62,7 +62,7 @@ describe("ManualCloseOrderModal", () => {
     const textarea = screen.getByLabelText(/Motivo o justificación/i);
     expect(textarea).toHaveValue("Ajuste por redondeo");
 
-    const confirmBtn = screen.getByRole("button", { name: /Confirmar cierre/i });
+    const confirmBtn = screen.getByRole("button", { name: /^Confirmar$/i });
     fireEvent.click(confirmBtn);
     expect(onConfirm).toHaveBeenCalled();
 
@@ -94,7 +94,7 @@ describe("ManualCloseOrderModal", () => {
     expect(screen.getByText(/Cerrar cuenta asumiendo pérdida/i)).toBeInTheDocument();
     expect(screen.getByText(/Excede el umbral estándar \(\$1\.00\)/i)).toBeInTheDocument();
 
-    const confirmBtn = screen.getByRole("button", { name: /Confirmar cierre/i });
+    const confirmBtn = screen.getByRole("button", { name: /^Confirmar$/i });
     expect(confirmBtn).toBeDisabled();
 
     // Provide a mandatory reason via rerender

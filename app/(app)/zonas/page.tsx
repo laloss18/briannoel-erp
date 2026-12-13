@@ -130,7 +130,7 @@ export default function GestionZonasPage() {
         action={
           <Button onClick={openCreateModal} className="hidden md:inline-flex min-h-[44px]">
             <Plus className="h-4 w-4" aria-hidden />
-            Nueva zona
+            Nueva
           </Button>
         }
       />
@@ -469,7 +469,7 @@ export default function GestionZonasPage() {
               disabled={saving}
               className="min-h-[44px]"
             >
-              {saving ? "Guardando..." : editingZone ? "Guardar cambios" : "Crear zona"}
+              {saving ? "Guardando…" : editingZone ? "Guardar" : "Crear"}
             </Button>
           </div>
         </form>
@@ -532,7 +532,7 @@ export default function GestionZonasPage() {
                     disabled={deleting}
                     className="min-h-[44px]"
                   >
-                    {deleting ? "Eliminando..." : "Eliminar zona"}
+                    {deleting ? "Eliminando…" : "Eliminar"}
                   </Button>
                 </div>
               </div>

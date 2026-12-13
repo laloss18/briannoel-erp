@@ -99,7 +99,7 @@ export default function ClienteDetallePage() {
           icon={FileWarning}
           title="Cliente no encontrado"
           description="Es posible que se haya eliminado o que el enlace sea incorrecto."
-          action={<Button onClick={() => router.push("/clientes")}>Volver a clientes</Button>}
+          action={<Button onClick={() => router.push("/clientes")}>Volver</Button>}
         />
       </div>
     );
@@ -113,7 +113,7 @@ export default function ClienteDetallePage() {
           icon={Ban}
           title="No puedes ver este cliente"
           description="Este cliente no forma parte de tu cartera."
-          action={<Button onClick={() => router.push("/clientes")}>Volver a clientes</Button>}
+          action={<Button onClick={() => router.push("/clientes")}>Volver</Button>}
         />
       </div>
     );
@@ -142,7 +142,7 @@ export default function ClienteDetallePage() {
       ? [
           {
             key: "eliminar",
-            label: "Eliminar cliente",
+            label: "Eliminar",
             description: "Remover cliente de la cartera",
             icon: Trash2,
             tone: "danger" as const,
@@ -183,7 +183,7 @@ export default function ClienteDetallePage() {
           <Button
             variant="primary"
             fullWidth
-            className="whitespace-nowrap"
+            className="h-11 rounded-xl font-semibold whitespace-nowrap"
             onClick={() => router.push(`/pedidos/nuevo?clienteId=${customer.id}`)}
           >
             <ShoppingCart className="h-4 w-4" aria-hidden />
@@ -191,19 +191,19 @@ export default function ClienteDetallePage() {
           </Button>
 
           {customer.foto_identidad || customer.foto_cliente ? (
-            <section className="flex flex-col gap-2">
-              <h2 className="text-lg font-semibold text-foreground">Fotos</h2>
-              <div className="flex gap-3">
+            <section className="flex flex-col gap-2 rounded-2xl border border-border/60 bg-surface p-3.5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted">Fotos</h2>
+              <div className="grid grid-cols-2 gap-2.5">
                 {customer.foto_identidad ? (
-                  <div className="flex flex-1 flex-col items-center gap-1">
-                    <PhotoThumbnail path={customer.foto_identidad} className="h-28 w-full" />
-                    <span className="text-xs text-muted">Cédula / RIF</span>
+                  <div className="flex flex-col items-center gap-1">
+                    <PhotoThumbnail path={customer.foto_identidad} className="h-24 w-full rounded-xl" />
+                    <span className="text-xs font-medium text-muted">Cédula / RIF</span>
                   </div>
                 ) : null}
                 {customer.foto_cliente ? (
-                  <div className="flex flex-1 flex-col items-center gap-1">
-                    <PhotoThumbnail path={customer.foto_cliente} className="h-28 w-full" />
-                    <span className="text-xs text-muted">Fachada / Local</span>
+                  <div className="flex flex-col items-center gap-1">
+                    <PhotoThumbnail path={customer.foto_cliente} className="h-24 w-full rounded-xl" />
+                    <span className="text-xs font-medium text-muted">Fachada / Local</span>
                   </div>
                 ) : null}
               </div>
@@ -211,10 +211,12 @@ export default function ClienteDetallePage() {
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-5 lg:col-span-7">
-          <section className="flex flex-col gap-2">
+        <div className="flex flex-col gap-4 lg:col-span-7">
+          <section className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-foreground">Historial de pedidos</h2>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
+                Historial de pedidos
+              </h2>
               <span className="text-xs font-mono tabular-nums text-muted">
                 {customerOrders.length} {customerOrders.length === 1 ? "pedido" : "pedidos"}
               </span>
@@ -301,7 +303,7 @@ export default function ClienteDetallePage() {
               disabled={deleting}
               onClick={() => void deleteCustomer(() => router.push("/clientes"))}
             >
-              Sí, eliminar
+              Eliminar
             </Button>
           </div>
         </div>

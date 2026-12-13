@@ -312,7 +312,7 @@ export default function StockPage() {
               className="min-h-11 sm:min-h-12 text-xs font-bold gap-2"
             >
               <ArrowDownToLine className="h-4 w-4 shrink-0" aria-hidden />
-              <span>Cargar stock</span>
+              <span>Cargar</span>
             </Button>
             <Button
               variant="secondary"
@@ -512,6 +512,8 @@ export default function StockPage() {
           {movementType === "carga" || movementType === "descarga" ? (
             <div className="flex flex-col gap-3">
               <CapsuleToggle<"producto" | "premio">
+                size="xs"
+                fullWidth
                 ariaLabel="Tipo de artículo"
                 value={itemKind}
                 onChange={(next) => {
@@ -519,7 +521,7 @@ export default function StockPage() {
                   setShowPrizePopover(false);
                   setError(null);
                 }}
-                className="w-full [&_button]:flex-1 [&_button]:min-h-[44px]"
+                className="w-full rounded-xl bg-surface-muted/80 p-1 min-h-0 [&>button]:rounded-lg [&>button]:min-h-[34px] [&>button]:h-8.5 [&>button]:py-0 [&>button]:text-xs"
                 options={[
                   { value: "producto", label: "Producto" },
                   { value: "premio", label: "Premios" },

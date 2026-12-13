@@ -9,7 +9,6 @@ import {
   CreditCard,
   Edit,
   Gift,
-  Package,
   PackageCheck,
   RotateCcw,
 } from "lucide-react";
@@ -29,7 +28,6 @@ import {
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import { cn } from "@/lib/utils/cn";
 import { formatDate, formatNumber } from "@/lib/utils/format";
-import { SALE_TYPE_TONES } from "@/lib/utils/labels";
 import { getPendingBalanceUsd, type Order } from "@/types";
 
 export interface OrderCardActions {
@@ -219,20 +217,20 @@ export const OrderCard = memo(function OrderCard({
             <div className="flex flex-col min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
                 {modoSeleccion ? (
-                  <span className="text-base sm:text-lg font-bold text-foreground tracking-tight leading-snug">
+                  <span className="text-sm sm:text-base font-bold text-foreground tracking-[-0.01em] leading-snug">
                     {clienteNombre}
                   </span>
                 ) : (
                   <Link
                     href={href}
-                    className="text-base sm:text-lg font-bold text-foreground tracking-tight leading-snug hover:text-primary transition-colors"
+                    className="text-sm sm:text-base font-bold text-foreground tracking-[-0.01em] leading-snug hover:text-primary transition-colors"
                   >
                     {clienteNombre}
                   </Link>
                 )}
 
                 {!modoSeleccion && (
-                  <div className="flex items-center gap-1 -mr-1 -mt-1 shrink-0">
+                  <div className="flex items-center gap-0.5 -mr-1 -mt-0.5 shrink-0">
                     {canShowEditDirect && (
                       <button
                         type="button"
@@ -242,9 +240,9 @@ export const OrderCard = memo(function OrderCard({
                           e.stopPropagation();
                           onEditar?.(pedido);
                         }}
-                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+                        className="relative flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer after:absolute after:-inset-1.5 after:content-['']"
                       >
-                        <Edit className="h-4 w-4" aria-hidden="true" />
+                        <Edit className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     )}
 
@@ -257,22 +255,22 @@ export const OrderCard = memo(function OrderCard({
                           e.stopPropagation();
                           onDevolucion?.(pedido);
                         }}
-                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-muted hover:text-primary hover:bg-surface-muted transition-colors cursor-pointer"
+                        className="relative flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:text-primary hover:bg-surface-muted transition-colors cursor-pointer after:absolute after:-inset-1.5 after:content-['']"
                       >
-                        <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     )}
 
                     <OrderCardMenu
                       order={pedido}
                       menuItems={menuItems}
-                      className="min-h-[44px] min-w-[44px]"
+                      className="h-8 w-8 min-h-0 min-w-0 rounded-lg relative after:absolute after:-inset-1.5 after:content-['']"
                     />
                   </div>
                 )}
               </div>
 
-              {/* All chips in a single unified fluid row, directly under customer name */}
+              {/* Row 1: Homogeneous status badges */}
               <div className="flex items-center gap-1.5 text-xs flex-wrap mt-1">
                 <IdChip tone="primary" className="font-mono tabular-nums">
                   {formatOrderNumber(pedido)}
@@ -281,17 +279,6 @@ export const OrderCard = memo(function OrderCard({
                 <Badge data-testid="order-status-badge" tone={stage.tone}>
                   {stage.label}
                 </Badge>
-
-                <Badge tone={SALE_TYPE_TONES[pedido.tipo_venta]}>
-                  {pedido.tipo_venta === "credito" ? "Crédito" : "Contado"}
-                </Badge>
-
-                <span className="inline-flex items-center gap-1 rounded-lg bg-surface-muted px-2 py-0.5 text-xs font-semibold text-foreground">
-                  <Package className="h-3 w-3 text-muted shrink-0" aria-hidden="true" />
-                  <span className="font-mono tabular-nums">
-                    {formatNumber(pedido.cantidad)} {pedido.cantidad === 1 ? "unidad" : "unidades"}
-                  </span>
-                </span>
 
                 {pedido.con_premio ? (() => {
                   const isPrizeReady =
@@ -304,7 +291,7 @@ export const OrderCard = memo(function OrderCard({
                     <span
                       data-testid="order-requested-prize-chip"
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs font-semibold",
+                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold",
                         isPrizeReady
                           ? "bg-success-soft border-success-border text-success"
                           : "bg-primary-soft border-primary-border text-primary",
@@ -318,6 +305,14 @@ export const OrderCard = memo(function OrderCard({
                   );
                 })() : null}
               </div>
+
+              {/* Row 2: Dedicated metadata line (Sale type & units) — separated from badges */}
+              <p className="mt-1 text-xs font-medium text-muted leading-snug">
+                {pedido.tipo_venta === "credito" ? "Crédito" : "Contado"} ·{" "}
+                <span className="font-mono tabular-nums text-foreground/85">
+                  {formatNumber(pedido.cantidad)} {pedido.cantidad === 1 ? "unidad" : "unidades"}
+                </span>
+              </p>
             </div>
           </div>
         </div>
@@ -432,31 +427,31 @@ export const OrderCard = memo(function OrderCard({
               {canApproveAction ? (
                 <Button
                   variant="success"
-                  size="md"
+                  size="sm"
                   fullWidth
-                  className="min-h-12 text-xs font-bold gap-2 w-full"
+                  className="relative h-10 min-h-0 rounded-xl text-xs font-semibold gap-1.5 w-full shadow-none after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']"
                   disabled={procesando}
                   onClick={() => onAprobar?.(pedido)}
                 >
                   <CheckCircle2 className="h-4 w-4" aria-hidden />
-                  <span>Aprobar pedido</span>
+                  <span>Aprobar</span>
                 </Button>
               ) : canDeliverAction ? (
                 <Button
-                  size="md"
+                  size="sm"
                   fullWidth
-                  className="min-h-12 text-xs font-bold gap-2 w-full"
+                  className="relative h-10 min-h-0 rounded-xl text-xs font-semibold gap-1.5 w-full shadow-none after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']"
                   disabled={procesando}
                   onClick={() => onEntregar?.(pedido)}
                 >
                   <PackageCheck className="h-4 w-4" aria-hidden />
-                  <span>Marcar como entregado</span>
+                  <span>Entregar</span>
                 </Button>
               ) : canCollect ? (
                 <Button
-                  size="md"
+                  size="sm"
                   fullWidth
-                  className="min-h-12 text-xs font-bold gap-2 w-full"
+                  className="relative h-10 min-h-0 rounded-xl text-xs font-semibold gap-1.5 w-full shadow-none after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']"
                   disabled={procesando}
                   onClick={() => onCobrar?.(pedido)}
                 >
@@ -477,7 +472,7 @@ export const OrderCard = memo(function OrderCard({
                     longitud={clienteLongitud}
                   />
                 ) : (
-                  <div className="min-h-12 flex items-center justify-center rounded-xl border border-dashed border-border/60 text-muted/60 text-xs select-none">
+                  <div className="h-10 flex items-center justify-center rounded-xl border border-dashed border-border/60 text-muted/60 text-xs select-none">
                     Sin contacto
                   </div>
                 )}
@@ -488,31 +483,31 @@ export const OrderCard = memo(function OrderCard({
                 {onAprobar && pedido.estado === "captado" ? (
                   <Button
                     variant="success"
-                    size="md"
+                    size="sm"
                     fullWidth
-                    className="min-h-12 text-xs font-bold gap-2 w-full"
+                    className="relative h-10 min-h-0 rounded-xl text-xs font-semibold gap-1.5 w-full shadow-none after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']"
                     disabled={procesando}
                     onClick={() => onAprobar(pedido)}
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden />
-                    <span>Aprobar pedido</span>
+                    <span>Aprobar</span>
                   </Button>
                 ) : onEntregar && pedido.estado === "evaluado" ? (
                   <Button
-                    size="md"
+                    size="sm"
                     fullWidth
-                    className="min-h-12 text-xs font-bold gap-2 w-full"
+                    className="relative h-10 min-h-0 rounded-xl text-xs font-semibold gap-1.5 w-full shadow-none after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']"
                     disabled={procesando}
                     onClick={() => onEntregar(pedido)}
                   >
                     <PackageCheck className="h-4 w-4" aria-hidden />
-                    <span>Marcar como entregado</span>
+                    <span>Entregar</span>
                   </Button>
                 ) : canCollect ? (
                   <Button
-                    size="md"
+                    size="sm"
                     fullWidth
-                    className="min-h-12 text-xs font-bold gap-2 w-full"
+                    className="relative h-10 min-h-0 rounded-xl text-xs font-semibold gap-1.5 w-full shadow-none after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']"
                     disabled={procesando}
                     onClick={() => onCobrar?.(pedido)}
                   >

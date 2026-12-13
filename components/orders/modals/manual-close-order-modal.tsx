@@ -157,7 +157,7 @@ export function ManualCloseOrderModal({
             disabled={!canConfirm}
             onClick={onConfirm}
           >
-            {procesando ? "Cerrando…" : "Confirmar cierre"}
+            {procesando ? "Cerrando…" : "Confirmar"}
           </Button>
         </div>
       </div>

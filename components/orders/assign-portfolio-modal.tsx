@@ -171,14 +171,14 @@ export function AssignPortfolioModal({
             {procesando ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                <span>Guardando cambios...</span>
+                <span>Guardando…</span>
               </>
             ) : (
               <>
                 <UserCheck className="h-4 w-4" aria-hidden />
                 <span>
                   {isUnassigning
-                    ? "Desasignar deudores"
+                    ? "Desasignar"
                     : `Asignar a ${collectorProfile?.name ?? "cobrador"}`}
                 </span>
               </>

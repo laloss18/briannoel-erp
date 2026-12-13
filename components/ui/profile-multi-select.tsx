@@ -29,7 +29,7 @@ export function ProfileMultiSelect({
 
   const headerContent = (
     <div className="flex items-center justify-between text-xs">
-      <span className="font-semibold uppercase tracking-wider text-muted">
+      <span className="font-medium text-foreground/80">
         {label}
       </span>
       {selectedIds.length > 0 && (

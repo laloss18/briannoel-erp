@@ -348,8 +348,8 @@ describe("OrderCard", () => {
       />,
     );
 
-    expect(screen.getByText("Crédito")).toBeInTheDocument();
-    expect(container.textContent).not.toContain("·");
+    expect(screen.getByText(/Crédito/i)).toBeInTheDocument();
+    expect(container.textContent).toContain("Crédito · 3 unidades");
   });
 
   it("navigates to order detail when clicking or tapping the card", () => {

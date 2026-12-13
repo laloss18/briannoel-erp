@@ -113,7 +113,7 @@ export function PeriodDetailModal({
                 onClick={handleDelete}
                 disabled={deleting}
               >
-                {deleting ? "Eliminando..." : "Eliminar pago"}
+                {deleting ? "Eliminando…" : "Eliminar"}
               </Button>
             </div>
           </div>

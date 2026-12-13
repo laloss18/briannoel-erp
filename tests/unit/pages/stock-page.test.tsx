@@ -36,7 +36,7 @@ describe("StockPage", () => {
     render(<StockPage />);
     expect(await screen.findByText("150")).toBeInTheDocument();
     expect(screen.getAllByText(/unidades/i).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /cargar stock/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^cargar$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /descargar/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /transferir/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /ajuste manual/i })).toBeInTheDocument();

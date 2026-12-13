@@ -257,7 +257,7 @@ function UpdatePasswordForm() {
         </Field>
 
         <Button type="submit" variant="primary" size="lg" fullWidth loading={submitting}>
-          {submitting ? "Guardando…" : "Guardar contraseña"}
+          {submitting ? "Guardando…" : "Guardar"}
         </Button>
 
         <div className="flex justify-center">

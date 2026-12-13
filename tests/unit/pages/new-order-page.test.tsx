@@ -45,12 +45,12 @@ describe("NewOrderPage - Multi-product", () => {
     fireEvent.click(screen.getByRole("button", { name: "Agregar producto" }));
     expect(screen.getByRole("heading", { name: "Agregar producto" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Producto").closest("div")!);
+    fireEvent.click(screen.getByRole("button", { name: /^Producto/i }));
     fireEvent.change(screen.getByLabelText("Buscar producto"), { target: { value: "Chocolate" } });
     fireEvent.click(screen.getByRole("option", { name: /Chocolate/i }));
     fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
 
-    expect(screen.getByText(/2 productos · 2 unidades/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Editar producto Galletas Trigo de Oro Chocolate/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ordenar" })).toBeInTheDocument();
   }, 15000);
 
@@ -67,7 +67,6 @@ describe("NewOrderPage - Multi-product", () => {
       fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
     }
 
-    expect(screen.getByText(/6 productos · 6 unidades/i)).toBeInTheDocument();
     const filterInput = screen.getByLabelText("Buscar en productos del pedido");
     expect(filterInput).toBeInTheDocument();
 
@@ -102,8 +101,9 @@ describe("NewOrderPage - Multi-product", () => {
 
     expect(screen.getByText("Cantidad de unidades")).toBeInTheDocument();
 
-    // Open Edit Product sheet and set unit price to 3.50 via keypad
+    // Open Edit Product sheet, switch to unit price mode via chip, and set unit price to 3.50 via keypad
     fireEvent.click(screen.getByRole("button", { name: /Editar producto/i }));
+    fireEvent.click(screen.getByRole("button", { name: /c\/u/i }));
     fireEvent.click(screen.getByRole("button", { name: "3" }));
     fireEvent.click(screen.getByRole("button", { name: "Coma decimal" }));
     fireEvent.click(screen.getByRole("button", { name: "5" }));

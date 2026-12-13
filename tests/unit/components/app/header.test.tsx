@@ -90,4 +90,15 @@ describe("AppHeader", () => {
     fireEvent.click(btnEur);
     expect(mockChangeCurrencyRef).toHaveBeenCalledWith("EUR");
   });
+
+  it("displays the active module title on desktop and sub-route title when navigating deeper", () => {
+    currentPathname = "/cobros";
+    const { unmount } = render(<AppHeader />);
+    expect(screen.getByTestId("header-route-title")).toHaveTextContent("Cobros y Caja");
+    unmount();
+
+    currentPathname = "/pedidos/ped-101";
+    render(<AppHeader />);
+    expect(screen.getByText("Detalle de pedido")).toBeInTheDocument();
+  });
 });

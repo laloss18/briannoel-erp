@@ -96,9 +96,9 @@ describe("ComboboxCreatable", () => {
     });
   });
 
-  it("clears selected value when clicking the clear X button", () => {
+  it("clears selected value when clicking the clear X button and hides chevron while selected", () => {
     const handleChange = vi.fn();
-    render(
+    const { rerender } = render(
       <ComboboxCreatable
         options={options}
         value="p-1"
@@ -107,9 +107,21 @@ describe("ComboboxCreatable", () => {
     );
 
     const clearBtn = screen.getByLabelText("Limpiar selección");
-    fireEvent.click(clearBtn);
+    expect(clearBtn).toBeInTheDocument();
+    expect(screen.queryByLabelText("Desplegar opciones")).not.toBeInTheDocument();
 
+    fireEvent.click(clearBtn);
     expect(handleChange).toHaveBeenCalledWith("");
+
+    rerender(
+      <ComboboxCreatable
+        options={options}
+        value=""
+        onChange={handleChange}
+      />,
+    );
+    expect(screen.queryByLabelText("Limpiar selección")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Desplegar opciones")).toBeInTheDocument();
   });
 
   it("navigates options and selects using keyboard Enter and Arrow keys", () => {

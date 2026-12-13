@@ -269,7 +269,10 @@ export function LocationInput({ value, error, onChange }: LocationInputProps) {
                       applyCoordinatesText(pasted, "manual");
                     }
                   }}
-                  className={cn("min-w-0 flex-1", hasText ? "pr-10" : "pr-11 sm:pr-20")}
+                  className={cn(
+                    "h-11 min-h-[44px] min-w-0 flex-1 rounded-xl border border-border/70 bg-surface px-3 text-sm font-medium font-mono tabular-nums text-foreground placeholder:font-sans placeholder:text-muted/70 hover:bg-surface hover:border-border-strong focus:bg-surface focus:border-primary focus:ring-2 focus:ring-primary/15",
+                    hasText ? "pr-10" : "pr-11 sm:pr-20",
+                  )}
                 />
                 <div className="absolute right-1.5 flex items-center">
                   {hasText ? (
@@ -277,16 +280,16 @@ export function LocationInput({ value, error, onChange }: LocationInputProps) {
                       type="button"
                       onClick={clearCoords}
                       aria-label="Limpiar coordenadas"
-                      className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-muted hover:bg-surface-muted hover:text-foreground cursor-pointer transition-colors"
+                      className="relative flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-muted hover:text-foreground cursor-pointer transition-colors after:absolute after:-inset-1.5 after:content-['']"
                     >
-                      <X className="h-4 w-4" aria-hidden />
+                      <X className="h-3.5 w-3.5" aria-hidden />
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => void handlePasteFromClipboard()}
                       aria-label="Pegar coordenadas del portapapeles"
-                      className="inline-flex min-h-[44px] px-2.5 items-center justify-center gap-1.5 rounded-lg border border-border/70 bg-surface text-xs font-semibold text-foreground shadow-2xs hover:bg-surface-muted active:scale-95 cursor-pointer transition-all"
+                      className="relative inline-flex h-8 px-2.5 items-center justify-center gap-1.5 rounded-lg border border-border/70 bg-surface text-xs font-semibold text-foreground hover:bg-surface-muted active:scale-95 cursor-pointer transition-all after:absolute after:-inset-1.5 after:content-['']"
                     >
                       <ClipboardPaste className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden />
                       <span className="hidden sm:inline">Pegar</span>
@@ -301,9 +304,9 @@ export function LocationInput({ value, error, onChange }: LocationInputProps) {
                 onClick={captureGps}
                 disabled={gpsStatus === "cargando"}
                 aria-label="Obtener mi ubicación actual"
-                className="h-12 min-h-[48px] w-12 sm:w-auto shrink-0 px-0 sm:px-3 text-xs font-semibold"
+                className="h-11 min-h-[44px] w-11 sm:w-auto shrink-0 rounded-xl border-border/70 bg-surface px-0 sm:px-3 text-xs font-semibold shadow-none hover:bg-surface-muted"
               >
-                <LocateFixed className="h-4 w-4 shrink-0" aria-hidden />
+                <LocateFixed className="h-4 w-4 shrink-0 text-primary" aria-hidden />
                 <span className="hidden sm:inline">
                   {gpsStatus === "cargando" ? "Ubicando…" : "GPS"}
                 </span>

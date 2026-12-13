@@ -66,7 +66,7 @@ export function DeliverOrderModal({
             disabled={procesando}
             onClick={onConfirm}
           >
-            Registrar entrega
+            Confirmar
           </Button>
         </div>
       </div>

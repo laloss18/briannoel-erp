@@ -75,9 +75,10 @@ describe("Sync mappers (lib/sync/mappers.ts)", () => {
     expect(pgCustomer.version).toBe(2);
   });
 
-  it("strips Order.items and incluye_devolucion on pedido and maps pedido_detalle cleanly", () => {
+  it("strips Order.items, incluye_devolucion, and provisional numero_pedido on pedido and maps pedido_detalle cleanly", () => {
     const pgOrder = toPostgresRow("pedido", {
       id: "ped-1",
+      numero_pedido: 1,
       cliente_id: "cli-1",
       producto: "Galletas Trigo de Oro 90g",
       cantidad: 5,
@@ -114,8 +115,15 @@ describe("Sync mappers (lib/sync/mappers.ts)", () => {
 
     expect("items" in pgOrder).toBe(false);
     expect("incluye_devolucion" in pgOrder).toBe(false);
+    expect("numero_pedido" in pgOrder).toBe(false);
     expect("_server_version" in pgOrder).toBe(false);
     expect(pgOrder.id).toBe("ped-1");
+
+    const mappedOrder = fromPostgresRow<{ id: string; numero_pedido: number | null }>("pedido", {
+      ...pgOrder,
+      numero_pedido: 42,
+    });
+    expect(mappedOrder.numero_pedido).toBe(42);
 
     const pgDetail = toPostgresRow("pedido_detalle", {
       id: "det-1",

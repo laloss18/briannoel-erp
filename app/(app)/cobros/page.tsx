@@ -18,7 +18,15 @@ import { ActiveFilterChipsBar } from "@/components/ui/active-filter-chips-bar";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
-import { Input, Select } from "@/components/ui/input";
+import {
+  FILTER_INPUT_CLASS,
+  FilterDateInput,
+  FilterDrawer,
+  FilterPillGroup,
+  FilterSection,
+  FilterSelect,
+} from "@/components/ui/filter-drawer";
+import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen, Spinner } from "@/components/ui/spinner";
 import {
@@ -168,7 +176,7 @@ export default function CobrosPage() {
             </Button>
             <Button size="sm" onClick={() => openNewPaymentModal()} disabled={collectibleOrders.length === 0}>
               <CreditCard className="h-4 w-4" aria-hidden />
-              Registrar cobro
+              Registrar
             </Button>
           </div>
         }
@@ -438,91 +446,86 @@ export default function CobrosPage() {
         ) : null}
       </SheetDrawer>
 
-      <Modal
+      <FilterDrawer
         open={filtersModalOpen}
         title="Filtros de cobros"
         onClose={() => setFiltersModalOpen(false)}
+        resultsCount={visiblePayments.length}
+        resultsLabel={visiblePayments.length === 1 ? "cobro" : "cobros"}
+        hasActiveFilters={hasActiveFilters}
+        onReset={() => setFilters(INITIAL_PAYMENT_FILTERS)}
       >
-        <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Desde" htmlFor="fc-desde">
-              <Input
-                id="fc-desde"
-                type="date"
-                value={filters.desde}
-                onChange={(e) => setFilter("desde", e.target.value)}
-              />
-            </Field>
-            <Field label="Hasta" htmlFor="fc-hasta">
-              <Input
-                id="fc-hasta"
-                type="date"
-                value={filters.hasta}
-                onChange={(e) => setFilter("hasta", e.target.value)}
-              />
-            </Field>
+        <FilterSection title="Estado y método">
+          <FilterPillGroup
+            label="Verificación"
+            options={[
+              { value: "" as PaymentFilters["verificado"], label: "Todas" },
+              { value: "si" as PaymentFilters["verificado"], label: "Verificados" },
+              { value: "no" as PaymentFilters["verificado"], label: "Sin verificar" },
+            ]}
+            value={filters.verificado}
+            onChange={(val) => setFilter("verificado", val)}
+          />
+
+          <FilterSelect
+            id="fc-metodo"
+            label="Método de pago"
+            value={filters.metodo}
+            defaultValue=""
+            searchPlaceholder="Buscar método…"
+            options={[
+              { id: "", label: "Todos los métodos" },
+              ...Object.entries(METODO_PAGO_LABELS).map(([k, v]) => ({ id: k, label: v })),
+            ]}
+            onChange={(val) => setFilter("metodo", val)}
+          />
+
+          <FilterSelect
+            id="fc-banco"
+            label="Banco emisor"
+            value={filters.banco}
+            defaultValue=""
+            searchPlaceholder="Buscar banco…"
+            options={[
+              { id: "", label: "Todos los bancos" },
+              ...[...usedBanks]
+                .sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" }))
+                .map((b) => ({ id: b, label: b })),
+            ]}
+            onChange={(val) => setFilter("banco", val)}
+          />
+        </FilterSection>
+
+        <FilterSection title="Fechas y referencia">
+          <div className="grid grid-cols-2 gap-2.5">
+            <FilterDateInput
+              id="fc-desde"
+              label="Desde"
+              value={filters.desde}
+              onChange={(iso) => setFilter("desde", iso)}
+              alignPopover="left"
+            />
+            <FilterDateInput
+              id="fc-hasta"
+              label="Hasta"
+              value={filters.hasta}
+              onChange={(iso) => setFilter("hasta", iso)}
+              alignPopover="right"
+            />
           </div>
 
-          <Field label="Banco emisor" htmlFor="fc-banco">
-            <Select id="fc-banco" value={filters.banco} onChange={(e) => setFilter("banco", e.target.value)}>
-              <option value="">Todos los bancos</option>
-              {usedBanks.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </Select>
+          <Field label="Referencia" htmlFor="fc-referencia">
+            <Input
+              id="fc-referencia"
+              inputMode="numeric"
+              value={filters.referencia}
+              onChange={(e) => setFilter("referencia", e.target.value)}
+              placeholder="Nro. transacción"
+              className={FILTER_INPUT_CLASS}
+            />
           </Field>
-
-          <Field label="Método de pago" htmlFor="fc-metodo">
-            <Select id="fc-metodo" value={filters.metodo} onChange={(e) => setFilter("metodo", e.target.value)}>
-              <option value="">Todos los métodos</option>
-              {Object.entries(METODO_PAGO_LABELS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Referencia" htmlFor="fc-referencia">
-              <Input
-                id="fc-referencia"
-                inputMode="numeric"
-                value={filters.referencia}
-                onChange={(e) => setFilter("referencia", e.target.value)}
-                placeholder="Nro. transacción"
-              />
-            </Field>
-            <Field label="Verificación" htmlFor="fc-verificado">
-              <Select
-                id="fc-verificado"
-                value={filters.verificado}
-                onChange={(e) => setFilter("verificado", e.target.value as PaymentFilters["verificado"])}
-              >
-                <option value="">Todas</option>
-                <option value="si">Verificados</option>
-                <option value="no">Sin verificar</option>
-              </Select>
-            </Field>
-          </div>
-
-          <div className="flex gap-3 pt-1">
-            <Button
-              variant="secondary"
-              className="flex-1"
-              onClick={() => setFilters(INITIAL_PAYMENT_FILTERS)}
-              disabled={!hasActiveFilters}
-            >
-              Limpiar filtros
-            </Button>
-            <Button className="flex-[2]" onClick={() => setFiltersModalOpen(false)}>
-              Ver {formatNumber(visiblePayments.length)} cobros
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        </FilterSection>
+      </FilterDrawer>
 
       <Modal
         open={Boolean(paymentToDelete)}

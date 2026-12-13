@@ -1,13 +1,19 @@
 "use client";
 
+import { useMemo } from "react";
 import { Field } from "@/components/ui/field";
-import { FormActionBar } from "@/components/ui/form-action-bar";
-import { Input, Select } from "@/components/ui/input";
-import { SheetDrawer } from "@/components/ui/sheet-drawer";
+import {
+  FILTER_INPUT_CLASS,
+  FilterDateInput,
+  FilterDrawer,
+  FilterPillGroup,
+  FilterSection,
+  FilterSelect,
+} from "@/components/ui/filter-drawer";
+import { Input } from "@/components/ui/input";
 import { ProfileMultiSelect } from "@/components/ui/profile-multi-select";
 import { ZoneMultiSelect } from "@/components/ui/zone-multi-select";
 import type { OrderFilters } from "@/lib/domain/order-filters";
-import { formatNumber } from "@/lib/utils/format";
 import {
   DEBT_STATUS_LABELS,
   ORDER_STATUS_LABELS,
@@ -40,6 +46,28 @@ export interface OrderFiltersModalProps {
   onResetFilters?: () => void;
 }
 
+const ORDER_STATUS_OPTIONS = [
+  { id: "todos", label: "Todos los estados" },
+  ...(Object.keys(ORDER_STATUS_LABELS) as OrderStatus[]).map((status) => ({
+    id: status,
+    label: ORDER_STATUS_LABELS[status],
+  })),
+];
+
+const SALE_TYPE_OPTIONS: readonly { value: OrderFilters["tipoVenta"]; label: string }[] = [
+  { value: "", label: "Todos" },
+  { value: "credito", label: SALE_TYPE_LABELS.credito },
+  { value: "contado", label: SALE_TYPE_LABELS.contado },
+];
+
+const DEBT_STATUS_OPTIONS: readonly { value: OrderFilters["deuda"]; label: string }[] = [
+  { value: "", label: "Todas" },
+  ...(Object.keys(DEBT_STATUS_LABELS) as DebtStatus[]).map((debt) => ({
+    value: debt as OrderFilters["deuda"],
+    label: DEBT_STATUS_LABELS[debt],
+  })),
+];
+
 export function OrderFiltersModal({
   open,
   onClose,
@@ -66,7 +94,6 @@ export function OrderFiltersModal({
 }: OrderFiltersModalProps) {
   const filtros = filtersProp ?? filtrosProp!;
   const onFiltrosChange = onFiltersChangeProp ?? onFiltrosChangeProp!;
-  const estados = statesProp ?? estadosProp ?? [];
   const zonasFiltradasPorEstado = zonesFilteredProp ?? zonasFiltradasProp ?? [];
   const promotores = promotersProp ?? promotoresProp ?? [];
   const supervisores = supervisorsProp ?? supervisoresProp ?? [];
@@ -75,95 +102,75 @@ export function OrderFiltersModal({
   const hayFiltros = Boolean(hasActiveFiltersProp ?? hayFiltrosProp);
   const onLimpiarFiltros = onResetFiltersProp ?? onLimpiarFiltrosProp ?? (() => {});
 
+  const stateOptions = useMemo(() => {
+    const list = statesProp ?? estadosProp ?? [];
+    return [
+      { id: "", label: "Todos los estados" },
+      ...[...list]
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }))
+        .map((s) => ({ id: s.id, label: s.nombre })),
+    ];
+  }, [statesProp, estadosProp]);
+
   function setFilter<K extends keyof OrderFilters>(field: K, value: OrderFilters[K]) {
     onFiltrosChange((prev) => ({ ...prev, [field]: value }));
   }
 
   return (
-    <SheetDrawer
+    <FilterDrawer
       open={open}
-      title="Filtros Avanzados"
+      title="Filtros de pedidos"
       onClose={onClose}
-      headerExtra={
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-raised border border-border text-xs font-bold text-foreground tabular-nums">
-          <span className="h-2 w-2 rounded-full bg-primary" />
-          <span>{formatNumber(totalResultados)} pedidos</span>
-        </div>
-      }
+      resultsCount={totalResultados}
+      resultsLabel={totalResultados === 1 ? "pedido" : "pedidos"}
+      hasActiveFilters={hayFiltros}
+      onReset={onLimpiarFiltros}
     >
-      <div className="flex flex-col gap-4">
-        <Field label="Estado del pedido" htmlFor="f-estado">
-          <Select
-            id="f-estado"
-            value={filtros.estado}
-            onChange={(e) => setFilter("estado", e.target.value as OrderFilters["estado"])}
-          >
-            <option value="todos">Todos los estados</option>
-            {(Object.keys(ORDER_STATUS_LABELS) as OrderStatus[]).map((status) => (
-              <option key={status} value={status}>
-                {ORDER_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </Select>
-        </Field>
+      <FilterSection title="Estado y condición">
+        <FilterSelect
+          id="f-estado"
+          label="Estado del pedido"
+          value={filtros.estado}
+          defaultValue="todos"
+          options={ORDER_STATUS_OPTIONS}
+          searchPlaceholder="Buscar estado…"
+          onChange={(val) => setFilter("estado", val as OrderFilters["estado"])}
+        />
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Tipo de venta" htmlFor="f-tipo">
-            <Select
-              id="f-tipo"
-              value={filtros.tipoVenta}
-              onChange={(e) =>
-                setFilter("tipoVenta", e.target.value as OrderFilters["tipoVenta"])
-              }
-            >
-              <option value="">Todos</option>
-              {(["credito", "contado"] as const).map((type) => (
-                <option key={type} value={type}>
-                  {SALE_TYPE_LABELS[type]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Estado de deuda" htmlFor="f-deuda">
-            <Select
-              id="f-deuda"
-              value={filtros.deuda}
-              onChange={(e) => setFilter("deuda", e.target.value as OrderFilters["deuda"])}
-            >
-              <option value="">Todas</option>
-              {(Object.keys(DEBT_STATUS_LABELS) as DebtStatus[]).map((debt) => (
-                <option key={debt} value={debt}>
-                  {DEBT_STATUS_LABELS[debt]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
+        <FilterPillGroup
+          label="Tipo de venta"
+          options={SALE_TYPE_OPTIONS}
+          value={filtros.tipoVenta}
+          onChange={(val) => setFilter("tipoVenta", val)}
+        />
 
-        <Field label="Estado geográfico" htmlFor="f-estado-cli">
-          <Select
-            id="f-estado-cli"
-            value={filtros.estadoCli}
-            onChange={(e) => {
-              const value = e.target.value;
-              onFiltrosChange((prev) => ({
-                ...prev,
-                estadoCli: value,
-                zonasIds: [],
-              }));
-            }}
-          >
-            <option value="">Todos los estados</option>
-            {estados.map((state) => (
-              <option key={state.id} value={state.id}>
-                {state.nombre}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <FilterPillGroup
+          label="Estado de deuda"
+          options={DEBT_STATUS_OPTIONS}
+          value={filtros.deuda}
+          onChange={(val) => setFilter("deuda", val)}
+        />
+      </FilterSection>
+
+      <FilterSection title="Ubicación">
+        <FilterSelect
+          id="f-estado-cli"
+          label="Estado geográfico"
+          value={filtros.estadoCli}
+          defaultValue=""
+          options={stateOptions}
+          searchPlaceholder="Buscar estado…"
+          onChange={(value) => {
+            onFiltrosChange((prev) => ({
+              ...prev,
+              estadoCli: value,
+              zonasIds: [],
+            }));
+          }}
+        />
 
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-foreground">
+          <label className="text-xs font-medium text-foreground/80">
             Zonas {filtros.estadoCli ? "(del estado seleccionado)" : ""}
           </label>
           <ZoneMultiSelect
@@ -173,7 +180,9 @@ export function OrderFiltersModal({
             placeholder="Buscar zona..."
           />
         </div>
+      </FilterSection>
 
+      <FilterSection title="Equipo">
         <ProfileMultiSelect
           label="Promotores"
           profiles={promotores}
@@ -197,45 +206,55 @@ export function OrderFiltersModal({
           />
         )}
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Entrega desde" htmlFor="f-entrega-desde">
-            <Input
-              id="f-entrega-desde"
-              type="date"
-              value={filtros.entregaDesde}
-              onChange={(e) => setFilter("entregaDesde", e.target.value)}
-            />
-          </Field>
-          <Field label="Entrega hasta" htmlFor="f-entrega-hasta">
-            <Input
-              id="f-entrega-hasta"
-              type="date"
-              value={filtros.entregaHasta}
-              onChange={(e) => setFilter("entregaHasta", e.target.value)}
-            />
-          </Field>
+        <label className="flex h-10 min-h-[40px] cursor-pointer items-center gap-2.5 rounded-xl border border-border/70 bg-surface-muted/35 px-3 text-xs font-medium text-foreground hover:bg-surface-muted/60 transition-colors">
+          <input
+            type="checkbox"
+            checked={filtros.sinCobrador}
+            onChange={(e) => setFilter("sinCobrador", e.target.checked)}
+            className="h-4 w-4 rounded accent-primary"
+          />
+          Solo pedidos sin cobrador asignado
+        </label>
+      </FilterSection>
+
+      <FilterSection title="Fechas">
+        <div className="grid grid-cols-2 gap-2.5">
+          <FilterDateInput
+            id="f-entrega-desde"
+            label="Entrega desde"
+            value={filtros.entregaDesde}
+            onChange={(iso) => setFilter("entregaDesde", iso)}
+            alignPopover="left"
+          />
+          <FilterDateInput
+            id="f-entrega-hasta"
+            label="Entrega hasta"
+            value={filtros.entregaHasta}
+            onChange={(iso) => setFilter("entregaHasta", iso)}
+            alignPopover="right"
+          />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Vence desde" htmlFor="f-venc-desde">
-            <Input
-              id="f-venc-desde"
-              type="date"
-              value={filtros.vencDesde}
-              onChange={(e) => setFilter("vencDesde", e.target.value)}
-            />
-          </Field>
-          <Field label="Vence hasta" htmlFor="f-venc-hasta">
-            <Input
-              id="f-venc-hasta"
-              type="date"
-              value={filtros.vencHasta}
-              onChange={(e) => setFilter("vencHasta", e.target.value)}
-            />
-          </Field>
+        <div className="grid grid-cols-2 gap-2.5">
+          <FilterDateInput
+            id="f-venc-desde"
+            label="Vence desde"
+            value={filtros.vencDesde}
+            onChange={(iso) => setFilter("vencDesde", iso)}
+            alignPopover="left"
+          />
+          <FilterDateInput
+            id="f-venc-hasta"
+            label="Vence hasta"
+            value={filtros.vencHasta}
+            onChange={(iso) => setFilter("vencHasta", iso)}
+            alignPopover="right"
+          />
         </div>
+      </FilterSection>
 
-        <div className="grid grid-cols-2 gap-3">
+      <FilterSection title="Cliente">
+        <div className="grid grid-cols-2 gap-2.5">
           <Field label="Teléfono" htmlFor="f-telefono">
             <Input
               id="f-telefono"
@@ -243,6 +262,7 @@ export function OrderFiltersModal({
               value={filtros.telefono}
               onChange={(e) => setFilter("telefono", e.target.value)}
               placeholder="Ej: 412"
+              className={FILTER_INPUT_CLASS}
             />
           </Field>
           <Field label="Cédula / RIF" htmlFor="f-documento">
@@ -252,33 +272,12 @@ export function OrderFiltersModal({
               value={filtros.documento}
               onChange={(e) => setFilter("documento", e.target.value)}
               placeholder="Ej: 12345678"
+              className={FILTER_INPUT_CLASS}
             />
           </Field>
         </div>
-
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl bg-surface-raised border border-border px-3 py-2 text-sm text-foreground">
-          <input
-            type="checkbox"
-            checked={filtros.sinCobrador}
-            onChange={(e) => setFilter("sinCobrador", e.target.checked)}
-            className="h-4 w-4 rounded accent-primary"
-          />
-          Solo pedidos sin cobrador asignado
-        </label>
-
-        <div className="sticky bottom-0 -mx-4 -mb-4 sm:-mx-6 sm:-mb-6 bg-surface/95 backdrop-blur-md p-4 border-t border-border">
-          <FormActionBar
-            submitType="button"
-            size="md"
-            cancelLabel="Limpiar"
-            submitLabel={`Aplicar (${formatNumber(totalResultados)})`}
-            cancelDisabled={!hayFiltros}
-            onCancel={onLimpiarFiltros}
-            onSubmit={onClose}
-          />
-        </div>
-      </div>
-    </SheetDrawer>
+      </FilterSection>
+    </FilterDrawer>
   );
 }
 

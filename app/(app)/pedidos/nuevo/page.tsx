@@ -1,16 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpDown, Ban, Check, ChevronRight, Gift, Plus, Search, X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowUpDown, Ban, Check, ChevronDown, ChevronRight, Gift, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
-import { normalizeSearchText } from "@/components/ui/searchable-list-popover";
+import {
+  SearchableListPopover,
+  normalizeSearchText,
+} from "@/components/ui/searchable-list-popover";
 import { LoadingScreen, Spinner } from "@/components/ui/spinner";
 import { CustomerQuickSelector } from "@/components/orders/customer-quick-selector";
 import { OrderLineEditorSheet } from "@/components/orders/order-line-editor-sheet";
@@ -76,6 +78,43 @@ export default function NuevoPedidoPage() {
   const [promoterPrizeModalOpen, setPromoterPrizeModalOpen] = useState(false);
   const [lineFilter, setLineFilter] = useState("");
   const [sortByName, setSortByName] = useState(false);
+  const [supervisorPopoverOpen, setSupervisorPopoverOpen] = useState(false);
+  const [supervisorSearch, setSupervisorSearch] = useState("");
+  const supervisorPopoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!supervisorPopoverOpen) return;
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      if (
+        supervisorPopoverRef.current &&
+        !supervisorPopoverRef.current.contains(event.target as Node)
+      ) {
+        setSupervisorPopoverOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSupervisorPopoverOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [supervisorPopoverOpen]);
+
+  const sortedSupervisors = useMemo(() => {
+    return [...supervisors].sort((a, b) =>
+      a.name.localeCompare(b.name, "es", { sensitivity: "base" }),
+    );
+  }, [supervisors]);
+
+  const selectedSupervisor = useMemo(
+    () => sortedSupervisors.find((s) => s.id === supervisorId) ?? null,
+    [sortedSupervisors, supervisorId],
+  );
 
   const productNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -165,28 +204,24 @@ export default function NuevoPedidoPage() {
             </h2>
 
             <CapsuleToggle
-              size="sm"
+              size="xs"
               fullWidth
+              ariaLabel="Tipo de venta"
               options={[
                 { value: "credito", label: TIPO_VENTA_LABELS.credito },
                 { value: "contado", label: TIPO_VENTA_LABELS.contado },
               ]}
               value={saleType}
               onChange={(val) => changeSaleType(val as "credito" | "contado")}
-              className="w-full [&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
+              className="w-full rounded-xl bg-surface-muted/80 p-1 min-h-0 [&>button]:rounded-lg [&>button]:min-h-[34px] [&>button]:h-8.5 [&>button]:py-0 [&>button]:text-xs"
             />
 
             {/* Scalable Products Section (Compact rows + Scroll container + Add/Edit Drawer) */}
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                    Productos del pedido
-                  </span>
-                  <Badge tone="primary" size="sm" className="font-mono tabular-nums">
-                    {formatNumber(lineItems.length)} {lineItems.length === 1 ? "producto" : "productos"} · {formatNumber(totals.cantidad)} {totals.cantidad === 1 ? "unidad" : "unidades"}
-                  </Badge>
-                </div>
+                <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                  Productos del pedido
+                </span>
 
                 {lineItems.length > 1 ? (
                   <Button
@@ -438,7 +473,6 @@ export default function NuevoPedidoPage() {
                       createLabel="Crear promotor"
                       emptyText="No se encontraron promotores"
                       required
-                      className="[&_button[aria-label^='Limpiar']]:min-h-[44px] [&_button[aria-label^='Limpiar']]:min-w-[44px] [&_button[aria-label^='Desplegar']]:min-h-[44px] [&_button[aria-label^='Desplegar']]:min-w-[44px] [&_input[role='combobox']]:min-h-[44px] [&_input[role='combobox']]:pr-24"
                     />
                     {errors.captador && (
                       <span className="text-xs text-danger font-medium">
@@ -454,19 +488,100 @@ export default function NuevoPedidoPage() {
                     >
                       Supervisor asignado
                     </label>
-                    <Select
-                      id="pedido-supervisor"
-                      value={supervisorId}
-                      onChange={(e) => setSupervisorId(e.target.value)}
-                      className="h-11 min-h-[44px] text-xs font-semibold"
-                    >
-                      <option value="">Sin supervisor asignado</option>
-                      {supervisors.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </Select>
+                    <div ref={supervisorPopoverRef} className="relative w-full">
+                      <div
+                        className={cn(
+                          "flex h-10 w-full items-center justify-between rounded-xl border bg-surface transition-colors",
+                          supervisorPopoverOpen
+                            ? "border-primary ring-1 ring-primary"
+                            : "border-border/70 hover:border-border-strong",
+                        )}
+                      >
+                        <button
+                          id="pedido-supervisor"
+                          type="button"
+                          aria-expanded={supervisorPopoverOpen}
+                          aria-haspopup="listbox"
+                          onClick={() => {
+                            setSupervisorSearch("");
+                            setSupervisorPopoverOpen((prev) => !prev);
+                          }}
+                          className="flex h-10 flex-1 min-w-0 items-center pl-3 pr-1 text-left text-xs font-medium cursor-pointer focus:outline-none"
+                        >
+                          <span
+                            className={cn(
+                              "truncate",
+                              selectedSupervisor ? "text-foreground" : "text-muted/70",
+                            )}
+                          >
+                            {selectedSupervisor ? selectedSupervisor.name : "Sin supervisor asignado"}
+                          </span>
+                        </button>
+
+                        <div className="pr-1.5 flex items-center shrink-0">
+                          {selectedSupervisor ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSupervisorId("");
+                                setSupervisorPopoverOpen(false);
+                              }}
+                              aria-label="Quitar supervisor asignado"
+                              className="relative flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-muted/70 cursor-pointer after:absolute after:-inset-1.5 after:content-['']"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              tabIndex={-1}
+                              onClick={() => {
+                                setSupervisorSearch("");
+                                setSupervisorPopoverOpen((prev) => !prev);
+                              }}
+                              aria-label="Desplegar supervisores"
+                              className="relative flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-muted/70 cursor-pointer after:absolute after:-inset-1.5 after:content-['']"
+                            >
+                              <ChevronDown
+                                className={cn(
+                                  "h-3.5 w-3.5 transition-transform duration-200",
+                                  supervisorPopoverOpen && "rotate-180",
+                                )}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {supervisorPopoverOpen && (
+                        <SearchableListPopover
+                          title="Supervisor asignado"
+                          closeAriaLabel="Cerrar selector de supervisor"
+                          listboxAriaLabel="Lista de supervisores"
+                          searchPlaceholder="Buscar supervisor..."
+                          searchAriaLabel="Buscar supervisor"
+                          searchValue={supervisorSearch}
+                          onSearchChange={setSupervisorSearch}
+                          options={[
+                            { id: "", label: "Sin supervisor asignado" },
+                            ...sortedSupervisors.map((s) => ({
+                              id: s.id,
+                              label: s.name,
+                            })),
+                          ]}
+                          selectedId={supervisorId}
+                          emptyLabel="No se encontraron supervisores"
+                          onSelect={(id) => {
+                            setSupervisorId(id);
+                            setSupervisorPopoverOpen(false);
+                          }}
+                          onClose={() => setSupervisorPopoverOpen(false)}
+                          className="sm:w-full"
+                        />
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -505,12 +620,12 @@ export default function NuevoPedidoPage() {
               {submitting ? (
                 <>
                   <Spinner className="h-5 w-5" />
-                  Guardando pedido…
+                  Guardando…
                 </>
               ) : (
                 <>
                   <Check className="h-5 w-5" />
-                  Confirmar pedido
+                  Confirmar
                 </>
               )}
             </Button>

@@ -121,7 +121,7 @@ export function CustomerQuickSelector({
         </Card>
       ) : (
         <div className="flex flex-col gap-2">
-          <div className="group relative flex items-center w-full min-h-[48px] h-12 rounded-full border border-border/80 bg-surface shadow-2xs hover:border-border-strong focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20 transition-all pl-3.5 pr-1.5 gap-2">
+          <div className="group relative flex items-center w-full min-h-[44px] h-11 rounded-xl border border-border/80 bg-surface shadow-2xs hover:border-border-strong focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/15 transition-all pl-3 pr-1.5 gap-1.5">
             <Search
               className="pointer-events-none h-4 w-4 shrink-0 text-muted transition-colors group-focus-within:text-primary"
               aria-hidden="true"
@@ -133,7 +133,7 @@ export function CustomerQuickSelector({
               placeholder="Buscar cliente por nombre"
               aria-label="Buscar cliente por nombre"
               autoFocus
-              className="flex-1 min-w-0 h-11 min-h-[44px] bg-transparent border-0 rounded-none px-0.5 text-sm font-medium focus:bg-transparent focus:ring-0 hover:bg-transparent"
+              className="flex-1 min-w-0 h-10 min-h-0 bg-transparent border-0 rounded-none px-0.5 text-sm font-medium focus:bg-transparent focus:ring-0 hover:bg-transparent"
             />
             {searchQuery.trim().length > 0 && (
               <Button
@@ -142,22 +142,21 @@ export function CustomerQuickSelector({
                 size="sm"
                 onClick={() => setSearchQuery("")}
                 aria-label="Limpiar búsqueda"
-                className="min-h-[44px] min-w-[44px] p-0 shrink-0 rounded-full text-muted hover:text-foreground hover:bg-surface-muted"
+                className="relative h-8 w-8 min-h-0 min-w-0 p-0 shrink-0 rounded-lg text-muted hover:text-foreground hover:bg-surface-muted after:absolute after:-inset-1.5 after:content-['']"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             )}
-            <div className="h-5 w-[1px] bg-border/60 shrink-0" aria-hidden="true" />
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={handleCreate}
+              aria-label="Registrar nuevo cliente"
               title="Registrar nuevo cliente"
-              className="min-h-[44px] px-3 rounded-full border-0 bg-primary-soft/70 hover:bg-primary-soft text-primary text-xs font-bold shrink-0"
+              className="relative h-8 w-8 min-h-0 min-w-0 p-0 rounded-lg border-0 bg-primary-soft/75 hover:bg-primary-soft text-primary shadow-none shrink-0 after:absolute after:-inset-1.5 after:content-['']"
             >
-              <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Nuevo</span>
+              <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
             </Button>
           </div>
 

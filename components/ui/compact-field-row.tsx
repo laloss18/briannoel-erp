@@ -24,16 +24,16 @@ export function CompactFieldRow({
     <div
       onClick={onClick}
       className={cn(
-        "flex min-h-[52px] items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-2 border border-border/50 shadow-2xs transition-all focus-within:border-primary/50",
-        isClickable && "cursor-pointer hover:bg-surface-muted/50 active:scale-[0.99]",
+        "flex min-h-[44px] items-center justify-between gap-2.5 rounded-xl bg-surface px-3 py-2 border border-border/70 transition-colors focus-within:border-primary/50",
+        isClickable && "cursor-pointer hover:border-border-strong hover:bg-surface-muted/40 active:scale-[0.99]",
         className
       )}
     >
-      <div className="flex items-center gap-2 text-sm font-semibold text-foreground/80 shrink-0">
+      <div className="flex items-center gap-2 text-xs font-medium text-muted shrink-0">
         {icon ? <span className="text-muted shrink-0">{icon}</span> : null}
         <span>{label}</span>
       </div>
-      <div className="flex-1 min-w-0 flex items-center justify-end text-sm text-foreground">
+      <div className="flex-1 min-w-0 flex items-center justify-end text-xs sm:text-sm font-semibold text-foreground">
         {children}
       </div>
     </div>

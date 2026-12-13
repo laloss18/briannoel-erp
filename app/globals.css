@@ -143,9 +143,12 @@
     scrollbar-color: var(--color-border-strong) transparent;
   }
 
-  /* Prevenir zoom accidental en iOS al tocar inputs asegurando min 16px */
-  input, select, textarea {
-    font-size: 16px !important;
+  /* Prevenir zoom accidental en iOS en pantallas táctiles sin romper campos compactos ni fechas */
+  @media (pointer: coarse) {
+    input:not([type="date"]):not([type="checkbox"]):not([type="radio"]),
+    textarea {
+      font-size: 16px;
+    }
   }
 
   /* Touch ergonomics para móviles */

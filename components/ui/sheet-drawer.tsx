@@ -63,22 +63,22 @@ export function SheetDrawer({
         )}
       >
         {/* Mobile Pull Handle */}
-        <div className="mx-auto mt-2.5 mb-1 h-1 w-11 rounded-full bg-border/80 shrink-0 md:hidden" />
+        <div className="mx-auto mt-2 mb-0.5 h-1 w-10 rounded-full bg-border/75 shrink-0 md:hidden" />
 
         {/* Header */}
-        <div className="flex h-14 items-center justify-between px-4 border-b border-border/50 shrink-0">
+        <div className="flex h-12.5 sm:h-13 items-center justify-between px-3.5 sm:px-4 border-b border-border/50 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-muted hover:text-foreground cursor-pointer transition-colors"
+              className="relative flex h-8 w-8 items-center justify-center rounded-xl text-muted hover:bg-surface-muted hover:text-foreground cursor-pointer transition-colors after:absolute after:-inset-1.5 after:content-['']"
               aria-label="Cerrar ventana"
             >
               <ChevronLeft className="h-5 w-5 md:hidden" aria-hidden />
               <X className="hidden h-4 w-4 md:inline" aria-hidden />
             </button>
             {title && (
-              <h2 className="text-sm sm:text-base font-extrabold text-foreground truncate">
+              <h2 className="text-sm sm:text-base font-bold tracking-tight text-foreground truncate">
                 {title}
               </h2>
             )}
@@ -88,7 +88,7 @@ export function SheetDrawer({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-3">{children}</div>
+        <div className="flex-1 overflow-y-auto px-3.5 sm:px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">{children}</div>
       </div>
     </div>
   );

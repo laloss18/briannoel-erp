@@ -11,6 +11,8 @@ export interface NumericKeypadProps {
   submitDisabled?: boolean;
   submitLabel?: string;
   layout?: "standard" | "fintech";
+  allowDecimal?: boolean;
+  compact?: boolean;
   className?: string;
 }
 
@@ -22,6 +24,8 @@ export function NumericKeypad({
   submitDisabled = false,
   submitLabel = "Confirmar",
   layout = "standard",
+  allowDecimal = true,
+  compact = true,
   className,
 }: NumericKeypadProps) {
   const triggerHaptic = () => {
@@ -55,15 +59,16 @@ export function NumericKeypad({
     onSubmit?.();
   };
 
-  const keyBaseClass =
-    "flex h-12 sm:h-13 items-center justify-center rounded-2xl bg-surface border border-border/60 text-lg sm:text-xl font-bold text-foreground shadow-2xs hover:bg-surface-muted active:scale-95 transition-all cursor-pointer select-none touch-manipulation";
+  const keyBaseClass = compact
+    ? "flex h-11 items-center justify-center rounded-xl bg-surface border border-border/55 text-base font-semibold text-foreground hover:bg-surface-muted/80 active:scale-95 transition-all cursor-pointer select-none touch-manipulation"
+    : "flex h-12 sm:h-13 items-center justify-center rounded-2xl bg-surface border border-border/60 text-lg sm:text-xl font-bold text-foreground shadow-2xs hover:bg-surface-muted active:scale-95 transition-all cursor-pointer select-none touch-manipulation";
 
   if (layout === "fintech") {
     const fintechPillClass =
-      "flex h-12 sm:h-13 items-center justify-center rounded-3xl bg-surface border border-border/40 text-lg sm:text-xl font-bold text-foreground shadow-2xs hover:bg-surface-muted active:scale-95 transition-all cursor-pointer select-none touch-manipulation";
+      "flex h-11 items-center justify-center rounded-xl bg-surface border border-border/55 text-base font-semibold text-foreground hover:bg-surface-muted/80 active:scale-95 transition-all cursor-pointer select-none touch-manipulation";
 
     return (
-      <div className={cn("grid grid-cols-4 gap-2 p-2 select-none", className)} role="group" aria-label="Teclado numérico">
+      <div className={cn("grid grid-cols-4 gap-1.5 pt-1 select-none", className)} role="group" aria-label="Teclado numérico">
         {/* Row 1 */}
         <button type="button" onClick={() => handlePress("1")} className={fintechPillClass} aria-label="1">
           1
@@ -119,8 +124,15 @@ export function NumericKeypad({
         </button>
         <button
           type="button"
-          onClick={() => handlePress(",")}
-          className={cn(fintechPillClass, "font-bold text-xl text-foreground/80")}
+          disabled={!allowDecimal}
+          onClick={() => {
+            if (allowDecimal) handlePress(",");
+          }}
+          className={cn(
+            fintechPillClass,
+            "font-semibold text-lg text-foreground/80",
+            !allowDecimal && "opacity-30 cursor-not-allowed hover:bg-surface active:scale-100",
+          )}
           aria-label="Coma decimal"
         >
           ,
@@ -146,7 +158,15 @@ export function NumericKeypad({
   }
 
   return (
-    <div className={cn("grid grid-cols-4 gap-2 p-2 select-none", className)} role="group" aria-label="Teclado numérico">
+    <div
+      className={cn(
+        "grid grid-cols-4 select-none",
+        compact ? "gap-1.5 pt-1" : "gap-2 p-2",
+        className,
+      )}
+      role="group"
+      aria-label="Teclado numérico"
+    >
       {/* Row 1 */}
       <button type="button" onClick={() => handlePress("1")} className={keyBaseClass} aria-label="1">
         1
@@ -160,7 +180,7 @@ export function NumericKeypad({
       <button
         type="button"
         onClick={handleClear}
-        className={cn(keyBaseClass, "text-warning font-bold text-base")}
+        className={cn(keyBaseClass, "text-warning font-semibold text-sm")}
         aria-label="Limpiar monto"
       >
         C
@@ -182,7 +202,7 @@ export function NumericKeypad({
         className={cn(keyBaseClass, "text-muted hover:text-foreground")}
         aria-label="Borrar dígito"
       >
-        <Delete className="h-5 w-5" aria-hidden />
+        <Delete className="h-4.5 w-4.5" aria-hidden />
       </button>
 
       {/* Row 3 */}
@@ -197,15 +217,22 @@ export function NumericKeypad({
       </button>
       <button
         type="button"
-        onClick={() => handlePress(",")}
-        className={cn(keyBaseClass, "font-bold text-xl text-foreground/80")}
+        disabled={!allowDecimal}
+        onClick={() => {
+          if (allowDecimal) handlePress(",");
+        }}
+        className={cn(
+          keyBaseClass,
+          "font-semibold text-lg text-foreground/80",
+          !allowDecimal && "opacity-30 cursor-not-allowed hover:bg-surface active:scale-100",
+        )}
         aria-label="Coma decimal"
       >
         ,
       </button>
 
       {/* Row 4 */}
-      <button type="button" onClick={() => handlePress("00")} className={cn(keyBaseClass, "text-base")} aria-label="Doble cero">
+      <button type="button" onClick={() => handlePress("00")} className={cn(keyBaseClass, "text-sm")} aria-label="Doble cero">
         00
       </button>
       <button type="button" onClick={() => handlePress("0")} className={keyBaseClass} aria-label="0">
@@ -216,12 +243,13 @@ export function NumericKeypad({
         onClick={handleSubmit}
         disabled={submitDisabled}
         className={cn(
-          "col-span-2 flex h-12 sm:h-13 items-center justify-center gap-1.5 rounded-2xl bg-confirm hover:bg-confirm-dark text-white font-bold text-sm sm:text-base shadow-soft active:scale-98 transition-all cursor-pointer",
+          "col-span-2 flex items-center justify-center gap-1.5 bg-confirm hover:bg-confirm-dark text-white font-semibold text-sm shadow-2xs active:scale-98 transition-all cursor-pointer",
+          compact ? "h-11 rounded-xl" : "h-12 sm:h-13 rounded-2xl font-bold sm:text-base shadow-soft",
           submitDisabled && "opacity-50 cursor-not-allowed",
         )}
         aria-label={submitLabel}
       >
-        <Check className="h-5 w-5 stroke-[3]" aria-hidden />
+        <Check className="h-4.5 w-4.5 stroke-[2.5]" aria-hidden />
         <span className="truncate">{submitLabel}</span>
       </button>
     </div>

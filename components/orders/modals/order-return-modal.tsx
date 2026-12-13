@@ -333,7 +333,7 @@ export function OrderReturnModal({
             className="flex-1 min-h-[44px] h-11 text-xs font-bold justify-center rounded-xl shadow-none cursor-pointer gap-1.5"
           >
             <RotateCcw className="h-4 w-4" />
-            <span>Confirmar Devolución (-{formatUsd(montoDescuentoUsd)})</span>
+            <span>Confirmar (-{formatUsd(montoDescuentoUsd)})</span>
           </Button>
         </div>
       </form>

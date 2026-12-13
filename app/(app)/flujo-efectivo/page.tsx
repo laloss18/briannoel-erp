@@ -326,7 +326,7 @@ export default function FlujoEfectivoPage() {
                 }}
                 className="min-h-[44px] text-xs font-bold justify-center rounded-xl cursor-pointer"
               >
-                {isDeletingAccount ? "Eliminando..." : "Eliminar cuenta"}
+                {isDeletingAccount ? "Eliminando…" : "Eliminar"}
               </Button>
             </div>
           </div>

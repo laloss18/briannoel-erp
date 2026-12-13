@@ -48,7 +48,7 @@ describe("OfflineBadge", () => {
 
     render(<OfflineBadge />);
     expect(screen.getByText("En línea")).toBeInTheDocument();
-    expect(screen.getByTestId("offline-badge")).toHaveClass("h-11", "w-11");
+    expect(screen.getByTestId("offline-badge")).toHaveClass("h-8", "rounded-full");
     expect(screen.getByRole("status")).toHaveTextContent("En línea y sincronizado.");
     expect(screen.getByTestId("offline-badge")).toHaveAttribute("aria-expanded", "false");
   });

@@ -219,23 +219,23 @@ export function PhotoInput({
       />
 
       {value ? (
-        <div className="flex items-center gap-2.5 rounded-2xl border border-border/80 bg-surface p-2 shadow-2xs">
+        <div className="flex items-center gap-2.5 rounded-xl border border-border/70 bg-surface p-2">
           {isPreviewable && previewUrl ? (
-            <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-border/50 aspect-square bg-surface-muted">
+            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border/50 aspect-square bg-surface-muted">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewUrl}
                 alt={etiqueta}
-                width={44}
-                height={44}
+                width={40}
+                height={40}
                 loading="lazy"
                 decoding="async"
                 className="h-full w-full object-cover aspect-square"
               />
             </div>
           ) : (
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-              <ImageUp className="h-5 w-5" aria-hidden />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+              <ImageUp className="h-4 w-4" aria-hidden />
             </span>
           )}
           <div className="min-w-0 flex-1 flex flex-col">
@@ -246,8 +246,14 @@ export function PhotoInput({
               <span className="text-xs font-medium text-muted">{metaLabel}</span>
             ) : null}
           </div>
-          <Button type="button" variant="ghost" size="sm" onClick={handleClear}>
-            <X className="h-4 w-4" aria-hidden />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleClear}
+            className="h-8 min-h-0 px-2 text-xs text-muted hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
             Quitar
           </Button>
         </div>
@@ -260,14 +266,14 @@ export function PhotoInput({
             aria-haspopup="menu"
             aria-expanded={showMenu}
             onClick={() => setShowMenu((prev) => !prev)}
-            className="w-full"
+            className="w-full h-11 min-h-[44px] rounded-xl border-border/70 bg-surface text-xs font-semibold shadow-none hover:bg-surface-muted"
           >
             {compressing ? (
               <Spinner className="h-4 w-4" />
             ) : (
-              <Camera className="h-4 w-4" aria-hidden />
+              <Camera className="h-4 w-4 text-primary" aria-hidden />
             )}
-            {compressing ? "Optimizando WebP…" : "Tomar o adjuntar foto"}
+            {compressing ? "Optimizando…" : "Adjuntar"}
           </Button>
 
           {showMenu ? (

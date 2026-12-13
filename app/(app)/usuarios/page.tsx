@@ -166,14 +166,14 @@ function UsersManagementContent() {
       return [
         {
           key: "approve",
-          label: "Aprobar solicitud",
+          label: "Aprobar",
           icon: CheckCircle2,
           description: "Asignar rol y habilitar acceso",
           onSelect: () => openApproveModal(profile),
         },
         {
           key: "reject",
-          label: "Rechazar solicitud",
+          label: "Rechazar",
           icon: XCircle,
           tone: "danger",
           description: "Registrar motivo y denegar acceso",
@@ -186,14 +186,14 @@ function UsersManagementContent() {
       return [
         {
           key: "approve",
-          label: "Aprobar solicitud",
+          label: "Aprobar",
           icon: CheckCircle2,
           description: "Reconsiderar, asignar rol y habilitar acceso",
           onSelect: () => openApproveModal(profile),
         },
         {
           key: "delete",
-          label: "Eliminar solicitud",
+          label: "Eliminar",
           icon: Trash2,
           tone: "danger",
           description: "Borrar registro rechazado permanentemente",
@@ -216,7 +216,7 @@ function UsersManagementContent() {
     return [
       {
         key: "edit",
-        label: "Editar usuario",
+        label: "Editar",
         icon: Edit2,
         disabled: !canModifyTarget,
         description: disabledReason,
@@ -359,7 +359,7 @@ function UsersManagementContent() {
             className="min-h-[44px]"
           >
             <UserPlus className="h-4 w-4 shrink-0" aria-hidden />
-            <span>Nuevo usuario</span>
+            <span>Nuevo</span>
           </Button>
         }
       />
@@ -476,7 +476,7 @@ function UsersManagementContent() {
                 className="min-h-[44px]"
               >
                 <UserPlus className="h-4 w-4" aria-hidden />
-                <span>Nuevo usuario</span>
+                <span>Nuevo</span>
               </Button>
             ) : undefined
           }
@@ -606,7 +606,7 @@ function UsersManagementContent() {
             submitType="button"
             submitVariant="primary"
             cancelLabel="Cancelar"
-            submitLabel="Aprobar y activar"
+            submitLabel="Aprobar"
             loading={approving}
             onCancel={closeApproveModal}
             onSubmit={() => void handleConfirmApprove()}
@@ -626,7 +626,7 @@ function UsersManagementContent() {
         onConfirm={() => void handleConfirmReject()}
         onClose={closeRejectModal}
         processing={rejecting}
-        confirmText="Rechazar solicitud"
+        confirmText="Rechazar"
         confirmVariant="danger"
         required
         minLength={3}
@@ -649,7 +649,7 @@ function UsersManagementContent() {
             submitType="button"
             submitVariant="danger"
             cancelLabel="Cancelar"
-            submitLabel="Eliminar solicitud"
+            submitLabel="Eliminar"
             loading={deleting}
             onCancel={closeDeleteModal}
             onSubmit={() => void handleConfirmDelete()}
@@ -686,7 +686,7 @@ function UsersManagementContent() {
           }
         }}
         processing={togglingStatus}
-        confirmText={statusTarget?.activo !== false ? "Desactivar acceso" : "Reactivar acceso"}
+        confirmText={statusTarget?.activo !== false ? "Desactivar" : "Reactivar"}
         confirmVariant={statusTarget?.activo !== false ? "danger" : "primary"}
       />
     </div>

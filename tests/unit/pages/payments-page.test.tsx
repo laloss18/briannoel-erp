@@ -187,7 +187,7 @@ describe("PaymentsPage - Cash Close and Batch Reconciliation", () => {
 
     expect(await screen.findByText("Confirmar verificación masiva")).toBeInTheDocument();
 
-    const btnConfirm = screen.getByRole("button", { name: /confirmar verificación/i });
+    const btnConfirm = screen.getByRole("button", { name: /confirmar \(2\)/i });
     fireEvent.click(btnConfirm);
 
     await waitFor(() => {

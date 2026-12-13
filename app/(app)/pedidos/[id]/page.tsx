@@ -613,7 +613,7 @@ export default function PedidoDetallePage() {
                   }
                 >
                   <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                  Aprobar pedido
+                  Aprobar
                 </Button>
               ) : canDeliver ? (
                 <Button
@@ -631,13 +631,13 @@ export default function PedidoDetallePage() {
                   }}
                 >
                   <PackageCheck className="h-5 w-5" aria-hidden="true" />
-                  Registrar entrega
+                  Entregar
                 </Button>
               ) : canCollect ? (
                 <>
                   <Button size="lg" fullWidth onClick={() => setModal("cobrar")}>
                     <CreditCard className="h-5 w-5" aria-hidden />
-                    Cobrar saldo ({formatRef(pendingBalance)})
+                    Cobrar ({formatRef(pendingBalance)})
                   </Button>
                   {canCloseManually ? (
                     <Button
@@ -649,7 +649,7 @@ export default function PedidoDetallePage() {
                       onClick={() => setModal("cerrar_manual")}
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden />
-                      Cerrar cuenta y condonar {formatRef(pendingBalance)}
+                      Cerrar ({formatRef(pendingBalance)})
                     </Button>
                   ) : null}
                 </>
@@ -663,7 +663,7 @@ export default function PedidoDetallePage() {
                   onClick={() => setModal("cerrar_manual")}
                 >
                   <CheckCircle2 className="h-4 w-4" aria-hidden />
-                  Cerrar cuenta y condonar {formatRef(pendingBalance)}
+                  Cerrar ({formatRef(pendingBalance)})
                 </Button>
               ) : null}
             </div>

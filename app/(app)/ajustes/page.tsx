@@ -160,7 +160,7 @@ export default function AjustesPage() {
               className="min-h-[44px]"
             >
               {savingProfile ? <Spinner className="h-5 w-5" /> : null}
-              Guardar mis datos
+              Guardar
             </Button>
           </Card>
 
@@ -281,11 +281,12 @@ export default function AjustesPage() {
                   type="submit"
                   variant="secondary"
                   size="md"
+                  aria-label="Guardar umbral"
                   className="min-h-[44px] text-xs font-bold gap-2 self-start"
                   disabled={savingThreshold}
                 >
                   {savingThreshold ? <Spinner className="h-4 w-4" /> : <Check className="h-4 w-4" />}
-                  Guardar umbral
+                  Guardar
                 </Button>
               </form>
             </Card>
@@ -353,7 +354,7 @@ export default function AjustesPage() {
                   disabled={savingPrizeRules}
                 >
                   {savingPrizeRules ? <Spinner className="h-4 w-4" /> : <Check className="h-4 w-4" />}
-                  Guardar reglas de premios
+                  Guardar
                 </Button>
               </form>
             </Card>
@@ -368,7 +369,7 @@ export default function AjustesPage() {
                 className="min-h-[44px] font-bold"
               >
                 <Plus className="h-4 w-4" aria-hidden />
-                Nuevo usuario
+                Nuevo
               </Button>
             </div>
 
@@ -497,7 +498,7 @@ export default function AjustesPage() {
               disabled={creatingUser}
             >
               {creatingUser ? <Spinner className="h-5 w-5" /> : null}
-              Crear usuario
+              Crear
             </Button>
           </div>
         </form>

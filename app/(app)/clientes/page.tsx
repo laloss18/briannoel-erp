@@ -12,10 +12,16 @@ import { Button } from "@/components/ui/button";
 import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { DataLedgerTable } from "@/components/ui/data-ledger-table";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Field } from "@/components/ui/field";
+import {
+  FilterDateInput,
+  FilterDrawer,
+  FilterPillGroup,
+  FilterRangeSlider,
+  FilterSection,
+  FilterSelect,
+} from "@/components/ui/filter-drawer";
 import { FilterSearchBar } from "@/components/ui/filter-search-bar";
 import { FormActionBar } from "@/components/ui/form-action-bar";
-import { Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingScreen } from "@/components/ui/spinner";
 import {
@@ -33,8 +39,6 @@ import {
   INITIAL_CUSTOMER_FILTERS,
   ORDER_HISTORY_LABELS,
   type OrderHistoryFilter,
-  SCORE_LABELS,
-  type ScoreFilter,
   STATUS_FILTERS,
   type StatusFilter,
   useCustomersPage,
@@ -300,51 +304,56 @@ export default function ClientesPage() {
       )}
 
       {filtersModalOpen ? (
-        <Modal
+        <FilterDrawer
           open={filtersModalOpen}
-          title="Filtros y orden de clientes"
+          title="Filtros de clientes"
           onClose={() => setFiltersModalOpen(false)}
+          resultsCount={results.length}
+          resultsLabel={results.length === 1 ? "cliente" : "clientes"}
+          hasActiveFilters={hasActiveFilters || filters.orden !== "nombre_asc"}
+          onReset={() => setFilters(INITIAL_CUSTOMER_FILTERS)}
         >
-          <div className="flex flex-col gap-4">
-            <Field label="Ordenar lista por" htmlFor="f-orden">
-              <Select
-                id="f-orden"
-                value={filters.orden}
-                onChange={(e) => setAdvancedFilter("orden", e.target.value as CustomerSortOrder)}
-              >
-                <option value="nombre_asc">Alfabético: A → Z</option>
-                <option value="nombre_desc">Alfabético: Z → A</option>
-                <option value="recientes">Más recientes primero</option>
-                <option value="antiguos">Más antiguos primero</option>
-                <option value="score_desc">Mayor score crediticio</option>
-                <option value="credito_desc">Mayor límite de crédito</option>
-              </Select>
-            </Field>
+          <FilterSection title="Orden y ubicación">
+            <FilterSelect
+              id="f-orden"
+              label="Ordenar por"
+              value={filters.orden}
+              defaultValue="nombre_asc"
+              searchPlaceholder="Buscar orden…"
+              options={[
+                { id: "nombre_asc", label: "Alfabético: A → Z" },
+                { id: "nombre_desc", label: "Alfabético: Z → A" },
+                { id: "recientes", label: "Más recientes primero" },
+                { id: "antiguos", label: "Más antiguos primero" },
+                { id: "score_desc", label: "Mayor score crediticio" },
+                { id: "credito_desc", label: "Mayor límite de crédito" },
+              ]}
+              onChange={(val) => setAdvancedFilter("orden", val as CustomerSortOrder)}
+            />
 
-            <Field label="Estado geográfico" htmlFor="f-estado-geo">
-              <Select
-                id="f-estado-geo"
-                value={filters.estadoGeoId}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setFilters((prev) => ({
-                    ...prev,
-                    estadoGeoId: val,
-                    zonasIds: [],
-                  }));
-                }}
-              >
-                <option value="">Todos los estados</option>
-                {states.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.nombre}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <FilterSelect
+              id="f-estado-geo"
+              label="Estado geográfico"
+              value={filters.estadoGeoId}
+              defaultValue=""
+              searchPlaceholder="Buscar estado…"
+              options={[
+                { id: "", label: "Todos los estados" },
+                ...[...states]
+                  .sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }))
+                  .map((e) => ({ id: e.id, label: e.nombre })),
+              ]}
+              onChange={(val) => {
+                setFilters((prev) => ({
+                  ...prev,
+                  estadoGeoId: val,
+                  zonasIds: [],
+                }));
+              }}
+            />
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted">
+              <label className="text-xs font-medium text-foreground/80">
                 Zonas {filters.estadoGeoId ? "(del estado seleccionado)" : ""}
               </label>
               <ZoneMultiSelect
@@ -354,79 +363,73 @@ export default function ClientesPage() {
                 placeholder="Buscar zona por nombre..."
               />
             </div>
+          </FilterSection>
 
-            <Field label="Estado de deuda" htmlFor="f-deuda">
-              <Select
-                id="f-deuda"
-                value={filters.deuda}
-                onChange={(e) => setAdvancedFilter("deuda", e.target.value as DeudaEstado | "")}
-              >
-                <option value="">Todos</option>
-                {DEBT_STATUSES.map((d) => (
-                  <option key={d} value={d}>
-                    {DEUDA_ESTADO_LABELS[d]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+          <FilterSection title="Perfil y estado">
+            <FilterPillGroup
+              label="Estado de deuda"
+              options={[
+                { value: "" as DeudaEstado | "", label: "Todos" },
+                ...DEBT_STATUSES.map((d) => ({
+                  value: d as DeudaEstado | "",
+                  label: DEUDA_ESTADO_LABELS[d],
+                })),
+              ]}
+              value={filters.deuda}
+              onChange={(val) => setAdvancedFilter("deuda", val)}
+            />
 
-            <Field label="Score crediticio" htmlFor="f-score">
-              <Select
-                id="f-score"
-                value={filters.score}
-                onChange={(e) => setAdvancedFilter("score", e.target.value as ScoreFilter)}
-              >
-                <option value="">Todos</option>
-                <option value="alto">{SCORE_LABELS.alto}</option>
-                <option value="medio">{SCORE_LABELS.medio}</option>
-                <option value="bajo">{SCORE_LABELS.bajo}</option>
-              </Select>
-            </Field>
+            <FilterRangeSlider
+              label="Score crediticio"
+              min={0}
+              max={100}
+              step={5}
+              valueMin={filters.scoreMin}
+              valueMax={filters.scoreMax}
+              unit="pts"
+              onChange={(nextMin, nextMax) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  scoreMin: nextMin,
+                  scoreMax: nextMax,
+                }))
+              }
+            />
 
-            <Field label="Historial de pedidos" htmlFor="f-nuevos">
-              <Select
-                id="f-nuevos"
-                value={filters.nuevos}
-                onChange={(e) => setAdvancedFilter("nuevos", e.target.value as OrderHistoryFilter)}
-              >
-                <option value="">Todos</option>
-                <option value="nuevos">{ORDER_HISTORY_LABELS.nuevos}</option>
-                <option value="conPedidos">{ORDER_HISTORY_LABELS.conPedidos}</option>
-              </Select>
-            </Field>
+            <FilterPillGroup
+              label="Historial de pedidos"
+              options={[
+                { value: "" as OrderHistoryFilter, label: "Todos" },
+                { value: "nuevos" as OrderHistoryFilter, label: ORDER_HISTORY_LABELS.nuevos },
+                {
+                  value: "conPedidos" as OrderHistoryFilter,
+                  label: ORDER_HISTORY_LABELS.conPedidos,
+                },
+              ]}
+              value={filters.nuevos}
+              onChange={(val) => setAdvancedFilter("nuevos", val)}
+            />
+          </FilterSection>
 
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Capturado desde" htmlFor="f-desde">
-                <Input
-                  id="f-desde"
-                  type="date"
-                  value={filters.desde}
-                  onChange={(e) => setAdvancedFilter("desde", e.target.value)}
-                />
-              </Field>
-              <Field label="Capturado hasta" htmlFor="f-hasta">
-                <Input
-                  id="f-hasta"
-                  type="date"
-                  value={filters.hasta}
-                  onChange={(e) => setAdvancedFilter("hasta", e.target.value)}
-                />
-              </Field>
-            </div>
-
-            <div className="pt-1">
-              <FormActionBar
-                submitType="button"
-                size="md"
-                cancelLabel="Limpiar"
-                submitLabel={`Aplicar (${formatNumber(results.length)})`}
-                cancelDisabled={!hasActiveFilters && filters.orden === "nombre_asc"}
-                onCancel={() => setFilters(INITIAL_CUSTOMER_FILTERS)}
-                onSubmit={() => setFiltersModalOpen(false)}
+          <FilterSection title="Fecha de captura">
+            <div className="grid grid-cols-2 gap-2.5">
+              <FilterDateInput
+                id="f-desde"
+                label="Desde"
+                value={filters.desde}
+                onChange={(iso) => setAdvancedFilter("desde", iso)}
+                alignPopover="left"
+              />
+              <FilterDateInput
+                id="f-hasta"
+                label="Hasta"
+                value={filters.hasta}
+                onChange={(iso) => setAdvancedFilter("hasta", iso)}
+                alignPopover="right"
               />
             </div>
-          </div>
-        </Modal>
+          </FilterSection>
+        </FilterDrawer>
       ) : null}
 
       {customerToDelete ? (

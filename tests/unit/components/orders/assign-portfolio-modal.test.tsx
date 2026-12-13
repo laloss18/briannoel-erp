@@ -122,7 +122,7 @@ describe("AssignPortfolioModal", () => {
       screen.getByText(/Los pedidos seleccionados quedarán sin cobrador asignado/i),
     ).toBeInTheDocument();
 
-    const confirmBtn = screen.getByRole("button", { name: /Desasignar deudores/i });
+    const confirmBtn = screen.getByRole("button", { name: /^Desasignar$/i });
     fireEvent.click(confirmBtn);
 
     expect(onConfirmar).toHaveBeenCalledWith(null);

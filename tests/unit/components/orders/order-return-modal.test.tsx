@@ -128,7 +128,7 @@ describe("OrderReturnModal", () => {
     expect(screen.getByText("-$")).toBeInTheDocument();
     expect(screen.getByText("2.00")).toBeInTheDocument();
 
-    const submitBtn = screen.getByRole("button", { name: /confirmar devolución/i });
+    const submitBtn = screen.getByRole("button", { name: /confirmar \(/i });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
@@ -173,7 +173,7 @@ describe("OrderReturnModal", () => {
     expect(screen.getByText("-$")).toBeInTheDocument();
     expect(screen.getByText("2.50")).toBeInTheDocument();
 
-    const submitBtn = screen.getByRole("button", { name: /confirmar devolución/i });
+    const submitBtn = screen.getByRole("button", { name: /confirmar \(/i });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {

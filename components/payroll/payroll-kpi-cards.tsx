@@ -207,7 +207,7 @@ export function PayrollKpiCards({
                 setConfirmDelete(false);
               }}
             >
-              Eliminar pago
+              Eliminar
             </Button>
           </div>
         </div>

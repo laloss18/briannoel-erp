@@ -44,7 +44,8 @@ export interface CustomerFilters {
   estadoGeoId: string;
   zonasIds: string[];
   deuda: DeudaEstado | "";
-  score: ScoreFilter;
+  scoreMin: number;
+  scoreMax: number;
   nuevos: OrderHistoryFilter;
   desde: string;
   hasta: string;
@@ -55,7 +56,8 @@ export const INITIAL_CUSTOMER_FILTERS: CustomerFilters = {
   estadoGeoId: "",
   zonasIds: [],
   deuda: "",
-  score: "",
+  scoreMin: 0,
+  scoreMax: 100,
   nuevos: "",
   desde: "",
   hasta: "",
@@ -63,12 +65,6 @@ export const INITIAL_CUSTOMER_FILTERS: CustomerFilters = {
 };
 
 export const DEBT_STATUSES: DeudaEstado[] = ["pendiente", "pagando", "vencido", "pagado"];
-
-function classifyScore(score: number): ScoreFilter {
-  if (score >= 70) return "alto";
-  if (score >= 40) return "medio";
-  return "bajo";
-}
 
 export const SCORE_LABELS: Record<Exclude<ScoreFilter, "">, string> = {
   alto: "Score alto",
@@ -227,9 +223,9 @@ export function useCustomersPage() {
       }
       const summary = summariesByCustomer.get(c.id);
       if (filters.deuda && (summary?.deudaEstado ?? null) !== filters.deuda) return false;
-      if (filters.score) {
+      if (filters.scoreMin > 0 || filters.scoreMax < 100) {
         const sc = scoresByCustomer.get(c.id) ?? 50;
-        if (classifyScore(sc) !== filters.score) return false;
+        if (sc < filters.scoreMin || sc > filters.scoreMax) return false;
       }
       if (filters.nuevos === "nuevos" && (summary?.pedidos ?? 0) > 0) return false;
       if (filters.nuevos === "conPedidos" && (summary?.pedidos ?? 0) === 0) return false;
@@ -366,11 +362,16 @@ export function useCustomersPage() {
       onRemove: () => setAdvancedFilter("deuda", ""),
     });
   }
-  if (filters.score) {
+  if (filters.scoreMin > 0 || filters.scoreMax < 100) {
     activeChips.push({
       key: "score",
-      label: SCORE_LABELS[filters.score],
-      onRemove: () => setAdvancedFilter("score", ""),
+      label: `Score: ${filters.scoreMin}–${filters.scoreMax} pts`,
+      onRemove: () =>
+        setFilters((prev) => ({
+          ...prev,
+          scoreMin: 0,
+          scoreMax: 100,
+        })),
     });
   }
   if (filters.nuevos) {

@@ -156,7 +156,7 @@ describe("CustomerForm", () => {
     render(<CustomerForm initialValues={baseValues} onSubmit={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Fotos/i }));
-    const photoButtons = screen.getAllByRole("button", { name: /Tomar o adjuntar foto/i });
+    const photoButtons = screen.getAllByRole("button", { name: /Adjuntar/i });
     fireEvent.click(photoButtons[0]);
 
     expect(screen.getByRole("menu", { name: /Opciones de foto para Fachada/i })).toBeInTheDocument();
