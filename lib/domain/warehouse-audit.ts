@@ -127,6 +127,7 @@ export function computeSupervisorPeriodLedger(
         break;
       case "entrega":
         entregas += Math.abs(m.cantidad);
+        auditMovements.push(m);
         break;
       case "devolucion":
         devoluciones += Math.abs(m.cantidad);

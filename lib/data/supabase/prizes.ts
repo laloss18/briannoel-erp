@@ -207,15 +207,11 @@ export async function toggleOrderPrizeModeOp(
     premioSolicitado,
   );
   await host.persistAndEnqueue("pedido", "update", updated, updated, prevVersion);
+  // Keep local IndexedDB pedido_detalle warm; Postgres fn_pedidos_server_totals()
+  // atomically updates public.pedido_detalles in the same transaction without bumping pedido.version twice.
   if (updated.items) {
     for (const item of updated.items) {
-      await host.persistAndEnqueue(
-        "pedido_detalle",
-        "update",
-        { ...item, version: prevVersion },
-        item,
-        prevVersion,
-      );
+      await putSynced("pedido_detalle", item.id, item, 1);
     }
   }
   const cust = host.clientes.find((c) => c.id === updated.cliente_id);

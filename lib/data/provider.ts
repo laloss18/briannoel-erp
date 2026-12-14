@@ -389,6 +389,7 @@ export interface RedeemPrizeInput {
   premio_id: string;
   cantidad?: number;
   registrado_por: string;
+  fecha_canje?: string;
 }
 
 export interface RegisterPendingProfileInput {

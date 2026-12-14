@@ -421,21 +421,57 @@ export function buildWarehouseAuditCsv(data: WarehouseAuditExportPayload): strin
 }
 
 export function openWarehouseAuditPrintWindow(html: string): boolean {
-  if (typeof window === "undefined") return false;
-  const popup = window.open("", "_blank", "noopener,noreferrer");
-  if (!popup) return false;
-  popup.document.open();
-  popup.document.write(html);
-  popup.document.close();
-  popup.focus();
-  setTimeout(() => {
-    try {
-      popup.print();
-    } catch {
-      // User can still print manually from the opened tab
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  try {
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.setAttribute("aria-hidden", "true");
+    document.body.appendChild(iframe);
+
+    const frameWindow = iframe.contentWindow;
+    const doc = frameWindow?.document;
+    if (!frameWindow || !doc) {
+      if (document.body.contains(iframe)) {
+        document.body.removeChild(iframe);
+      }
+      return false;
     }
-  }, 250);
-  return true;
+
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    const cleanup = () => {
+      if (document.body.contains(iframe)) {
+        document.body.removeChild(iframe);
+      }
+    };
+
+    try {
+      frameWindow.addEventListener("afterprint", cleanup, { once: true });
+    } catch {
+      // Ignore if afterprint is unsupported
+    }
+
+    setTimeout(() => {
+      try {
+        frameWindow.focus();
+        frameWindow.print();
+      } catch {
+        window.print();
+      }
+    }, 100);
+
+    setTimeout(cleanup, 60_000);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function downloadWarehouseAuditCsv(csv: string, fileName: string): void {

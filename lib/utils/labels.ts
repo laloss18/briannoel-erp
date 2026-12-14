@@ -197,12 +197,12 @@ export const PAYROLL_STATUS_LABELS: Record<PayrollStatus, string> = {
 export const PRIZE_ELIGIBILITY_LABELS: Record<PrizeEligibilityStatus, string> = {
   no_aplica: "Sin premio",
   pendiente_pago: "Pendiente de pago",
-  elegible: "Elegible para premio",
-  elegible_concesion: "Elegible por concesión",
+  elegible: "Listo para entregar",
+  elegible_concesion: "Listo (concesión)",
   no_elegible: "No elegible",
-  parcialmente_canjeado: "Parcialmente canjeado",
-  canjeado: "Premio canjeado",
-  canje_en_revision: "Canje en revisión",
+  parcialmente_canjeado: "Entrega parcial",
+  canjeado: "Premio entregado",
+  canje_en_revision: "Entrega en revisión",
 };
 
 export const PRIZE_ELIGIBILITY_TONES: Record<PrizeEligibilityStatus, Tone> = {

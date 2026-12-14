@@ -40,6 +40,7 @@ const NON_VERSIONED_ENTITIES = new Set<MutationEntity>([
   "perfil",
   "tasa",
   "pedido_historial",
+  "pedido_detalle",
 ]);
 
 const NON_SOFT_DELETABLE_ENTITIES = new Set<MutationEntity>([

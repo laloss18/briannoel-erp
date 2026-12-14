@@ -190,6 +190,8 @@ export default function PedidoDetallePage() {
   } = useOrderDetail(id, user);
 
   const [paymentForReceipt, setPaymentForReceipt] = useState<Payment | null>(null);
+  const [deliverPrizeNow, setDeliverPrizeNow] = useState(false);
+  const [deliverPrizeId, setDeliverPrizeId] = useState("");
 
   if (!user) return <LoadingScreen />;
   if (order === undefined) return <LoadingScreen label="Cargando pedido…" />;
@@ -242,13 +244,36 @@ export default function PedidoDetallePage() {
   const showCollectorAssignment =
     order.deuda_estado === "vencido" && canAssignCollector(user.role);
 
+  const canDeliverPrizeWithOrder = Boolean(
+    order.con_premio &&
+      canRedeemPrize(user.role) &&
+      Boolean(prizeEvaluation?.isFullPrice) &&
+      Boolean(prizeEvaluation?.isFullyPaid) &&
+      (prizeEvaluation?.maxPrizes ?? 0) > 0 &&
+      (prizeEvaluation?.redeemedCount ?? 0) === 0,
+  );
+
   async function handleDeliver() {
     if (isManagement && !deliverySupervisorId) {
       setDeliveryError("Elige quién entregó el pedido.");
       return;
     }
     const supId = isManagement ? deliverySupervisorId : user!.id;
+    const chosenPrizeId =
+      deliverPrizeId ||
+      order?.premio_solicitado_id ||
+      prizes.find((p) => p.activo && p.deleted_at === null)?.id ||
+      "";
+    const shouldDeliverPrize = canDeliverPrizeWithOrder && deliverPrizeNow && Boolean(chosenPrizeId);
     await changeStatus("entregado", { supervisor_id: supId });
+    if (shouldDeliverPrize) {
+      try {
+        await redeemPrize(chosenPrizeId, 1);
+      } catch (err) {
+        console.warn("[OrderDetail] Order delivered but immediate prize redemption failed:", err);
+      }
+    }
+    setDeliverPrizeNow(false);
   }
 
   const secondaryActions: CardAction[] = (() => {
@@ -728,8 +753,32 @@ export default function PedidoDetallePage() {
             setDeliverySupervisorId(val);
             setDeliveryError(null);
           }}
+          hasPrize={canDeliverPrizeWithOrder}
+          prizes={prizes}
+          requestedPrizeName={order.premio_solicitado_nombre}
+          deliverPrizeNow={deliverPrizeNow}
+          selectedPrizeId={
+            deliverPrizeId ||
+            order.premio_solicitado_id ||
+            prizes.find((p) => p.activo && p.deleted_at === null)?.id ||
+            ""
+          }
+          onDeliverPrizeNowChange={(checked) => {
+            setDeliverPrizeNow(checked);
+            if (checked && !deliverPrizeId) {
+              setDeliverPrizeId(
+                order.premio_solicitado_id ||
+                  prizes.find((p) => p.activo && p.deleted_at === null)?.id ||
+                  "",
+              );
+            }
+          }}
+          onSelectedPrizeIdChange={setDeliverPrizeId}
           onConfirm={() => void handleDeliver()}
-          onClose={() => setModal(null)}
+          onClose={() => {
+            setDeliverPrizeNow(false);
+            setModal(null);
+          }}
           processing={processing}
         />
       )}

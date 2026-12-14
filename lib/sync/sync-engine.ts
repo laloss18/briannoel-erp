@@ -500,6 +500,28 @@ class SyncEngine {
         mapped,
         extractRowVersion(serverRow, localVersion),
       );
+      if (mutation.entidad === "pedido_detalle" && typeof serverRow.pedido_id === "string") {
+        const { data: parentOrder } = await supabase
+          .from("pedidos")
+          .select("*")
+          .eq("id", serverRow.pedido_id)
+          .maybeSingle();
+        if (parentOrder) {
+          const parentRow = parentOrder as Record<string, unknown>;
+          const mappedOrder = fromPostgresRow<Record<string, unknown>>("pedido", parentRow);
+          const prevOrder = await getSynced<Order>("pedido", serverRow.pedido_id);
+          if (prevOrder?.items) {
+            mappedOrder.items = prevOrder.items;
+          }
+          await putSynced(
+            "pedido",
+            serverRow.pedido_id,
+            mappedOrder,
+            extractRowVersion(parentRow, 1),
+          );
+          invalidateCacheForEntity("pedido");
+        }
+      }
       invalidateCacheForEntity(mutation.entidad);
       await dequeuePending(mutation.id);
       return {};

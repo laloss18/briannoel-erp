@@ -263,9 +263,9 @@ export function OrderPrizeCard({
           </div>
 
           <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-            <span className="font-semibold text-muted">Cupo disponible</span>
+            <span className="font-semibold text-muted">Entrega del premio</span>
             <span className="font-bold font-mono tabular-nums text-foreground whitespace-nowrap">
-              {formatNumber(evaluation.redeemedCount)}/{formatNumber(evaluation.maxPrizes)} canjeado(s)
+              {formatNumber(evaluation.redeemedCount)}/{formatNumber(evaluation.maxPrizes)} entregado(s)
             </span>
           </div>
 
@@ -291,7 +291,7 @@ export function OrderPrizeCard({
         <div className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-soft px-3 py-2.5 text-xs text-danger font-semibold">
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>
-            Atención: este pedido tiene un canje activo pero dejó de estar pagado al 100% o perdió elegibilidad. Revisa los cobros o anula el canje.
+            Atención: este pedido tiene un premio entregado pero dejó de estar pagado al 100% o perdió elegibilidad. Revisa los cobros o anula la entrega.
           </span>
         </div>
       ) : null}
@@ -300,6 +300,29 @@ export function OrderPrizeCard({
       {order.con_premio ? (
         <>
           <div className="flex flex-col divide-y divide-border/50 rounded-2xl border border-border/60 bg-surface overflow-hidden text-xs">
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+              <span className="inline-flex items-center gap-2 font-semibold text-foreground/85 min-w-0">
+                {evaluation.isFullPrice && evaluation.hasNoDiscount ? (
+                  <CheckCircle2 className="h-4 w-4 text-success shrink-0" aria-hidden="true" />
+                ) : (
+                  <XCircle className="h-4 w-4 text-danger shrink-0" aria-hidden="true" />
+                )}
+                <span>Precio full</span>
+              </span>
+              <span
+                className={cn(
+                  "font-bold shrink-0",
+                  evaluation.isFullPrice && evaluation.hasNoDiscount ? "text-success" : "text-danger",
+                )}
+              >
+                {evaluation.isFullPrice && evaluation.hasNoDiscount
+                  ? "Cumple"
+                  : !evaluation.isFullPrice
+                    ? "Tarifa menor"
+                    : "Con descuento"}
+              </span>
+            </div>
+
             <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
               <span className="inline-flex items-center gap-2 font-semibold text-foreground/85 min-w-0">
                 {evaluation.isFullyPaid ? (
@@ -349,35 +372,12 @@ export function OrderPrizeCard({
                 {evaluation.hasMinQuantity || evaluation.isConcession ? (
                   <CheckCircle2 className="h-4 w-4 text-success shrink-0" aria-hidden="true" />
                 ) : (
-                  <XCircle className="h-4 w-4 text-danger shrink-0" aria-hidden="true" />
+                  <XCircle className="h-4 w-4 text-warning shrink-0" aria-hidden="true" />
                 )}
                 <span>Volumen mínimo</span>
               </span>
               <span className="font-bold font-mono tabular-nums text-foreground shrink-0">
                 {formatNumber(evaluation.netUnits)}/{formatNumber(evaluation.minUnitsRequired)} unid.
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-              <span className="inline-flex items-center gap-2 font-semibold text-foreground/85 min-w-0">
-                {evaluation.hasNoDiscount && evaluation.hasNoLateFee ? (
-                  <CheckCircle2 className="h-4 w-4 text-success shrink-0" aria-hidden="true" />
-                ) : (
-                  <XCircle className="h-4 w-4 text-warning shrink-0" aria-hidden="true" />
-                )}
-                <span>Sin descuento ni mora</span>
-              </span>
-              <span
-                className={cn(
-                  "font-bold shrink-0",
-                  evaluation.hasNoDiscount && evaluation.hasNoLateFee
-                    ? "text-success"
-                    : "text-warning",
-                )}
-              >
-                {evaluation.hasNoDiscount && evaluation.hasNoLateFee
-                  ? "Cumple"
-                  : "Con desc./mora"}
               </span>
             </div>
           </div>
@@ -483,7 +483,10 @@ export function OrderPrizeCard({
             className="min-h-[44px]"
           >
             <Gift className="h-4.5 w-4.5" aria-hidden="true" />
-            Canjear premio ({formatNumber(evaluation.remainingPrizes)} disponible{evaluation.remainingPrizes === 1 ? "" : "s"})
+            Entregar premio
+            {evaluation.remainingPrizes > 1
+              ? ` (${formatNumber(evaluation.remainingPrizes)})`
+              : ""}
           </Button>
         ) : null}
 
@@ -583,8 +586,8 @@ export function OrderPrizeCard({
         <div className="flex flex-col gap-4">
           <p className="text-xs sm:text-sm text-muted leading-relaxed">
             {order.con_premio
-              ? "Se recalculará la factura al precio crédito normal ($1.4285/u). Si el cliente ya pagó un monto superior al nuevo total, el excedente se acreditará automáticamente a su billetera."
-              : "Se recalculará la factura al precio full con opción a premio ($2.00/u) y se eliminará cualquier descuento aplicado."}
+              ? "Se recalculará la factura al precio crédito normal conservando devoluciones y abonos ya registrados. Si el cliente ya pagó un monto superior al nuevo total, el excedente se acreditará automáticamente a su billetera."
+              : "Se recalculará la factura al precio full con opción a premio y se eliminará cualquier descuento manual, conservando devoluciones, mora y abonos ya registrados."}
           </p>
 
           {!order.con_premio ? (

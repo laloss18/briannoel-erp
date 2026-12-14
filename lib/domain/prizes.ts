@@ -22,6 +22,7 @@ export interface PrizeEligibilityEvaluation {
   returnedMoneyUnits: number;
   minUnitsRequired: number;
   isDeliveredOrClosed: boolean;
+  isFullPrice: boolean;
   isFullyPaid: boolean;
   paidWithinCreditWindow: boolean;
   hasMinQuantity: boolean;
@@ -55,6 +56,41 @@ export function toVenezuelaDateOnly(iso: string | null | undefined): string | nu
   const month = String(vetDate.getUTCMonth() + 1).padStart(2, "0");
   const day = String(vetDate.getUTCDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+/**
+ * Converts a calendar date (`YYYY-MM-DD`) into an unambiguous ISO timestamp at noon VET (UTC-4)
+ * so timezone conversion never shifts the delivery day backwards in America/Caracas.
+ * Uses `Temporal.PlainDate` when natively available, with a safe fallback for Safari/older runtimes.
+ */
+export function buildVenezuelaDeliveryDateIso(dateOnly: string | null | undefined): string {
+  const trimmed = (dateOnly ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) return trimmed;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const temporalApi = (globalThis as {
+      Temporal?: {
+        PlainDate?: {
+          from: (input: string) => { year: number; month: number; day: number };
+        };
+      };
+    }).Temporal;
+    if (temporalApi?.PlainDate) {
+      try {
+        const plain = temporalApi.PlainDate.from(trimmed);
+        const y = String(plain.year).padStart(4, "0");
+        const m = String(plain.month).padStart(2, "0");
+        const d = String(plain.day).padStart(2, "0");
+        return `${y}-${m}-${d}T12:00:00-04:00`;
+      } catch {
+        // Fallback to validated YYYY-MM-DD string below
+      }
+    }
+    return `${trimmed}T12:00:00-04:00`;
+  }
+  return new Date().toISOString();
 }
 
 /**
@@ -121,9 +157,16 @@ export function evaluateOrderPrizeEligibility(
 
   const netUnits = Math.max(0, order.cantidad - returnedMoneyUnits);
   const isDeliveredOrClosed = order.estado === "entregado" || order.estado === "cerrado";
+  const fullUnitPrice = roundUnitPrice(config.precioUnitarioPremio || 2.0);
+  const isFullPrice = order.precio_unitario_usd + 0.0001 >= fullUnitPrice;
   const pendingBalance = getPendingBalanceUsd(order);
   const hasNoForgivenBalance = (order.saldo_condonado_usd ?? 0) <= 0;
-  const isFullyPaid = pendingBalance <= 0 && hasNoForgivenBalance && order.monto_total_usd > 0;
+  const hasRecordedPayment = orderPayments.length > 0;
+  const isFullyPaid =
+    pendingBalance <= 0 &&
+    hasNoForgivenBalance &&
+    order.monto_total_usd > 0 &&
+    hasRecordedPayment;
 
   const lastPaymentDateVet = getLastPaymentDateVet(orderPayments);
   const dueDateVet = toVenezuelaDateOnly(order.fecha_vencimiento);
@@ -155,11 +198,13 @@ export function evaluateOrderPrizeEligibility(
       hasNoForgivenBalance,
   );
 
-  // Automatic eligibility (without concession)
+  // Automatic eligibility: full price (no discount), 100% paid & recorded within credit window,
+  // delivered/closed, minimum units, and no late fee. Delivery date of the prize itself is flexible.
   const autoEligible = Boolean(
     isPrizeOrder &&
       !isCancelled &&
       isDeliveredOrClosed &&
+      isFullPrice &&
       isFullyPaid &&
       paidWithinCreditWindow &&
       hasMinQuantity &&
@@ -167,13 +212,14 @@ export function evaluateOrderPrizeEligibility(
       hasNoLateFee,
   );
 
-  // Concession waives automatic constraints (window, late fee, min qty, discount)
-  // but ALWAYS requires delivered/closed AND 100% paid.
+  // Concession waives credit window, late fee, and minimum quantity,
+  // but ALWAYS requires delivered/closed, full price, AND 100% recorded payment.
   const concessionEligible = Boolean(
     isPrizeOrder &&
       !isCancelled &&
       isConcession &&
       isDeliveredOrClosed &&
+      isFullPrice &&
       isFullyPaid,
   );
 
@@ -188,7 +234,8 @@ export function evaluateOrderPrizeEligibility(
   const remainingPrizes = effectiveEligible ? Math.max(0, maxPrizes - redeemedCount) : 0;
 
   // Orphaned redemption check: order has active redemptions but lost eligibility or payment
-  const hasOrphanedRedemption = redeemedCount > 0 && (!effectiveEligible || redeemedCount > maxPrizes);
+  const hasOrphanedRedemption =
+    redeemedCount > 0 && (!effectiveEligible || redeemedCount > maxPrizes);
 
   const missingReasons: string[] = [];
   if (!isPrizeOrder) {
@@ -196,6 +243,9 @@ export function evaluateOrderPrizeEligibility(
   } else if (isCancelled) {
     missingReasons.push("El pedido está cancelado");
   } else {
+    if (!isFullPrice) {
+      missingReasons.push("El pedido debe estar facturado a precio full");
+    }
     if (!isDeliveredOrClosed) {
       missingReasons.push("El pedido aún no ha sido entregado");
     }
@@ -203,7 +253,7 @@ export function evaluateOrderPrizeEligibility(
       if (!hasNoForgivenBalance) {
         missingReasons.push("Tiene saldo condonado (no pagado al 100%)");
       } else {
-        missingReasons.push("Saldo pendiente de pago");
+        missingReasons.push("Pago total pendiente de registrar");
       }
     }
     if (!isConcession) {
@@ -222,7 +272,7 @@ export function evaluateOrderPrizeEligibility(
     }
   }
 
-  // Concession can be granted on a non-cancelled prize order that doesn't already meet auto-eligibility
+  // Concession can be granted on a full-price prize order that failed an automatic constraint
   const failedAutoConstraint =
     !hasMinQuantity ||
     !hasNoDiscount ||
@@ -238,6 +288,7 @@ export function evaluateOrderPrizeEligibility(
     isPrizeOrder &&
       !isCancelled &&
       !isConcession &&
+      isFullPrice &&
       !autoEligible &&
       failedAutoConstraint,
   );
@@ -255,8 +306,9 @@ export function evaluateOrderPrizeEligibility(
     status = "elegible";
   } else if (concessionEligible) {
     status = "elegible_concesion";
+  } else if (!isFullPrice) {
+    status = "no_elegible";
   } else if (!isFullyPaid) {
-    // Still waiting for full payment (unless already failed non-payment constraints without concession)
     const alreadyDisqualified =
       !isConcession &&
       (!hasMinQuantity ||
@@ -279,6 +331,7 @@ export function evaluateOrderPrizeEligibility(
     returnedMoneyUnits,
     minUnitsRequired,
     isDeliveredOrClosed,
+    isFullPrice,
     isFullyPaid,
     paidWithinCreditWindow,
     hasMinQuantity,

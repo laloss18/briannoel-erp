@@ -362,7 +362,8 @@ export async function updatePedidoInState(
     patch.precio_unitario_usd !== undefined ||
     patch.descuento_usd !== undefined ||
     patch.iva_pct !== undefined ||
-    patch.recargo_mora_usd !== undefined;
+    patch.recargo_mora_usd !== undefined ||
+    (patch.con_premio !== undefined && patch.con_premio !== anterior.con_premio);
 
   let montos: Partial<Pedido> = {};
   if (tocaMontos) {
@@ -378,11 +379,55 @@ export async function updatePedidoInState(
       ivaPct,
       recargoMora: recargo,
     });
+    const devAjusteUsd = roundCurrency(
+      ctx.devoluciones
+        .filter(
+          (d) =>
+            d.pedido_id === id &&
+            d.deleted_at === null &&
+            d.ajusta_deuda &&
+            (!d.destino_dinero || d.destino_dinero === "ajuste_deuda"),
+        )
+        .reduce((sum, d) => sum + (d.monto_ajuste_usd ?? 0), 0),
+    );
+
+    let updatedItems = patch.items ?? anterior.items;
+    if (!patch.items && anterior.items && anterior.items.length > 0) {
+      if (anterior.items.length === 1) {
+        const single = anterior.items[0];
+        updatedItems = [
+          {
+            ...single,
+            producto_nombre: patch.producto ?? single.producto_nombre,
+            cantidad,
+            precio_unitario_usd: precio,
+            subtotal_usd: roundCurrency(cantidad * precio),
+          },
+        ];
+      } else if (patch.con_premio !== undefined && patch.con_premio !== anterior.con_premio) {
+        const cfg = getAppConfig();
+        updatedItems = anterior.items.map((item) => {
+          const prod = ctx.productos.find((p) => p.id === item.producto_id);
+          const itemPrice = roundUnitPrice(
+            patch.con_premio
+              ? (prod?.precio_base_credito_premio ?? cfg.precioUnitarioPremio)
+              : (prod?.precio_base_credito ?? cfg.precioUnitarioCredito),
+          );
+          return {
+            ...item,
+            precio_unitario_usd: itemPrice,
+            subtotal_usd: roundCurrency(item.cantidad * itemPrice),
+          };
+        });
+      }
+    }
+
     montos = {
+      ...(updatedItems ? { items: updatedItems } : {}),
       precio_unitario_usd: precio,
       subtotal_usd: totales.subtotal,
       iva_usd: totales.iva,
-      monto_total_usd: totales.total,
+      monto_total_usd: roundCurrency(Math.max(0, totales.total - devAjusteUsd)),
     };
   }
 

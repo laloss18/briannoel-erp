@@ -192,7 +192,7 @@ export function useOrderDetail(id: string, user: Profile | null) {
     }
   }
 
-  async function redeemPrize(premioId: string, cantidad: number) {
+  async function redeemPrize(premioId: string, cantidad: number, fechaCanje?: string) {
     if (!user) return;
     setProcessing(true);
     try {
@@ -201,6 +201,7 @@ export function useOrderDetail(id: string, user: Profile | null) {
         premio_id: premioId,
         cantidad,
         registrado_por: user.id,
+        ...(fechaCanje ? { fecha_canje: fechaCanje } : {}),
       });
       await reload();
     } finally {

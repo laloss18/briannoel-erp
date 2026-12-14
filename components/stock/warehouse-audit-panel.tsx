@@ -21,6 +21,7 @@ import { Card } from "@/components/ui/card";
 import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { CompactFieldRow } from "@/components/ui/compact-field-row";
 import { Field } from "@/components/ui/field";
+import { FilterDateInput } from "@/components/ui/filter-drawer";
 import { Input, Textarea } from "@/components/ui/input";
 import { SearchableListPopover } from "@/components/ui/searchable-list-popover";
 import { Spinner } from "@/components/ui/spinner";
@@ -381,7 +382,7 @@ export function WarehouseAuditPanel({
     if (!opened) {
       setFeedback({
         tone: "danger",
-        message: "El navegador bloqueó la ventana emergente. Permite ventanas emergentes para imprimir el PDF.",
+        message: "No se pudo abrir la vista de impresión del PDF en este navegador.",
       });
     }
   }
@@ -518,7 +519,7 @@ export function WarehouseAuditPanel({
                   setPopoverSearch("");
                   setActivePopover((prev) => (prev === "supervisor" ? null : "supervisor"));
                 }}
-                className="inline-flex min-h-[44px] items-center justify-end gap-1.5 text-xs font-bold text-foreground min-w-0 max-w-full cursor-pointer"
+                className="inline-flex h-8 items-center justify-end gap-1.5 text-xs font-semibold text-foreground min-w-0 max-w-full cursor-pointer"
               >
                 <span className="truncate">{selectedSupervisorName}</span>
                 <ChevronDown
@@ -556,10 +557,12 @@ export function WarehouseAuditPanel({
 
           <div className="flex items-center">
             <CapsuleToggle<PeriodPreset>
+              size="xs"
+              fullWidth
               ariaLabel="Período de consulta"
               value={periodPreset}
               onChange={applyPreset}
-              className="w-full [&_button]:min-h-[44px] [&_button]:flex-1 [&_button]:text-xs"
+              className="w-full rounded-xl bg-surface-muted/80 p-1 min-h-0 [&>button]:rounded-lg [&>button]:min-h-[34px] [&>button]:h-8.5 [&>button]:py-0 [&>button]:px-2 [&>button]:text-xs"
               options={[
                 { value: "hoy", label: "Hoy" },
                 { value: "ayer", label: "Ayer" },
@@ -572,35 +575,35 @@ export function WarehouseAuditPanel({
         </div>
 
         {periodPreset === "custom" ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Desde" htmlFor="arqueo-desde">
-              <Input
-                id="arqueo-desde"
-                type="date"
-                value={startDate}
-                onChange={(e) => {
-                  setStartDate(e.target.value);
-                  resetAuditDraft();
-                }}
-              />
-            </Field>
-            <Field label="Hasta" htmlFor="arqueo-hasta">
-              <Input
-                id="arqueo-hasta"
-                type="date"
-                value={endDate}
-                onChange={(e) => {
-                  setEndDate(e.target.value);
-                  resetAuditDraft();
-                }}
-              />
-            </Field>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <FilterDateInput
+              id="arqueo-desde"
+              label="Desde"
+              value={startDate}
+              onChange={(iso) => {
+                if (!iso) return;
+                setStartDate(iso);
+                resetAuditDraft();
+              }}
+              alignPopover="left"
+            />
+            <FilterDateInput
+              id="arqueo-hasta"
+              label="Hasta"
+              value={endDate}
+              onChange={(iso) => {
+                if (!iso) return;
+                setEndDate(iso);
+                resetAuditDraft();
+              }}
+              alignPopover="right"
+            />
           </div>
         ) : (
           <p className="text-xs text-muted flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
             Período activo:{" "}
-            <strong className="text-foreground">
+            <strong className="text-foreground font-mono tabular-nums">
               {startDate === endDate
                 ? formatDate(startDate)
                 : `${formatDate(startDate)} — ${formatDate(endDate)}`}
@@ -608,10 +611,11 @@ export function WarehouseAuditPanel({
           </p>
         )}
 
-        {/* Summary of the 5 core audit pillars */}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5 pt-1">
+        {/* Summary of the 6 core audit pillars (including delivered order units) */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 pt-1">
           {[
             { label: "Carga", value: `+${ledger.cargas}` },
+            { label: "Entregadas", value: `-${ledger.entregas}`, sub: "a clientes" },
             { label: "Descarga", value: `-${ledger.descargas}` },
             { label: "Devoluciones", value: `+${ledger.devoluciones}` },
             { label: "Regaladas", value: `-${ledger.regalos}` },
@@ -628,11 +632,11 @@ export function WarehouseAuditPanel({
                 "rounded-xl border px-3 py-2.5 flex flex-col gap-0.5",
                 stat.highlight
                   ? "border-primary/40 bg-primary-soft/40"
-                  : "border-border/70 bg-surface-muted/40",
+                  : "border-border/60 bg-surface-muted/40",
               )}
             >
               <span className="text-xs font-medium text-muted truncate">{stat.label}</span>
-              <span className="text-lg font-extrabold font-mono tabular-nums text-foreground">
+              <span className="text-lg font-bold font-mono tabular-nums text-foreground">
                 {stat.value}
               </span>
               {"sub" in stat && stat.sub ? (
@@ -707,7 +711,7 @@ export function WarehouseAuditPanel({
                       setPopoverSearch("");
                       setActivePopover((prev) => (prev === "reason" ? null : "reason"));
                     }}
-                    className="inline-flex min-h-[44px] items-center justify-end gap-1.5 text-xs font-bold text-foreground min-w-0 max-w-full cursor-pointer"
+                    className="inline-flex h-8 items-center justify-end gap-1.5 text-xs font-semibold text-foreground min-w-0 max-w-full cursor-pointer"
                   >
                     <span className="truncate">
                       {WAREHOUSE_AUDIT_REASON_LABELS[motivoDiferencia]}

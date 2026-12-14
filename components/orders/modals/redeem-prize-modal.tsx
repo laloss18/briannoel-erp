@@ -7,6 +7,7 @@ import { Field } from "@/components/ui/field";
 import { FormActionBar } from "@/components/ui/form-action-bar";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { toVenezuelaDateOnly } from "@/lib/domain/prizes";
 import { cn } from "@/lib/utils/cn";
 import { formatNumber } from "@/lib/utils/format";
 import type { Prize } from "@/types";
@@ -21,7 +22,7 @@ interface RedeemPrizeModalProps {
   requestedPrizeName?: string | null;
   trackStock?: boolean;
   processing: boolean;
-  onConfirm: (premioId: string, cantidad: number) => Promise<void>;
+  onConfirm: (premioId: string, cantidad: number, fechaCanje?: string) => Promise<void>;
 }
 
 export function RedeemPrizeModal({
@@ -45,6 +46,9 @@ export function RedeemPrizeModal({
       : availablePrizes[0]?.id) ?? "";
   const [selectedPrizeId, setSelectedPrizeId] = useState<string>(initialSelectionId);
   const [quantity, setQuantity] = useState("1");
+  const [deliveryDate, setDeliveryDate] = useState<string>(
+    () => toVenezuelaDateOnly(new Date().toISOString()) ?? new Date().toISOString().slice(0, 10),
+  );
   const [error, setError] = useState<string | null>(null);
 
   const activeSelection =
@@ -63,18 +67,22 @@ export function RedeemPrizeModal({
       setError(`Cantidad inválida (máximo ${maxAllowedForPrize}).`);
       return;
     }
+    if (!deliveryDate) {
+      setError("Indica la fecha de entrega del premio.");
+      return;
+    }
     setError(null);
     try {
-      await onConfirm(activeSelection.id, parsedQty);
+      await onConfirm(activeSelection.id, parsedQty, deliveryDate);
       setQuantity("1");
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo registrar el canje.");
+      setError(err instanceof Error ? err.message : "No se pudo registrar la entrega del premio.");
     }
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={trackStock ? "Canjear premio en stock" : "Canjear premio"}>
+    <Modal open={open} onClose={onClose} title="Entregar premio">
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-2 text-xs text-muted">
           <span>
@@ -152,7 +160,7 @@ export function RedeemPrizeModal({
             </div>
 
             {maxAllowedForPrize > 1 ? (
-              <Field label={`Cantidad a canjear (máx. ${maxAllowedForPrize})`} htmlFor="redeem-prize-qty">
+              <Field label={`Cantidad a entregar (máx. ${maxAllowedForPrize})`} htmlFor="redeem-prize-qty">
                 <Input
                   id="redeem-prize-qty"
                   type="number"
@@ -163,6 +171,23 @@ export function RedeemPrizeModal({
                 />
               </Field>
             ) : null}
+
+            <Field
+              label="Fecha de entrega del premio"
+              htmlFor="redeem-prize-date"
+              required
+            >
+              <Input
+                id="redeem-prize-date"
+                type="date"
+                value={deliveryDate}
+                onChange={(e) => {
+                  setDeliveryDate(e.target.value);
+                  setError(null);
+                }}
+                className="min-h-[44px]"
+              />
+            </Field>
           </>
         )}
 
@@ -172,9 +197,9 @@ export function RedeemPrizeModal({
           submitType="button"
           submitVariant="success"
           cancelLabel="Cancelar"
-          submitLabel="Guardar"
+          submitLabel="Entregar"
           loading={processing}
-          disabled={!activeSelection}
+          disabled={!activeSelection || !deliveryDate}
           onCancel={onClose}
           onSubmit={() => void handleSubmit()}
           submitIcon={<PackageCheck className="h-4 w-4 shrink-0" aria-hidden="true" />}

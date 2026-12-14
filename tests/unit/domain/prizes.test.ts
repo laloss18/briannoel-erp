@@ -9,6 +9,7 @@ import {
   canViewPrizesCatalog,
 } from "@/lib/domain/permissions";
 import {
+  buildVenezuelaDeliveryDateIso,
   evaluateOrderPrizeEligibility,
   getOrderUnitPriceForMode,
   toVenezuelaDateOnly,
@@ -145,7 +146,38 @@ describe("evaluateOrderPrizeEligibility", () => {
     expect(res.remainingPrizes).toBe(2);
   });
 
-  it("rejects automatic eligibility when paid after Day 15 VET, but allows concession", () => {
+  it("blocks prize delivery when order is not at full price (even if fully paid)", () => {
+    const nonFullPrice = makeOrder({
+      precio_unitario_usd: 1.4285,
+      subtotal_usd: 60,
+      monto_total_usd: 60,
+      monto_pagado_usd: 60,
+    });
+    const payment = makePayment({ monto: 60, monto_usd: 60 });
+    const res = evaluateOrderPrizeEligibility(nonFullPrice, [payment], [], [], CONFIG_DEFAULTS);
+
+    expect(res.isFullPrice).toBe(false);
+    expect(res.canRedeem).toBe(false);
+    expect(res.canGrantConcession).toBe(false);
+    expect(res.status).toBe("no_elegible");
+  });
+
+  it("blocks prize delivery until 100% payment is registered", () => {
+    const unpaidDelivered = makeOrder({
+      estado: "entregado",
+      monto_pagado_usd: 0,
+      deuda_estado: "pendiente",
+      fecha_vencimiento: "2027-01-15T23:59:59.000Z",
+    });
+    const res = evaluateOrderPrizeEligibility(unpaidDelivered, [], [], [], CONFIG_DEFAULTS);
+
+    expect(res.isFullPrice).toBe(true);
+    expect(res.isFullyPaid).toBe(false);
+    expect(res.canRedeem).toBe(false);
+    expect(res.status).toBe("pendiente_pago");
+  });
+
+  it("rejects automatic eligibility when paid after Day 15 VET, but allows concession once 100% paid at full price", () => {
     const order = makeOrder();
     const latePayment = makePayment({ fecha_cobro: "2026-11-17T15:00:00.000Z" });
     const res = evaluateOrderPrizeEligibility(order, [latePayment], [], [], CONFIG_DEFAULTS);
@@ -154,9 +186,7 @@ describe("evaluateOrderPrizeEligibility", () => {
     expect(res.canRedeem).toBe(false);
     expect(res.canGrantConcession).toBe(true);
     expect(res.paidWithinCreditWindow).toBe(false);
-  });
 
-  it("allows redemption under discretionary concession ONLY when 100% paid", () => {
     const unpaidConcession = makeOrder({
       estado: "entregado",
       monto_pagado_usd: 50,
@@ -181,14 +211,14 @@ describe("evaluateOrderPrizeEligibility", () => {
       monto_total_usd: 97.44,
       monto_pagado_usd: 97.44,
     });
-    const latePayment = makePayment({
+    const latePaidWithFee = makePayment({
       monto: 97.44,
       monto_usd: 97.44,
       fecha_cobro: "2026-11-25T15:00:00.000Z",
     });
     const resPaid = evaluateOrderPrizeEligibility(
       paidConcession,
-      [latePayment],
+      [latePaidWithFee],
       [],
       [],
       CONFIG_DEFAULTS,
@@ -228,7 +258,7 @@ describe("evaluateOrderPrizeEligibility", () => {
   });
 
   it("flags orphaned redemption (canje_en_revision) when payment is deleted after redemption", () => {
-    const order = makeOrder({ estado: "entregado", monto_pagado_usd: 0, deuda_estado: "pendiente" });
+    const unpaidOrder = makeOrder({ estado: "entregado", monto_pagado_usd: 0, deuda_estado: "pendiente" });
     const redemption: PrizeRedemption = {
       id: "red-1",
       pedido_id: "ord-1",
@@ -239,19 +269,20 @@ describe("evaluateOrderPrizeEligibility", () => {
       es_concesion: false,
       motivo_concesion: null,
       registrado_por: "sup-1",
-      fecha_canje: "2026-11-15T18:30:00.000Z",
+      fecha_canje: buildVenezuelaDeliveryDateIso("2026-11-01"),
       anulado_at: null,
       anulado_por: null,
       motivo_anulacion: null,
       version: 1,
       deleted_at: null,
-      created_at: "2026-11-15T18:30:00.000Z",
-      updated_at: "2026-11-15T18:30:00.000Z",
+      created_at: "2026-11-01T16:00:00.000Z",
+      updated_at: "2026-11-01T16:00:00.000Z",
     };
 
-    const res = evaluateOrderPrizeEligibility(order, [], [redemption], [], CONFIG_DEFAULTS);
+    const res = evaluateOrderPrizeEligibility(unpaidOrder, [], [redemption], [], CONFIG_DEFAULTS);
     expect(res.hasOrphanedRedemption).toBe(true);
     expect(res.status).toBe("canje_en_revision");
+    expect(toVenezuelaDateOnly(redemption.fecha_canje)).toBe("2026-11-01");
   });
 
   it("enforces role permissions for prizes and concessions", () => {

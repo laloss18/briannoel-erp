@@ -73,6 +73,19 @@ export async function updateOrderOp(
   const order = await updatePedidoInState(host, id, patch);
   await host.persistAndEnqueue("pedido", "update", order, patch, prevVersion);
 
+  if (
+    order.items &&
+    order.items.length > 0 &&
+    (patch.items !== undefined ||
+      patch.con_premio !== undefined ||
+      patch.precio_unitario_usd !== undefined ||
+      patch.cantidad !== undefined)
+  ) {
+    for (const item of order.items) {
+      await host.persistAndEnqueue("pedido_detalle", "update", item, item, 1);
+    }
+  }
+
   if (host.historial.length > prevHistoryCount) {
     const newEntries = host.historial.slice(prevHistoryCount);
     for (const entry of newEntries) {

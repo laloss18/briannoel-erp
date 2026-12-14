@@ -300,10 +300,9 @@ describe("Warehouse Audit Domain Engine", () => {
       descargado: 0,
       regalado: 0,
     });
-    // auditMovements excludes regular 'entrega' (m-2), keeping carga, devolucion, regalo, and prize load
-    expect(ledger.auditMovements.map((m) => m.id)).not.toContain("m-2");
+    // auditMovements includes customer deliveries (m-2) alongside carga, devolucion, regalo, and prize load
     expect(ledger.auditMovements.map((m) => m.id)).toEqual(
-      expect.arrayContaining(["m-1", "m-3", "m-gift", "m-prize-load"]),
+      expect.arrayContaining(["m-1", "m-2", "m-3", "m-gift", "m-prize-load"]),
     );
 
     const pdf = buildWarehouseAuditPdfHtml({

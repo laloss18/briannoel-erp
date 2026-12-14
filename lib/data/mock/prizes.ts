@@ -1,4 +1,4 @@
-import { evaluateOrderPrizeEligibility } from "@/lib/domain/prizes";
+import { buildVenezuelaDeliveryDateIso, evaluateOrderPrizeEligibility } from "@/lib/domain/prizes";
 import { dataCache } from "../cache";
 import {
   calculateOrderTotals,
@@ -232,6 +232,9 @@ export async function canjearPremioPedidoInState(
   }
 
   const ts = nowIso();
+  const deliveryIso = input.fecha_canje
+    ? buildVenezuelaDeliveryDateIso(input.fecha_canje)
+    : ts;
   const redemptionId = newId();
 
   ctx.premios[prizeIdx] = {
@@ -253,7 +256,7 @@ export async function canjearPremioPedidoInState(
     es_concesion: Boolean(order.premio_concesion),
     motivo_concesion: order.premio_concesion ? (order.premio_concesion_motivo ?? null) : null,
     registrado_por: input.registrado_por,
-    fecha_canje: ts,
+    fecha_canje: deliveryIso,
     anulado_at: null,
     anulado_por: null,
     motivo_anulacion: null,
@@ -537,12 +540,26 @@ export async function cambiarModalidadPremioPedidoInState(
     recargoMora: newLateFee,
   });
 
+  // Preserve debt-adjusting product returns so order balance never ignores prior adjustments
+  const devAjusteUsd = roundCurrency(
+    ctx.devoluciones
+      .filter(
+        (d) =>
+          d.pedido_id === order.id &&
+          d.deleted_at === null &&
+          d.ajusta_deuda &&
+          (!d.destino_dinero || d.destino_dinero === "ajuste_deuda"),
+      )
+      .reduce((sum, d) => sum + (d.monto_ajuste_usd ?? 0), 0),
+  );
+  const adjustedTotal = roundCurrency(Math.max(0, totals.total - devAjusteUsd));
+
   // Handle overpayment credit to customer wallet (ADR-39) if switching from full ($84) to normal ($60)
   let walletCreditUsd = 0;
   let newPaidUsd = order.monto_pagado_usd;
-  if (!conPremio && order.monto_pagado_usd > totals.total) {
-    walletCreditUsd = roundCurrency(order.monto_pagado_usd - totals.total);
-    newPaidUsd = totals.total;
+  if (!conPremio && order.monto_pagado_usd > adjustedTotal) {
+    walletCreditUsd = roundCurrency(order.monto_pagado_usd - adjustedTotal);
+    newPaidUsd = adjustedTotal;
     const cIdx = ctx.clientes.findIndex((c) => c.id === order.cliente_id);
     if (cIdx !== -1) {
       const cust = ctx.clientes[cIdx];
@@ -575,7 +592,7 @@ export async function cambiarModalidadPremioPedidoInState(
     descuento_usd: newDiscount,
     iva_usd: totals.iva,
     recargo_mora_usd: newLateFee,
-    monto_total_usd: totals.total,
+    monto_total_usd: adjustedTotal,
     monto_pagado_usd: newPaidUsd,
     version: order.version + 1,
     updated_at: ts,
@@ -599,8 +616,8 @@ export async function cambiarModalidadPremioPedidoInState(
   const prizeLabel =
     updated.premio_solicitado_nombre || premioSolicitado?.nombre || "Sin especificar";
   const detail = conPremio
-    ? `Premio activado: ${prizeLabel} · Total $${order.monto_total_usd.toFixed(2)} → $${totals.total.toFixed(2)}`
-    : `Premio desactivado (crédito normal) · Total $${order.monto_total_usd.toFixed(2)} → $${totals.total.toFixed(2)}${
+    ? `Premio activado: ${prizeLabel} · Total $${order.monto_total_usd.toFixed(2)} → $${adjustedTotal.toFixed(2)}`
+    : `Premio desactivado (crédito normal) · Total $${order.monto_total_usd.toFixed(2)} → $${adjustedTotal.toFixed(2)}${
         walletCreditUsd > 0 ? ` · Excedente $${walletCreditUsd.toFixed(2)} a billetera` : ""
       }`;
 
