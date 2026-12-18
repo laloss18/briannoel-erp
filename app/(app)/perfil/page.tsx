@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CalendarCheck, ChevronRight, LogOut, Phone, ShieldCheck } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { MfaSecurityCard } from "@/components/profile/mfa-security-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -55,8 +56,8 @@ export default function PerfilPage() {
 
   if (!user) return null;
 
-  function handleSignOut() {
-    signOut();
+  async function handleSignOut() {
+    await signOut();
     router.replace("/login");
   }
 
@@ -92,6 +93,8 @@ export default function PerfilPage() {
           </div>
         </div>
       </Card>
+
+      <MfaSecurityCard />
 
       {user.role === "promotor" ? (
         <section className="flex flex-col gap-2">
@@ -130,6 +133,11 @@ export default function PerfilPage() {
         <LogOut className="h-5 w-5 mr-1" aria-hidden />
         Cerrar sesión
       </Button>
+
+      <p className="text-center text-xs text-muted pb-2">
+        Sistema de uso interno corporativo — actividad sujeta a auditoría. Soporte TI:
+        soporte@briannoel.com
+      </p>
     </div>
   );
 }

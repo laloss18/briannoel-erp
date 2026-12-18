@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { buildSecureCookieOptions } from "@/lib/security/csrf";
 import { getSupabaseConfig } from "./config";
 
 /**
@@ -24,7 +25,11 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient> {
       setAll(cookiesToSet) {
         try {
           for (const { name, value, options } of cookiesToSet) {
-            cookieStore.set(name, value, options);
+            cookieStore.set(
+              name,
+              value,
+              buildSecureCookieOptions(options as Record<string, unknown> | undefined),
+            );
           }
         } catch {
           // Ignored when called from a Server Component where mutating cookies is disallowed;

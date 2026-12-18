@@ -1,127 +1,160 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { validateVenezuelanMobilePhone } from "@/lib/domain/customer-validation";
+import { getRequestId, logError, logInfo, logWarn } from "@/lib/observability/logger";
+import {
+  normalizeOptionalPhone,
+  patchUserBodySchema,
+  resetPasswordBodySchema,
+  uuidParamSchema,
+} from "@/lib/security/admin-schemas";
+import { assertSameOriginMutation } from "@/lib/security/csrf";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitExceededResponse,
+} from "@/lib/security/rate-limit";
 import { requireAdminCaller } from "@/lib/supabase/require-admin";
-import { ROLES, type RegistrationStatus, type Role } from "@/types";
+import type { RegistrationStatus } from "@/types";
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BAN_DURATION_FOREVER = "876000h";
-
-function isValidRole(value: unknown): value is Role {
-  return typeof value === "string" && (ROLES as readonly string[]).includes(value);
-}
 
 function generateTemporaryPassword(): string {
   return randomBytes(9).toString("base64url").slice(0, 12);
+}
+
+function adminJson(body: Record<string, unknown>, status: number, requestId: string): NextResponse {
+  return NextResponse.json(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "x-request-id": requestId,
+    },
+  });
+}
+
+async function revokeUserSessions(
+  adminClient: {
+    auth: {
+      admin: {
+        signOut?: (
+          jwt: string,
+          scope?: "global" | "local" | "others",
+        ) => Promise<{ error: unknown }>;
+      };
+    };
+  },
+  userId: string,
+  requestId: string,
+  reason: string,
+): Promise<void> {
+  if (typeof adminClient.auth?.admin?.signOut !== "function") return;
+  try {
+    const { error } = await adminClient.auth.admin.signOut(userId, "global");
+    if (error) {
+      logWarn("admin.users.session_revoke_warning", { requestId, userId, reason, error });
+    } else {
+      logInfo("admin.users.sessions_revoked", { requestId, userId, reason });
+    }
+  } catch (err) {
+    logWarn("admin.users.session_revoke_exception", { requestId, userId, reason, error: err });
+  }
 }
 
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
-  const auth = await requireAdminCaller();
+  const csrfError = assertSameOriginMutation(request);
+  if (csrfError) return csrfError;
+
+  const requestId = getRequestId(request);
+  const ip = getClientIp(request);
+  const rate = await checkRateLimit(`admin_users_patch:${ip}`, {
+    limit: 30,
+    windowSeconds: 60,
+  });
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds, requestId);
+  }
+
+  const auth = await requireAdminCaller(request);
   if (auth.errorResponse) return auth.errorResponse;
 
   const { id } = await context.params;
-  if (!UUID_REGEX.test(id)) {
-    return NextResponse.json({ error: "ID de usuario inválido." }, { status: 400 });
+  if (!uuidParamSchema.safeParse(id).success) {
+    return adminJson({ error: "ID de usuario inválido.", requestId }, 400, requestId);
   }
 
   let rawBody: unknown;
   try {
     rawBody = await request.json();
   } catch {
-    return NextResponse.json({ error: "Cuerpo JSON inválido." }, { status: 400 });
+    return adminJson({ error: "Cuerpo JSON inválido.", requestId }, 400, requestId);
   }
 
   if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
-    return NextResponse.json({ error: "Formato de solicitud inválido." }, { status: 400 });
+    return adminJson({ error: "Formato de solicitud inválido.", requestId }, 400, requestId);
   }
 
-  const body = rawBody as Record<string, unknown>;
-  const rawName = body.name !== undefined ? body.name : body.nombre;
-  const rawPhone = body.phone !== undefined ? body.phone : body.telefono;
-  const rawRole = body.role;
-  const rawActivo = body.activo;
-  const rawEstadoRegistro = body.estado_registro;
-  const rawMotivoRechazo =
-    body.motivo_rechazo !== undefined ? body.motivo_rechazo : body.reason;
+  const parsed = patchUserBodySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0]?.message ?? "Datos de actualización inválidos.";
+    return adminJson({ error: firstIssue, requestId }, 400, requestId);
+  }
 
+  const data = parsed.data;
   const updates: Record<string, unknown> = {};
 
-  if (rawName !== undefined) {
-    if (typeof rawName !== "string" || rawName.trim().length < 2 || rawName.trim().length > 150) {
-      return NextResponse.json(
-        { error: "El nombre debe tener entre 2 y 150 caracteres." },
-        { status: 400 },
+  if (data.name !== undefined || data.nombre !== undefined) {
+    const trimmedName = (data.name ?? data.nombre ?? "").trim();
+    if (trimmedName.length < 2 || trimmedName.length > 150) {
+      return adminJson(
+        { error: "El nombre debe tener entre 2 y 150 caracteres.", requestId },
+        400,
+        requestId,
       );
     }
-    updates.name = rawName.trim();
+    updates.name = trimmedName;
   }
 
-  if (rawPhone !== undefined) {
-    if (rawPhone !== null && typeof rawPhone !== "string") {
-      return NextResponse.json({ error: "El teléfono debe ser texto." }, { status: 400 });
+  if (data.phone !== undefined || data.telefono !== undefined) {
+    const phoneResult = normalizeOptionalPhone(data.phone ?? data.telefono);
+    if (!phoneResult.ok) {
+      return adminJson({ error: phoneResult.error, requestId }, 400, requestId);
     }
-    const rawPhoneTrimmed = typeof rawPhone === "string" ? rawPhone.trim() : "";
-    if (rawPhoneTrimmed.length > 0) {
-      const phoneCheck = validateVenezuelanMobilePhone(rawPhoneTrimmed);
-      if (!phoneCheck.valid) {
-        return NextResponse.json(
-          { error: phoneCheck.error ?? "Teléfono móvil venezolano inválido." },
-          { status: 400 },
-        );
-      }
-      updates.phone = phoneCheck.normalized;
-    } else {
-      updates.phone = "";
-    }
+    updates.phone = phoneResult.phone;
   }
 
-  if (rawRole !== undefined) {
-    if (!isValidRole(rawRole)) {
-      return NextResponse.json({ error: "Rol de usuario inválido." }, { status: 400 });
-    }
-    if (rawRole === "owner" && auth.caller.role !== "owner") {
-      return NextResponse.json(
-        { error: "Solo el owner puede asignar el rol owner." },
-        { status: 403 },
+  if (data.role !== undefined) {
+    if (data.role === "owner" && auth.caller.role !== "owner") {
+      return adminJson(
+        { error: "Solo el owner puede asignar el rol owner.", requestId },
+        403,
+        requestId,
       );
     }
-    updates.role = rawRole;
+    updates.role = data.role;
   }
 
-  if (rawActivo !== undefined) {
-    if (typeof rawActivo !== "boolean") {
-      return NextResponse.json(
-        { error: "El campo activo debe ser booleano." },
-        { status: 400 },
+  if (data.activo !== undefined) {
+    if (id === auth.caller.id && data.activo === false) {
+      return adminJson(
+        { error: "No puedes desactivar tu propio usuario.", requestId },
+        400,
+        requestId,
       );
     }
-    if (id === auth.caller.id && rawActivo === false) {
-      return NextResponse.json(
-        { error: "No puedes desactivar tu propio usuario." },
-        { status: 400 },
-      );
-    }
-    updates.activo = rawActivo;
+    updates.activo = data.activo;
   }
 
-  let requestedStatus: RegistrationStatus | undefined;
-  if (rawEstadoRegistro !== undefined) {
-    if (rawEstadoRegistro !== "aprobado" && rawEstadoRegistro !== "rechazado") {
-      return NextResponse.json(
-        { error: "Estado de registro inválido. Usa 'aprobado' o 'rechazado'." },
-        { status: 400 },
-      );
-    }
-    requestedStatus = rawEstadoRegistro;
-  }
+  const requestedStatus: RegistrationStatus | undefined = data.estado_registro;
+  const rawMotivoRechazo = data.motivo_rechazo ?? data.reason;
 
   if (Object.keys(updates).length === 0 && requestedStatus === undefined) {
-    return NextResponse.json(
-      { error: "Debes indicar al menos un campo para actualizar." },
-      { status: 400 },
+    return adminJson(
+      { error: "Debes indicar al menos un campo para actualizar.", requestId },
+      400,
+      requestId,
     );
   }
 
@@ -132,13 +165,14 @@ export async function PATCH(
     .single();
 
   if (targetError || !targetProfile) {
-    return NextResponse.json({ error: "Usuario no encontrado." }, { status: 404 });
+    return adminJson({ error: "Usuario no encontrado.", requestId }, 404, requestId);
   }
 
   if (targetProfile.role === "owner" && auth.caller.role !== "owner") {
-    return NextResponse.json(
-      { error: "Un administrador no puede modificar a un usuario owner." },
-      { status: 403 },
+    return adminJson(
+      { error: "Un administrador no puede modificar a un usuario owner.", requestId },
+      403,
+      requestId,
     );
   }
 
@@ -147,12 +181,15 @@ export async function PATCH(
   const nowIso = new Date().toISOString();
 
   let authUpdatePayload: { ban_duration?: string; email_confirm?: boolean } | null = null;
+  let shouldRevokeSessions = false;
+  let revokeReason = "";
 
   if (requestedStatus === "aprobado") {
     if (currentStatus !== "pendiente" && currentStatus !== "rechazado") {
-      return NextResponse.json(
-        { error: "Este usuario ya se encuentra aprobado." },
-        { status: 409 },
+      return adminJson(
+        { error: "Este usuario ya se encuentra aprobado.", requestId },
+        409,
+        requestId,
       );
     }
     updates.estado_registro = "aprobado";
@@ -163,27 +200,31 @@ export async function PATCH(
     authUpdatePayload = { ban_duration: "none", email_confirm: true };
   } else if (requestedStatus === "rechazado") {
     if (id === auth.caller.id) {
-      return NextResponse.json(
-        { error: "No puedes rechazar tu propio usuario." },
-        { status: 400 },
+      return adminJson(
+        { error: "No puedes rechazar tu propio usuario.", requestId },
+        400,
+        requestId,
       );
     }
     if (currentStatus !== "pendiente") {
-      return NextResponse.json(
+      return adminJson(
         {
           error:
             currentStatus === "aprobado"
               ? "Un usuario aprobado no puede marcarse como rechazado. Usa desactivar acceso."
               : "La solicitud ya fue rechazada.",
+          requestId,
         },
-        { status: 409 },
+        409,
+        requestId,
       );
     }
     const reason = typeof rawMotivoRechazo === "string" ? rawMotivoRechazo.trim() : "";
     if (reason.length < 3 || reason.length > 300) {
-      return NextResponse.json(
-        { error: "Debes indicar un motivo de rechazo (entre 3 y 300 caracteres)." },
-        { status: 400 },
+      return adminJson(
+        { error: "Debes indicar un motivo de rechazo (entre 3 y 300 caracteres).", requestId },
+        400,
+        requestId,
       );
     }
     updates.estado_registro = "rechazado";
@@ -192,16 +233,28 @@ export async function PATCH(
     updates.revisado_por = auth.caller.id;
     updates.revisado_en = nowIso;
     authUpdatePayload = { ban_duration: BAN_DURATION_FOREVER };
+    shouldRevokeSessions = true;
+    revokeReason = "registration_rejected";
   } else if (typeof updates.activo === "boolean") {
     if (updates.activo === true && currentStatus !== "aprobado") {
-      return NextResponse.json(
-        { error: "Debes aprobar la solicitud antes de activar este usuario." },
-        { status: 409 },
+      return adminJson(
+        { error: "Debes aprobar la solicitud antes de activar este usuario.", requestId },
+        409,
+        requestId,
       );
     }
     authUpdatePayload = {
       ban_duration: updates.activo ? "none" : BAN_DURATION_FOREVER,
     };
+    if (updates.activo === false) {
+      shouldRevokeSessions = true;
+      revokeReason = "user_deactivated";
+    }
+  }
+
+  if (updates.role !== undefined && updates.role !== targetProfile.role) {
+    shouldRevokeSessions = true;
+    revokeReason = revokeReason ? `${revokeReason}+role_changed` : "role_changed";
   }
 
   updates.updated_at = nowIso;
@@ -214,10 +267,12 @@ export async function PATCH(
     .single();
 
   if (updateError || !updatedProfile) {
-    return NextResponse.json(
-      { error: updateError?.message ?? "No se pudo actualizar el perfil." },
-      { status: 500 },
-    );
+    logError("admin.users.update_profile_failed", {
+      requestId,
+      targetUserId: id,
+      error: updateError,
+    });
+    return adminJson({ error: "No se pudo actualizar el perfil.", requestId }, 500, requestId);
   }
 
   if (authUpdatePayload) {
@@ -226,60 +281,85 @@ export async function PATCH(
       authUpdatePayload,
     );
     if (authUpdateError) {
-      return NextResponse.json(
-        { error: authUpdateError.message || "No se pudo actualizar el estado en Auth." },
-        { status: 500 },
+      logError("admin.users.update_auth_failed", {
+        requestId,
+        targetUserId: id,
+        error: authUpdateError,
+      });
+      return adminJson(
+        { error: "No se pudo actualizar el estado en Auth.", requestId },
+        500,
+        requestId,
       );
     }
   }
 
-  return NextResponse.json({ profile: updatedProfile }, { status: 200 });
+  if (shouldRevokeSessions) {
+    await revokeUserSessions(auth.admin, id, requestId, revokeReason);
+  }
+
+  logInfo("admin.users.updated", {
+    requestId,
+    actorId: auth.caller.id,
+    targetUserId: id,
+    changedFields: Object.keys(updates),
+  });
+
+  return adminJson({ profile: updatedProfile }, 200, requestId);
 }
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
-  const auth = await requireAdminCaller();
+  const csrfError = assertSameOriginMutation(request);
+  if (csrfError) return csrfError;
+
+  const requestId = getRequestId(request);
+  const ip = getClientIp(request);
+  const rate = await checkRateLimit(`admin_users_reset_pw:${ip}`, {
+    limit: 15,
+    windowSeconds: 60,
+  });
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds, requestId);
+  }
+
+  const auth = await requireAdminCaller(request);
   if (auth.errorResponse) return auth.errorResponse;
 
   const { id } = await context.params;
-  if (!UUID_REGEX.test(id)) {
-    return NextResponse.json({ error: "ID de usuario inválido." }, { status: 400 });
+  if (!uuidParamSchema.safeParse(id).success) {
+    return adminJson({ error: "ID de usuario inválido.", requestId }, 400, requestId);
   }
 
   let rawBody: unknown;
   try {
     rawBody = await request.json();
   } catch {
-    return NextResponse.json({ error: "Cuerpo JSON inválido." }, { status: 400 });
+    return adminJson({ error: "Cuerpo JSON inválido.", requestId }, 400, requestId);
   }
 
   if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
-    return NextResponse.json({ error: "Formato de solicitud inválido." }, { status: 400 });
+    return adminJson({ error: "Formato de solicitud inválido.", requestId }, 400, requestId);
   }
 
-  const body = rawBody as Record<string, unknown>;
-  const action = body.action;
-  if (action !== undefined && action !== "reset_password") {
-    return NextResponse.json({ error: "Acción no soportada." }, { status: 400 });
+  const parsed = resetPasswordBodySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0]?.message ?? "Solicitud inválida.";
+    return adminJson({ error: firstIssue, requestId }, 400, requestId);
   }
 
   let password: string;
-  if (body.password !== undefined) {
-    if (typeof body.password !== "string" || body.password.length < 8 || body.password.length > 128) {
-      return NextResponse.json(
-        { error: "La contraseña temporal debe tener entre 8 y 128 caracteres." },
-        { status: 400 },
-      );
-    }
-    password = body.password;
-  } else if (action === "reset_password") {
+  if (parsed.data.password !== undefined) {
+    password = parsed.data.password;
+  } else if (parsed.data.action === "reset_password") {
     password = generateTemporaryPassword();
   } else {
-    return NextResponse.json(
-      { error: "Debes proporcionar una contraseña de al menos 8 caracteres." },
-      { status: 400 },
+    return adminJson(
+      { error: "Debes proporcionar una contraseña de al menos 8 caracteres.", requestId },
+      400,
+      requestId,
     );
   }
 
@@ -290,22 +370,24 @@ export async function POST(
     .single();
 
   if (targetError || !targetProfile) {
-    return NextResponse.json({ error: "Usuario no encontrado." }, { status: 404 });
+    return adminJson({ error: "Usuario no encontrado.", requestId }, 404, requestId);
   }
 
   if (targetProfile.role === "owner" && auth.caller.role !== "owner") {
-    return NextResponse.json(
-      { error: "Un administrador no puede restablecer la contraseña de un owner." },
-      { status: 403 },
+    return adminJson(
+      { error: "Un administrador no puede restablecer la contraseña de un owner.", requestId },
+      403,
+      requestId,
     );
   }
 
   const currentStatus =
     (targetProfile.estado_registro as RegistrationStatus | undefined) ?? "aprobado";
   if (currentStatus !== "aprobado") {
-    return NextResponse.json(
-      { error: "Solo se puede restablecer la contraseña de usuarios aprobados." },
-      { status: 409 },
+    return adminJson(
+      { error: "Solo se puede restablecer la contraseña de usuarios aprobados.", requestId },
+      409,
+      requestId,
     );
   }
 
@@ -314,31 +396,73 @@ export async function POST(
   });
 
   if (resetError) {
-    return NextResponse.json(
-      { error: resetError.message || "No se pudo restablecer la contraseña." },
-      { status: 500 },
+    logError("admin.users.reset_password_failed", {
+      requestId,
+      targetUserId: id,
+      error: resetError,
+    });
+    return adminJson(
+      { error: "No se pudo restablecer la contraseña.", requestId },
+      500,
+      requestId,
     );
   }
 
-  return NextResponse.json({ ok: true, temporaryPassword: password }, { status: 200 });
+  await revokeUserSessions(auth.admin, id, requestId, "password_reset");
+
+  logInfo("admin.users.password_reset", {
+    requestId,
+    actorId: auth.caller.id,
+    targetUserId: id,
+  });
+
+  return adminJson({ ok: true, temporaryPassword: password }, 200, requestId);
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
-  const auth = await requireAdminCaller();
+  const csrfError = assertSameOriginMutation(request, { requireJson: false });
+  if (csrfError) return csrfError;
+
+  const requestId = getRequestId(request);
+  const ip = getClientIp(request);
+  const rate = await checkRateLimit(`admin_users_delete:${ip}`, {
+    limit: 15,
+    windowSeconds: 60,
+  });
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds, requestId);
+  }
+
+  const auth = await requireAdminCaller(request);
   if (auth.errorResponse) return auth.errorResponse;
 
   const { id } = await context.params;
-  if (!UUID_REGEX.test(id)) {
-    return NextResponse.json({ error: "ID de usuario inválido." }, { status: 400 });
+  if (!uuidParamSchema.safeParse(id).success) {
+    return adminJson({ error: "ID de usuario inválido.", requestId }, 400, requestId);
   }
 
   if (id === auth.caller.id) {
-    return NextResponse.json(
-      { error: "No puedes eliminar tu propio usuario." },
-      { status: 400 },
+    return adminJson(
+      { error: "No puedes eliminar tu propio usuario.", requestId },
+      400,
+      requestId,
+    );
+  }
+
+  const { data: targetProfile } = await auth.admin
+    .from("profiles")
+    .select("id, role")
+    .eq("id", id)
+    .single();
+
+  if (targetProfile?.role === "owner" && auth.caller.role !== "owner") {
+    return adminJson(
+      { error: "Un administrador no puede eliminar un usuario owner.", requestId },
+      403,
+      requestId,
     );
   }
 
@@ -351,26 +475,45 @@ export async function DELETE(
     .select("id");
 
   if (deleteProfileError) {
-    return NextResponse.json(
-      { error: deleteProfileError.message || "No se pudo eliminar la solicitud." },
-      { status: 500 },
+    logError("admin.users.delete_profile_failed", {
+      requestId,
+      targetUserId: id,
+      error: deleteProfileError,
+    });
+    return adminJson(
+      { error: "No se pudo eliminar la solicitud.", requestId },
+      500,
+      requestId,
     );
   }
 
   if (!deletedRows || deletedRows.length === 0) {
-    return NextResponse.json(
-      { error: "Solo se pueden eliminar solicitudes en estado rechazado." },
-      { status: 409 },
+    return adminJson(
+      { error: "Solo se pueden eliminar solicitudes en estado rechazado.", requestId },
+      409,
+      requestId,
     );
   }
 
   const { error: deleteAuthError } = await auth.admin.auth.admin.deleteUser(id);
   if (deleteAuthError) {
-    return NextResponse.json(
-      { error: deleteAuthError.message || "No se pudo eliminar la cuenta en Auth." },
-      { status: 500 },
+    logError("admin.users.delete_auth_failed", {
+      requestId,
+      targetUserId: id,
+      error: deleteAuthError,
+    });
+    return adminJson(
+      { error: "No se pudo eliminar la cuenta en Auth.", requestId },
+      500,
+      requestId,
     );
   }
 
-  return NextResponse.json({ ok: true, id }, { status: 200 });
+  logInfo("admin.users.rejected_deleted", {
+    requestId,
+    actorId: auth.caller.id,
+    targetUserId: id,
+  });
+
+  return adminJson({ ok: true, id }, 200, requestId);
 }

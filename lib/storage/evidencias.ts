@@ -13,6 +13,16 @@ const EVIDENCIAS_BUCKET = "evidencias";
 const SIGNED_URL_EXPIRES_SECONDS = 3600;
 const SIGNED_URL_CACHE_TTL_MS = 50 * 60 * 1000;
 
+const ALLOWED_EVIDENCE_COLUMNS = new Set([
+  "foto_fachada",
+  "foto_cliente",
+  "foto_identidad",
+  "foto_fachada_url",
+  "foto_cedula_url",
+  "foto_comprobante_url",
+  "comprobante_url",
+]);
+
 interface CachedSignedUrl {
   url: string;
   expiresAt: number;
@@ -186,7 +196,12 @@ export async function flushPendingBlobs(): Promise<number> {
       }
 
       const tableName = resolveEntityTable(record.entidad);
-      if (tableName && record.registroId && record.campo && record.campo !== "foto") {
+      if (
+        tableName &&
+        record.registroId &&
+        record.campo &&
+        ALLOWED_EVIDENCE_COLUMNS.has(record.campo)
+      ) {
         await supabase
           .from(tableName)
           .update({ [record.campo]: storagePath })

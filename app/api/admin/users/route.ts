@@ -1,103 +1,114 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { validateVenezuelanMobilePhone } from "@/lib/domain/customer-validation";
+import { getRequestId, logError, logInfo } from "@/lib/observability/logger";
+import { createUserBodySchema, normalizeOptionalPhone } from "@/lib/security/admin-schemas";
+import { assertSameOriginMutation } from "@/lib/security/csrf";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitExceededResponse,
+} from "@/lib/security/rate-limit";
 import { requireAdminCaller } from "@/lib/supabase/require-admin";
-import { ROLES, type Role } from "@/types";
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PROFILE_SELECT_COLUMNS =
+  "id, email, name, phone, role, activo, estado_registro, motivo_rechazo, revisado_por, revisado_en, compensation, created_at, updated_at";
 
-function isValidRole(value: unknown): value is Role {
-  return typeof value === "string" && (ROLES as readonly string[]).includes(value);
+function adminJson(body: Record<string, unknown>, status: number, requestId: string): NextResponse {
+  return NextResponse.json(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "x-request-id": requestId,
+    },
+  });
 }
 
-export async function GET(): Promise<NextResponse> {
-  const auth = await requireAdminCaller();
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const requestId = getRequestId(request);
+  const ip = getClientIp(request);
+  const rate = await checkRateLimit(`admin_users_list:${ip}`, {
+    limit: 60,
+    windowSeconds: 60,
+  });
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds, requestId);
+  }
+
+  const auth = await requireAdminCaller(request);
   if (auth.errorResponse) return auth.errorResponse;
 
   const { data, error } = await auth.admin
     .from("profiles")
-    .select("*")
+    .select(PROFILE_SELECT_COLUMNS)
     .order("created_at", { ascending: false });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    logError("admin.users.list_failed", { requestId, error });
+    return adminJson(
+      { error: "No se pudo consultar el directorio de usuarios.", requestId },
+      500,
+      requestId,
+    );
   }
 
-  return NextResponse.json({ users: data ?? [] }, { status: 200 });
+  return adminJson({ users: data ?? [] }, 200, requestId);
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const auth = await requireAdminCaller();
+  const csrfError = assertSameOriginMutation(request);
+  if (csrfError) return csrfError;
+
+  const requestId = getRequestId(request);
+  const ip = getClientIp(request);
+  const rate = await checkRateLimit(`admin_users_create:${ip}`, {
+    limit: 20,
+    windowSeconds: 60,
+  });
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds, requestId);
+  }
+
+  const auth = await requireAdminCaller(request);
   if (auth.errorResponse) return auth.errorResponse;
 
   let rawBody: unknown;
   try {
     rawBody = await request.json();
   } catch {
-    return NextResponse.json({ error: "Cuerpo JSON inválido." }, { status: 400 });
+    return adminJson({ error: "Cuerpo JSON inválido.", requestId }, 400, requestId);
   }
 
   if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
-    return NextResponse.json({ error: "Formato de solicitud inválido." }, { status: 400 });
+    return adminJson({ error: "Formato de solicitud inválido.", requestId }, 400, requestId);
   }
 
-  const body = rawBody as Record<string, unknown>;
-  const rawName = body.name ?? body.nombre;
-  const rawPhone = body.phone ?? body.telefono;
-  const rawEmail = body.email;
-  const rawPassword = body.password;
-  const rawRole = body.role;
+  const parsed = createUserBodySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0]?.message ?? "Datos de solicitud inválidos.";
+    return adminJson({ error: firstIssue, requestId }, 400, requestId);
+  }
 
-  if (typeof rawName !== "string" || rawName.trim().length < 2 || rawName.trim().length > 150) {
-    return NextResponse.json(
-      { error: "El nombre es obligatorio (entre 2 y 150 caracteres)." },
-      { status: 400 },
+  const name = (parsed.data.name ?? parsed.data.nombre ?? "").trim();
+  if (name.length < 2 || name.length > 150) {
+    return adminJson(
+      { error: "El nombre es obligatorio (entre 2 y 150 caracteres).", requestId },
+      400,
+      requestId,
     );
   }
 
-  if (rawPhone !== undefined && rawPhone !== null && typeof rawPhone !== "string") {
-    return NextResponse.json({ error: "El teléfono debe ser texto." }, { status: 400 });
-  }
-  const rawPhoneTrimmed = typeof rawPhone === "string" ? rawPhone.trim() : "";
-  let phone = "";
-  if (rawPhoneTrimmed.length > 0) {
-    const phoneCheck = validateVenezuelanMobilePhone(rawPhoneTrimmed);
-    if (!phoneCheck.valid) {
-      return NextResponse.json(
-        { error: phoneCheck.error ?? "Teléfono móvil venezolano inválido." },
-        { status: 400 },
-      );
-    }
-    phone = phoneCheck.normalized;
+  const phoneResult = normalizeOptionalPhone(parsed.data.phone ?? parsed.data.telefono);
+  if (!phoneResult.ok) {
+    return adminJson({ error: phoneResult.error, requestId }, 400, requestId);
   }
 
-  if (typeof rawEmail !== "string") {
-    return NextResponse.json({ error: "El correo electrónico es obligatorio." }, { status: 400 });
-  }
-  const email = rawEmail.trim().toLowerCase();
-  if (!EMAIL_REGEX.test(email) || email.length > 255) {
-    return NextResponse.json({ error: "Correo electrónico inválido." }, { status: 400 });
-  }
-
-  if (typeof rawPassword !== "string" || rawPassword.length < 8 || rawPassword.length > 128) {
-    return NextResponse.json(
-      { error: "La contraseña temporal debe tener entre 8 y 128 caracteres." },
-      { status: 400 },
+  const { email, password, role } = parsed.data;
+  if (role === "owner" && auth.caller.role !== "owner") {
+    return adminJson(
+      { error: "Solo el owner puede crear usuarios con rol owner.", requestId },
+      403,
+      requestId,
     );
   }
-
-  if (!isValidRole(rawRole)) {
-    return NextResponse.json({ error: "Rol de usuario inválido." }, { status: 400 });
-  }
-
-  if (rawRole === "owner" && auth.caller.role !== "owner") {
-    return NextResponse.json(
-      { error: "Solo el owner puede crear usuarios con rol owner." },
-      { status: 403 },
-    );
-  }
-
-  const name = rawName.trim();
-  const password = rawPassword;
 
   const { data: authData, error: createAuthError } = await auth.admin.auth.admin.createUser({
     email,
@@ -105,18 +116,30 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     email_confirm: true,
     user_metadata: {
       name,
-      phone,
-      role: rawRole,
+      phone: phoneResult.phone,
+      role,
     },
   });
 
   if (createAuthError || !authData.user) {
-    const rawMsg = createAuthError?.message ?? "No se pudo crear el usuario.";
+    const rawMsg = createAuthError?.message ?? "";
     const isDuplicate =
       rawMsg.toLowerCase().includes("already") || createAuthError?.status === 422;
-    return NextResponse.json(
-      { error: isDuplicate ? "Ya existe un usuario registrado con ese correo." : rawMsg },
-      { status: isDuplicate ? 409 : 400 },
+    logError("admin.users.create_auth_failed", {
+      requestId,
+      email,
+      isDuplicate,
+      error: createAuthError,
+    });
+    return adminJson(
+      {
+        error: isDuplicate
+          ? "Ya existe un usuario registrado con ese correo."
+          : "No se pudo crear el usuario.",
+        requestId,
+      },
+      isDuplicate ? 409 : 400,
+      requestId,
     );
   }
 
@@ -127,31 +150,45 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         id: authData.user.id,
         email,
         name,
-        phone,
-        role: rawRole,
+        phone: phoneResult.phone,
+        role,
         activo: true,
         estado_registro: "aprobado",
         motivo_rechazo: null,
       },
       { onConflict: "id" },
     )
-    .select("*")
+    .select(PROFILE_SELECT_COLUMNS)
     .single();
 
   if (upsertError || !profile) {
     // Compensating rollback so auth.users and public.profiles never drift
     await auth.admin.auth.admin.deleteUser(authData.user.id);
-    return NextResponse.json(
-      { error: upsertError?.message ?? "No se pudo guardar el perfil del usuario." },
-      { status: 500 },
+    logError("admin.users.create_profile_failed", {
+      requestId,
+      userId: authData.user.id,
+      error: upsertError,
+    });
+    return adminJson(
+      { error: "No se pudo guardar el perfil del usuario.", requestId },
+      500,
+      requestId,
     );
   }
 
-  return NextResponse.json(
+  logInfo("admin.users.created", {
+    requestId,
+    actorId: auth.caller.id,
+    targetUserId: authData.user.id,
+    role,
+  });
+
+  return adminJson(
     {
       profile,
       temporaryPassword: password,
     },
-    { status: 201 },
+    201,
+    requestId,
   );
 }

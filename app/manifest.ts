@@ -2,10 +2,12 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "Briannoel ERP",
     short_name: "Briannoel",
     description: "ERP de venta de campo en ruta — crédito y contado, offline-first, multi-moneda (USD referencial)",
     start_url: "/",
+    scope: "/",
     display: "standalone",
     orientation: "portrait",
     background_color: "#f7f6f2",

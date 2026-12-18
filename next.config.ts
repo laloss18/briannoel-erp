@@ -54,24 +54,55 @@ function detectLocalLanOrigins(): string[] {
   return Array.from(ips);
 }
 
+const isProduction = process.env.NODE_ENV === "production";
+
+// Fail-closed guard: never ship mock/demo provider in Vercel Production builds
+if (
+  (process.env.VERCEL_ENV === "production" || process.env.STRICT_PRODUCTION_MODE === "1") &&
+  process.env.NEXT_PUBLIC_DATA_MODE !== "supabase"
+) {
+  throw new Error(
+    "[Briannoel ERP] Production build aborted: NEXT_PUBLIC_DATA_MODE must be set to 'supabase'.",
+  );
+}
+
+function getSentryConnectOrigin(): string {
+  const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN?.trim();
+  if (!dsn) return "";
+  try {
+    return ` ${new URL(dsn).origin}`;
+  } catch {
+    return "";
+  }
+}
+
 const CSP_DIRECTIVES = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  isProduction
+    ? "script-src 'self' 'unsafe-inline'"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://ve.dolarapi.com https://pydolarve.org https://*.supabase.co wss://*.supabase.co ws: wss: http: https:",
+  "img-src 'self' data: blob: https://*.supabase.co",
+  isProduction
+    ? `connect-src 'self' https://ve.dolarapi.com https://pydolarve.org https://*.supabase.co wss://*.supabase.co${getSentryConnectOrigin()}`
+    : `connect-src 'self' https://ve.dolarapi.com https://pydolarve.org https://*.supabase.co wss://*.supabase.co ws: wss: http: https:${getSentryConnectOrigin()}`,
   "worker-src 'self' blob:",
   "manifest-src 'self'",
+  "object-src 'none'",
   "frame-ancestors 'none'",
-  "base-uri 'self'",
+  "base-uri 'none'",
   "form-action 'self'",
+  ...(isProduction ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
 const nextConfig: NextConfig = {
   turbopack: {},
   compress: true,
   poweredByHeader: false,
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
@@ -93,19 +124,40 @@ const nextConfig: NextConfig = {
   },
   allowedDevOrigins: detectLocalLanOrigins(),
   async headers() {
+    const baseSecurityHeaders = [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      {
+        key: "Permissions-Policy",
+        value: "camera=(self), geolocation=(self), microphone=()",
+      },
+      { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+      { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+      { key: "X-DNS-Prefetch-Control", value: "on" },
+      { key: "Content-Security-Policy", value: CSP_DIRECTIVES },
+      ...(isProduction
+        ? [
+            {
+              key: "Strict-Transport-Security",
+              value: "max-age=31536000; includeSubDomains; preload",
+            },
+          ]
+        : []),
+    ];
+
     return [
       {
         source: "/(.*)",
+        headers: baseSecurityHeaders,
+      },
+      {
+        source: "/icons/(.*)",
         headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
-            key: "Permissions-Policy",
-            value: "camera=(self), geolocation=(self), microphone=()",
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
-          { key: "X-DNS-Prefetch-Control", value: "on" },
-          { key: "Content-Security-Policy", value: CSP_DIRECTIVES },
         ],
       },
       {

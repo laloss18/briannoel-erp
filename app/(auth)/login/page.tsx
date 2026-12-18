@@ -16,6 +16,7 @@ import { StatusBanner } from "@/components/ui/status-banner";
 import { getDataProvider } from "@/lib/data";
 import { ROLE_LABELS } from "@/lib/utils/labels";
 import { useSession } from "@/lib/session/session-provider";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { Profile } from "@/types";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -42,6 +43,8 @@ function SupabaseLoginForm() {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,10 +85,103 @@ function SupabaseLoginForm() {
       return;
     }
 
+    // Check if the account requires TOTP MFA verification (AAL2)
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+        const { data: factors } = await supabase.auth.mfa.listFactors();
+        const verifiedTotp = factors?.totp?.find((f) => f.status === "verified");
+        if (verifiedTotp) {
+          setMfaFactorId(verifiedTotp.id);
+          setSubmitting(false);
+          return;
+        }
+      }
+    } catch {
+      // Proceed normally if MFA API is unavailable offline
+    }
+
     router.replace("/");
   }
 
+  async function handleMfaSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!mfaFactorId || submitting) return;
+
+    const cleanCode = mfaCode.replace(/\s+/g, "");
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setFormError("Ingresa el código de 6 dígitos de tu aplicación autenticadora.");
+      return;
+    }
+
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { data: challenge, error: challengeError } =
+        await supabase.auth.mfa.challenge({ factorId: mfaFactorId });
+      if (challengeError || !challenge) {
+        setFormError("No se pudo iniciar la verificación MFA. Intenta nuevamente.");
+        setSubmitting(false);
+        return;
+      }
+      const { error: verifyError } = await supabase.auth.mfa.verify({
+        factorId: mfaFactorId,
+        challengeId: challenge.id,
+        code: cleanCode,
+      });
+      if (verifyError) {
+        setFormError("Código incorrecto o expirado. Intenta nuevamente.");
+        setSubmitting(false);
+        return;
+      }
+      router.replace("/");
+    } catch {
+      setFormError("Error de conexión al verificar el código MFA.");
+      setSubmitting(false);
+    }
+  }
+
   const activeBanner = formError ?? callbackError;
+
+  if (mfaFactorId) {
+    return (
+      <Card className="bg-surface border border-border rounded-2xl p-6 shadow-card">
+        <form onSubmit={handleMfaSubmit} noValidate className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <h2 className="text-base font-bold text-foreground">Verificación en dos pasos</h2>
+            <p className="text-xs text-muted">
+              Ingresa el código de 6 dígitos generado por tu aplicación autenticadora.
+            </p>
+          </div>
+          {activeBanner ? (
+            <StatusBanner tone="danger" icon={AlertCircle} role="alert">
+              {activeBanner}
+            </StatusBanner>
+          ) : null}
+          <Field label="Código de verificación" htmlFor="mfa-login-code" required>
+            <Input
+              id="mfa-login-code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="123456"
+              value={mfaCode}
+              onChange={(e) => {
+                setMfaCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                if (formError) setFormError(null);
+              }}
+            />
+          </Field>
+          <Button type="submit" disabled={submitting} className="w-full min-h-[44px]">
+            {submitting ? "Verificando..." : "Verificar e ingresar"}
+          </Button>
+        </form>
+      </Card>
+    );
+  }
 
   return (
     <Card className="bg-surface border border-border rounded-2xl p-6 shadow-card">
@@ -255,6 +351,11 @@ export default function LoginPage() {
         >
           <SupabaseLoginForm />
         </Suspense>
+
+        <p className="text-center text-xs text-muted">
+          Sistema de uso interno corporativo — toda actividad queda registrada para auditoría.
+          Soporte TI: soporte@briannoel.com
+        </p>
       </ResponsiveContainer>
     );
   }
@@ -313,6 +414,10 @@ export default function LoginPage() {
           ¿No tienes cuenta? Solicitar acceso
         </Link>
       </div>
+      <p className="text-center text-xs text-muted">
+        Sistema de uso interno corporativo — toda actividad queda registrada para auditoría.
+        Soporte TI: soporte@briannoel.com
+      </p>
     </ResponsiveContainer>
   );
 }

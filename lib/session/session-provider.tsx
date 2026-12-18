@@ -13,6 +13,7 @@ import {
 import type { AuthError, Session } from "@supabase/supabase-js";
 import { dataCache } from "@/lib/data/cache";
 import { clearAllOfflineData, countPending, getMeta, setMeta } from "@/lib/data/offline/db";
+import { purgeClientSessionData } from "@/lib/session/session-cleanup";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseMode } from "@/lib/supabase/config";
 import type { Profile, Role } from "@/types";
@@ -42,7 +43,7 @@ export interface SessionValue {
   resendSignupConfirmation?: (email: string) => Promise<{ error: string | null }>;
   sendPasswordReset: (email: string) => Promise<{ error: string | null }>;
   updatePassword: (newPassword: string) => Promise<{ error: string | null }>;
-  signOut: () => Promise<void> | void;
+  signOut: (options?: { forceDiscardPending?: boolean }) => Promise<void> | void;
   updateUser: (profile: Profile) => void;
 }
 
@@ -240,8 +241,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         if (isInvalidSessionError(userError)) {
           await supabase.auth.signOut();
-          writeSession(null);
-          dataCache.clear();
+          await purgeClientSessionData({ clearIndexedDb: true });
         }
       }
 
@@ -274,8 +274,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
-        writeSession(null);
-        dataCache.clear();
+        void purgeClientSessionData({ clearIndexedDb: true });
         if (active) setAuthChecked(true);
         return;
       }
@@ -407,6 +406,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (error) {
         return { error: mapSupabaseAuthError(error) };
       }
+
+      // Immediately revoke all other active sessions on password change
+      try {
+        await supabase.auth.signOut({ scope: "others" });
+      } catch {
+        // Best-effort revocation of sibling sessions
+      }
+
       return { error: null };
     },
     [supabaseEnabled],
@@ -431,6 +438,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (error) {
         return { error: mapSupabaseAuthError(error) };
       }
+
+      // Immediately revoke all other active sessions on password change
+      try {
+        await supabase.auth.signOut({ scope: "others" });
+      } catch {
+        // Best-effort revocation of sibling sessions
+      }
+
       return { error: null };
     },
     [supabaseEnabled],
@@ -448,35 +463,66 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (error) {
         return { error: mapSupabaseAuthError(error) };
       }
+
+      // Immediately revoke all other active sessions on password change
+      try {
+        await supabase.auth.signOut({ scope: "others" });
+      } catch {
+        // Best-effort revocation of sibling sessions
+      }
+
       return { error: null };
     },
     [supabaseEnabled],
   );
 
-  const signOut = useCallback(async (): Promise<void> => {
-    if (!supabaseEnabled) {
-      writeSession(null);
-      return;
-    }
-
-    writeSession(null);
-    dataCache.clear();
-
-    try {
-      const supabase = createSupabaseBrowserClient();
-      await supabase.auth.signOut();
-    } catch {
-      // Allow local sign-out even when offline
-    }
-
-    try {
-      if ((await countPending()) === 0) {
-        await clearAllOfflineData();
+  const signOut = useCallback(
+    async (options?: { forceDiscardPending?: boolean }): Promise<void> => {
+      if (!supabaseEnabled) {
+        await purgeClientSessionData({ clearIndexedDb: false });
+        return;
       }
-    } catch {
-      // Ignore IndexedDB errors
-    }
-  }, [supabaseEnabled]);
+
+      let pending = 0;
+      try {
+        pending = await countPending();
+      } catch {
+        pending = 0;
+      }
+
+      if (pending > 0 && !options?.forceDiscardPending && typeof window !== "undefined") {
+        const proceed = window.confirm(
+          `Tienes ${pending} operación${pending === 1 ? "" : "es"} pendiente${pending === 1 ? "" : "s"} por sincronizar. ` +
+            "Si cierras sesión ahora, esos cambios no sincronizados se borrarán de este dispositivo para proteger los datos.\n\n" +
+            "¿Deseas forzar el cierre de sesión y descartarlos?",
+        );
+        if (!proceed) {
+          return;
+        }
+      }
+
+      try {
+        const supabase = createSupabaseBrowserClient();
+        await supabase.auth.signOut();
+      } catch {
+        // Allow local sign-out even when offline
+      }
+
+      if (typeof window !== "undefined" && navigator.onLine) {
+        try {
+          await fetch("/api/auth/logout", {
+            method: "POST",
+            credentials: "same-origin",
+          });
+        } catch {
+          // Best-effort server Clear-Site-Data header
+        }
+      }
+
+      await purgeClientSessionData({ clearIndexedDb: true });
+    },
+    [supabaseEnabled],
+  );
 
   const value = useMemo<SessionValue>(
     () => ({

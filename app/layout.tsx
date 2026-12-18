@@ -36,11 +36,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       suppressHydrationWarning
     >
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{new MutationObserver(function(m){for(var i=0;i<m.length;i++){if(m[i].attributeName==='bis_skin_checked'||m[i].attributeName==='bis_register'){m[i].target.removeAttribute(m[i].attributeName)}}}).observe(document.documentElement,{attributes:true,subtree:true,attributeFilter:['bis_skin_checked','bis_register']})}catch(e){}})();`,
-          }}
-        />
+        {process.env.NODE_ENV !== "production" ? (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `(function(){try{var attrs=['bis_skin_checked','bis_register'];function clean(root){if(!root||!root.querySelectorAll)return;for(var a=0;a<attrs.length;a++){var name=attrs[a];var els=root.querySelectorAll('['+name+']');for(var i=0;i<els.length;i++){els[i].removeAttribute(name);}}}clean(document);new MutationObserver(function(m){for(var i=0;i<m.length;i++){var t=m[i].target;if(t&&t.removeAttribute&&m[i].attributeName){t.removeAttribute(m[i].attributeName);}}}).observe(document.documentElement,{attributes:true,subtree:true,attributeFilter:attrs});}catch(e){}})();`,
+            }}
+          />
+        ) : null}
       </head>
       <body className="flex min-h-dvh flex-col" suppressHydrationWarning>
         <ServiceWorkerRegister />
