@@ -103,12 +103,20 @@ REVOKE EXECUTE ON FUNCTION
   public.fn_pedido_detalles_recalc_order(),
   public.fn_pedidos_role_guard(),
   public.fn_pedidos_server_totals(),
-  public.handle_new_auth_user(),
   public.trg_set_updated_at(),
   public.trg_guard_pedido_prize_columns(),
   public.trg_guard_cliente_concesion_column(),
   public.trg_sync_prize_stock_on_redemption()
 FROM PUBLIC, anon, authenticated;
+
+-- Guarded revoke for handle_new_auth_user() which is created in migration 0013
+DO $$
+BEGIN
+  IF to_regprocedure('public.handle_new_auth_user()') IS NOT NULL THEN
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION public.handle_new_auth_user() FROM PUBLIC, anon, authenticated';
+  END IF;
+END
+$$;
 
 -- ============================================================================
 -- 3. CONSOLIDATE RLS POLICIES & OPTIMIZE INITPLAN CALLS
