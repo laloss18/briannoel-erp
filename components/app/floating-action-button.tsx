@@ -302,6 +302,16 @@ export function FloatingActionButton() {
         href: "/clientes/nuevo",
       },
       {
+        id: "traspasar-cartera",
+        label: "Traspasar Cartera",
+        description: "Reasignar clientes a otro supervisor",
+        icon: ArrowLeftRight,
+        colorClass: "bg-info-soft text-info",
+        eventName: "fab-clientes-action",
+        eventDetail: { action: "traspasar-cartera" },
+        allowedRoles: ["owner", "admin"],
+      },
+      {
         id: "zonas",
         label: "Zonas y Territorios",
         description: "Ver o gestionar zonas comerciales",

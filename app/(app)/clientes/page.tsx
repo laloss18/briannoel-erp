@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowRightLeft, MapPin, Plus, Users } from "lucide-react";
@@ -65,6 +65,17 @@ export default function ClientesPage() {
   const { viewMode, effectiveMode, setViewMode } = useResponsiveViewMode("cards");
   const { formatRef } = useCurrencyRef();
   const [transferModalOpen, setTransferModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handleFabAction = (event: Event) => {
+      const detail = (event as CustomEvent<{ action?: string }>).detail;
+      if (detail?.action === "traspasar-cartera") {
+        setTransferModalOpen(true);
+      }
+    };
+    window.addEventListener("fab-clientes-action", handleFabAction);
+    return () => window.removeEventListener("fab-clientes-action", handleFabAction);
+  }, []);
   const {
     user,
     router,
