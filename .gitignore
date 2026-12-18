@@ -40,7 +40,14 @@ yarn-error.log*
 .env.production
 .env.development
 .env.test
+.env.perf
+.env.perf.example
 !.env.example
+
+# Local-only performance benchmark tooling & reports
+/scripts/perf/
+/tests/unit/perf-generator.test.ts
+/perf-reports/
 
 # Vercel
 .vercel
@@ -59,7 +66,7 @@ __pycache__/
 .venv/
 venv/
 
-# Agent & AI IDE temporary folders and scratch files
+# Agent, AI IDE, skills & local-only internal docs
 .superpowers/
 .opencode/
 .claude/
@@ -68,11 +75,13 @@ venv/
 .windsurf/
 .cline/
 .roo/
-.antigravity/*
-!.antigravity/rules.md
-.agents/.cache/
-.agents/temp/
-.agents/sessions/
+.antigravity/
+.agents/
+skills-lock.json
+AGENTS.md
+DESIGN.md
+/docs/*
+!/docs/ops/
 *.agent.log
 
 # Temporary screenshots & debug outputs
