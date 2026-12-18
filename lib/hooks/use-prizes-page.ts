@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { getDataProvider } from "@/lib/data";
 import { buildAppConfig } from "@/lib/domain/config";
 import {
@@ -57,6 +57,7 @@ export function usePrizesPage(initialUser?: Profile | null) {
   const [storedCategories, setStoredCategories] = useState<string[]>(DEFAULT_PRIZE_CATEGORIES);
   const [activeTab, setActiveTab] = useState<PrizesTab>("catalogo");
   const [searchText, setSearchText] = useState("");
+  const deferredSearchText = useDeferredValue(searchText);
 
   // Create / Edit Prize modal
   const [prizeModalOpen, setPrizeModalOpen] = useState(false);
@@ -174,7 +175,7 @@ export function usePrizesPage(initialUser?: Profile | null) {
   }, [storedCategories, prizes]);
 
   const filteredPrizes = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
+    const q = deferredSearchText.trim().toLowerCase();
     if (!q) return prizes;
     return prizes.filter(
       (p) =>
@@ -182,7 +183,7 @@ export function usePrizesPage(initialUser?: Profile | null) {
         p.categoria.toLowerCase().includes(q) ||
         (p.descripcion ?? "").toLowerCase().includes(q),
     );
-  }, [prizes, searchText]);
+  }, [prizes, deferredSearchText]);
 
   const stats = useMemo(() => {
     const activePrizes = prizes.filter((p) => p.activo).length;

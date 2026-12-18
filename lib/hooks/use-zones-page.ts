@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { getDataProvider } from "@/lib/data";
 import { useSession } from "@/lib/session/session-provider";
 import type { Customer, Estado, Municipio, Order, Profile, Zona } from "@/types";
@@ -79,6 +79,7 @@ export function useZonesPage(initialUser?: Profile | null): UseZonesPageReturn {
   const [loading, setLoading] = useState(true);
 
   const [searchText, setSearchText] = useState("");
+  const deferredSearchText = useDeferredValue(searchText);
   const [stateFilter, setStateFilter] = useState("");
   const [sortBy, setSortBy] = useState<ZoneSortOption>("name-asc");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -226,8 +227,8 @@ export function useZonesPage(initialUser?: Profile | null): UseZonesPageReturn {
         const m = municipalitiesMap.get(z.municipio_id);
         if (!m || m.estado_id !== stateFilter) return false;
       }
-      if (searchText.trim()) {
-        const q = searchText.trim().toLowerCase();
+      if (deferredSearchText.trim()) {
+        const q = deferredSearchText.trim().toLowerCase();
         const matchesName = z.nombre.toLowerCase().includes(q);
         const m = z.municipio_id ? municipalitiesMap.get(z.municipio_id) : null;
         const matchesMun = m ? m.nombre.toLowerCase().includes(q) : false;
@@ -237,7 +238,7 @@ export function useZonesPage(initialUser?: Profile | null): UseZonesPageReturn {
       }
       return true;
     });
-  }, [zones, stateFilter, searchText, municipalitiesMap, statesMap]);
+  }, [zones, stateFilter, deferredSearchText, municipalitiesMap, statesMap]);
 
   const sortedAndFilteredZones = useMemo(() => {
     return [...filteredZones].sort((a, b) => {

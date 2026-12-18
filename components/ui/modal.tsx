@@ -1,12 +1,27 @@
 "use client";
 
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useBodyScrollLock } from "@/lib/hooks/use-body-scroll-lock";
 import { cn } from "@/lib/utils/cn";
 
 const emptySubscribe = () => () => {};
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => !el.hasAttribute("inert") && el.getAttribute("aria-hidden") !== "true",
+  );
+}
 
 export interface ModalProps {
   open: boolean;
@@ -18,6 +33,7 @@ export interface ModalProps {
 
 export function Modal({ open, title, onClose, children, className }: ModalProps) {
   useBodyScrollLock(open);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -26,14 +42,54 @@ export function Modal({ open, title, onClose, children, className }: ModalProps)
 
   useEffect(() => {
     if (!open) return;
+
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const dialogEl = dialogRef.current;
+    if (dialogEl) {
+      const focusables = getFocusableElements(dialogEl);
+      const firstTarget = focusables[0] ?? dialogEl;
+      firstTarget.focus({ preventScroll: true });
+    }
+
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
+        return;
+      }
+
+      if (event.key === "Tab" && dialogRef.current) {
+        const focusables = getFocusableElements(dialogRef.current);
+        if (focusables.length === 0) {
+          event.preventDefault();
+          dialogRef.current.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (event.shiftKey) {
+          if (!active || active === first || !dialogRef.current.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !dialogRef.current.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     }
+
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      if (previouslyFocused && document.contains(previouslyFocused)) {
+        previouslyFocused.focus({ preventScroll: true });
+      }
+    };
   }, [open, onClose]);
 
   if (!open || !mounted) return null;
@@ -53,8 +109,10 @@ export function Modal({ open, title, onClose, children, className }: ModalProps)
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className={cn(
-          "flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-[var(--radius-sheet)] bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-float sm:rounded-[var(--radius-sheet)] sm:pb-4 animate-in slide-in-from-bottom-4 duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
+          "flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-[var(--radius-sheet)] bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-float outline-none sm:rounded-[var(--radius-sheet)] sm:pb-4 animate-in slide-in-from-bottom-4 duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
           className,
         )}
         onClick={(e) => e.stopPropagation()}

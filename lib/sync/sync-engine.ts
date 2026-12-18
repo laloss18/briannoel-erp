@@ -7,7 +7,9 @@ import {
   listPending,
   listSynced,
   putSynced,
+  putSyncedBatch,
   removeSynced,
+  removeSyncedBatch,
   setMeta,
 } from "@/lib/data/offline/db";
 import { dataCache } from "@/lib/data/cache";
@@ -16,7 +18,7 @@ import { flushPendingBlobs } from "@/lib/storage/evidencias";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseMode } from "@/lib/supabase/config";
 import { retryWithBackoff } from "@/lib/utils/retry";
-import type { AccountPayable, Order, OrderItem } from "@/types";
+import type { AccountPayable, Order, OrderItem, Role } from "@/types";
 import {
   ENTITY_TABLE_MAP,
   extractRowVersion,
@@ -25,6 +27,7 @@ import {
   isVersionedEntity,
   toPostgresRow,
 } from "./mappers";
+import { getSelectColumns } from "./select-columns";
 
 export interface SyncConflictInfo {
   entidad: MutationEntity;
@@ -88,6 +91,117 @@ const RECONCILE_ENTITIES: readonly MutationEntity[] = [
   "arqueo_almacen",
 ] as const;
 const LAST_SYNC_META_KEY = "lastSyncAt";
+
+const CORE_SYNC_ENTITIES = new Set<MutationEntity>([
+  "perfil",
+  "estado",
+  "municipio",
+  "zona",
+  "producto",
+  "cliente",
+  "pedido",
+  "pedido_detalle",
+  "cobro",
+  "tasa",
+  "configuracion",
+]);
+
+const ROLE_SYNC_ENTITIES: Record<Role, readonly MutationEntity[]> = {
+  promotor: [
+    "perfil",
+    "estado",
+    "municipio",
+    "zona",
+    "producto",
+    "premio",
+    "cliente",
+    "pedido",
+    "pedido_detalle",
+    "tasa",
+    "configuracion",
+  ],
+  cobrador: [
+    "perfil",
+    "estado",
+    "municipio",
+    "zona",
+    "producto",
+    "cliente",
+    "pedido",
+    "pedido_detalle",
+    "cobro",
+    "devolucion",
+    "visita",
+    "tasa",
+    "configuracion",
+  ],
+  almacen: [
+    "perfil",
+    "estado",
+    "municipio",
+    "zona",
+    "producto",
+    "premio",
+    "premio_stock",
+    "canje_premio",
+    "stock",
+    "arqueo_almacen",
+    "pedido",
+    "pedido_detalle",
+    "devolucion",
+    "tasa",
+    "configuracion",
+  ],
+  supervisor: [
+    "perfil",
+    "estado",
+    "municipio",
+    "zona",
+    "producto",
+    "premio",
+    "cliente",
+    "pedido",
+    "pedido_detalle",
+    "cobro",
+    "devolucion",
+    "canje_premio",
+    "stock",
+    "visita",
+    "caja_cuenta",
+    "categoria_flujo",
+    "flujo_caja",
+    "tasa",
+    "configuracion",
+  ],
+  admin: TOPOLOGICAL_ENTITY_ORDER.filter((e) => e !== "pedido_historial"),
+  owner: TOPOLOGICAL_ENTITY_ORDER.filter((e) => e !== "pedido_historial"),
+};
+
+function getSyncEntitiesForRole(role: Role | null): readonly MutationEntity[] {
+  if (role && role in ROLE_SYNC_ENTITIES) {
+    return ROLE_SYNC_ENTITIES[role];
+  }
+  return TOPOLOGICAL_ENTITY_ORDER.filter((e) => e !== "pedido_historial");
+}
+
+async function resolveCurrentUserRole(
+  supabase: ReturnType<typeof createSupabaseBrowserClient>,
+  userId: string,
+): Promise<Role | null> {
+  try {
+    const localProfile = await getSynced<{ role?: Role }>("perfil", userId);
+    if (localProfile?.role) return localProfile.role;
+    const { data } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", userId)
+      .maybeSingle();
+    const role = (data as { role?: Role } | null)?.role ?? null;
+    return role;
+  } catch {
+    return null;
+  }
+}
 
 const ENTITY_CACHE_KEYS: Record<MutationEntity, string[]> = {
   perfil: ["profiles"],
@@ -168,7 +282,22 @@ function extractMissingSchemaColumn(error: unknown): string | null {
   return match ? match[1] : null;
 }
 
+export function isOverdueBalanceBlockedError(error: unknown): boolean {
+  if (!error) return false;
+  if (typeof error === "string") return error.includes("OVERDUE_BALANCE_BLOCKED");
+  if (error instanceof Error) return error.message.includes("OVERDUE_BALANCE_BLOCKED");
+  if (typeof error === "object") {
+    const obj = error as Record<string, unknown>;
+    return (
+      (typeof obj.message === "string" && obj.message.includes("OVERDUE_BALANCE_BLOCKED")) ||
+      (typeof obj.details === "string" && obj.details.includes("OVERDUE_BALANCE_BLOCKED"))
+    );
+  }
+  return false;
+}
+
 function isRetryableError(error: unknown): boolean {
+  if (isOverdueBalanceBlockedError(error)) return false;
   if (!error || typeof error !== "object") return true;
   const pgCode = (error as { code?: string }).code;
   const status = (error as { status?: number }).status;
@@ -201,6 +330,65 @@ function sortMutationsTopologically(mutations: PendingMutation[]): PendingMutati
   });
 }
 
+const SYNC_PAGE_SIZE = 1000;
+export const OPERATIONAL_WINDOW_DAYS = 180;
+
+export function getOperationalWindowCutoffIso(days = OPERATIONAL_WINDOW_DAYS): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString();
+}
+
+function applyOperationalWindowFilter<
+  Q extends {
+    gte?: (col: string, val: string) => Q;
+    or?: (filters: string) => Q;
+  },
+>(entidad: MutationEntity, query: Q, cutoffIso: string): Q {
+  if (entidad === "pedido" && typeof query.or === "function") {
+    return query.or(`fecha_pedido.gte.${cutoffIso},deuda_estado.neq.pagado`);
+  }
+  if (entidad === "cobro" && typeof query.gte === "function") {
+    return query.gte("fecha_cobro", cutoffIso);
+  }
+  if (entidad === "flujo_caja" && typeof query.gte === "function") {
+    return query.gte("fecha", cutoffIso);
+  }
+  return query;
+}
+
+/**
+ * Keyset cursor pagination ordered by `id` ascending.
+ * Uses `.gt("id", lastId)` + `.range(0, SYNC_PAGE_SIZE - 1)` to avoid deep offset scans
+ * while staying compatible with PostgREST and unit test mocks.
+ */
+async function fetchCursorPages<T extends { id?: unknown } = Record<string, unknown>>(
+  buildQuery: (
+    cursorId: string | null,
+    limit: number,
+  ) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+): Promise<{ data: T[] | null; error: unknown }> {
+  const allRows: T[] = [];
+  let cursorId: string | null = null;
+
+  for (;;) {
+    const { data, error } = await buildQuery(cursorId, SYNC_PAGE_SIZE);
+    if (error || !data) {
+      return { data: allRows.length > 0 ? allRows : null, error };
+    }
+    const pageRows = data as T[];
+    allRows.push(...pageRows);
+    if (pageRows.length < SYNC_PAGE_SIZE) {
+      break;
+    }
+    const lastId = pageRows[pageRows.length - 1]?.id;
+    if (typeof lastId !== "string" || lastId === cursorId) {
+      break;
+    }
+    cursorId = lastId;
+  }
+
+  return { data: allRows, error: null };
+}
+
 async function attachOrderItemsToOrdersInSynced(): Promise<void> {
   const [orders, details] = await Promise.all([
     listSynced<Order>("pedido"),
@@ -215,11 +403,13 @@ async function attachOrderItemsToOrdersInSynced(): Promise<void> {
     else itemsByOrder.set(item.pedido_id, [item]);
   }
 
+  const batch: { id: string; data: Order; version: number }[] = [];
   for (const order of orders) {
     const items = itemsByOrder.get(order.id);
     if (!items || items.length === 0) continue;
-    await putSynced("pedido", order.id, { ...order, items }, order.version ?? 1);
+    batch.push({ id: order.id, data: { ...order, items }, version: order.version ?? 1 });
   }
+  await putSyncedBatch("pedido", batch);
 }
 
 class SyncEngine {
@@ -297,12 +487,16 @@ class SyncEngine {
 
     try {
       const pendingMutations = sortMutationsTopologically(await listPending());
+      const skippedMutationIds = new Set<string>();
       let touchedEntities = false;
 
       for (const mutation of pendingMutations) {
+        if (skippedMutationIds.has(mutation.id)) {
+          continue;
+        }
         try {
           const outcome = await retryWithBackoff(
-            () => this.flushSingleMutation(supabase, mutation),
+            () => this.flushSingleMutation(supabase, mutation, skippedMutationIds),
             {
               maxRetries: 3,
               initialDelayMs: 200,
@@ -361,6 +555,7 @@ class SyncEngine {
   private async flushSingleMutation(
     supabase: ReturnType<typeof createSupabaseBrowserClient>,
     mutation: PendingMutation,
+    skippedMutationIds?: Set<string>,
   ): Promise<{ conflict?: SyncConflictInfo }> {
     const table = ENTITY_TABLE_MAP[mutation.entidad];
     const localRecord = await getSynced<Record<string, unknown>>(
@@ -437,7 +632,42 @@ class SyncEngine {
         lastError = res.error;
         break;
       }
-      if (lastError) throw lastError;
+      if (lastError) {
+        if (mutation.entidad === "pedido" && isOverdueBalanceBlockedError(lastError)) {
+          await removeSynced("pedido", mutation.registroId);
+          invalidateCacheForEntity("pedido");
+          await dequeuePending(mutation.id);
+
+          // Also purge any queued/synced child pedido_detalle belonging to this rejected order
+          const remaining = await listPending();
+          for (const pendingItem of remaining) {
+            if (
+              pendingItem.entidad === "pedido_detalle" &&
+              pendingItem.payload &&
+              typeof pendingItem.payload === "object" &&
+              (pendingItem.payload as Record<string, unknown>).pedido_id === mutation.registroId
+            ) {
+              await removeSynced("pedido_detalle", pendingItem.registroId);
+              await dequeuePending(pendingItem.id);
+              skippedMutationIds?.add(pendingItem.id);
+            }
+          }
+          invalidateCacheForEntity("pedido_detalle");
+          dispatchDataUpdated("pedido");
+
+          const conflict: SyncConflictInfo = {
+            entidad: "pedido",
+            registroId: mutation.registroId,
+            versionLocal: mutation.version || 1,
+            versionServidor: mutation.version || 1,
+            mensaje:
+              "Pedido descartado: el cliente tiene deuda vencida. Coordina con tu supervisor o administrador para registrar este pedido.",
+            timestamp: new Date().toISOString(),
+          };
+          return { conflict };
+        }
+        throw lastError;
+      }
 
       const serverRow = data as Record<string, unknown>;
       const mapped = fromPostgresRow<Record<string, unknown>>(mutation.entidad, serverRow);
@@ -503,11 +733,11 @@ class SyncEngine {
       if (mutation.entidad === "pedido_detalle" && typeof serverRow.pedido_id === "string") {
         const { data: parentOrder } = await supabase
           .from("pedidos")
-          .select("*")
+          .select(getSelectColumns("pedido"))
           .eq("id", serverRow.pedido_id)
           .maybeSingle();
         if (parentOrder) {
-          const parentRow = parentOrder as Record<string, unknown>;
+          const parentRow = parentOrder as unknown as Record<string, unknown>;
           const mappedOrder = fromPostgresRow<Record<string, unknown>>("pedido", parentRow);
           const prevOrder = await getSynced<Order>("pedido", serverRow.pedido_id);
           if (prevOrder?.items) {
@@ -530,7 +760,7 @@ class SyncEngine {
     // 0 rows updated -> fetch authoritative server row to detect CAS conflict or deletion
     const { data: serverCheck, error: fetchError } = await supabase
       .from(table)
-      .select("*")
+      .select(getSelectColumns(mutation.entidad))
       .eq("id", mutation.registroId)
       .maybeSingle();
     if (fetchError) throw fetchError;
@@ -543,7 +773,7 @@ class SyncEngine {
       return {};
     }
 
-    const serverRow = serverCheck as Record<string, unknown>;
+    const serverRow = serverCheck as unknown as Record<string, unknown>;
     const serverVersion = extractRowVersion(serverRow, localVersion + 1);
     const mapped = fromPostgresRow<Record<string, unknown>>(mutation.entidad, serverRow);
     if (mutation.entidad === "pedido" && Array.isArray(localRecord?.items)) {
@@ -587,40 +817,76 @@ class SyncEngine {
       pendingByEntity.set(m.entidad, set);
     }
 
-    await Promise.all(
-      TOPOLOGICAL_ENTITY_ORDER.map(async (entidad) => {
-        const table = ENTITY_TABLE_MAP[entidad];
-        let query = supabase.from(table).select("*");
-        if (isSoftDeletableEntity(entidad)) {
-          query = query.is("deleted_at", null);
-        }
-        const { data, error } = await query;
-        if (error || !data) return;
+    const userRole = await resolveCurrentUserRole(supabase, sessionData.session.user.id);
+    const entitiesToSync = getSyncEntitiesForRole(userRole);
+    const coreEntities = entitiesToSync.filter((e) => CORE_SYNC_ENTITIES.has(e));
+    const secondaryEntities = entitiesToSync.filter((e) => !CORE_SYNC_ENTITIES.has(e));
 
-        const pendingIds = pendingByEntity.get(entidad) ?? new Set<string>();
-        const serverIds = new Set<string>();
+    const cutoffIso = getOperationalWindowCutoffIso();
+    const pullEntities = async (entities: readonly MutationEntity[]) => {
+      await Promise.all(
+        entities.map(async (entidad) => {
+          const table = ENTITY_TABLE_MAP[entidad];
+          const softDeletable = isSoftDeletableEntity(entidad);
+          const selectCols = getSelectColumns(entidad);
+          const { data, error } = await fetchCursorPages<Record<string, unknown>>(
+            (cursorId, limit) => {
+              let query = supabase
+                .from(table)
+                .select(selectCols)
+                .order("id", { ascending: true })
+                .range(0, limit - 1);
+              if (softDeletable) {
+                query = query.is("deleted_at", null);
+              }
+              if (cursorId && typeof query.gt === "function") {
+                query = query.gt("id", cursorId);
+              }
+              query = applyOperationalWindowFilter(entidad, query, cutoffIso);
+              return query;
+            },
+          );
+          if (error || !data) return;
 
-        for (const raw of data as Record<string, unknown>[]) {
-          const id = String(raw.id);
-          serverIds.add(id);
-          if (pendingIds.has(id)) continue;
-          const mapped = fromPostgresRow(entidad, raw);
-          await putSynced(entidad, id, mapped, extractRowVersion(raw, 1));
-        }
+          const pendingIds = pendingByEntity.get(entidad) ?? new Set<string>();
+          const serverIds = new Set<string>();
+          const toPut: { id: string; data: unknown; version: number }[] = [];
 
-        const existingLocal = await listSynced<{ id: string }>(entidad);
-        for (const local of existingLocal) {
-          if (!serverIds.has(local.id) && !pendingIds.has(local.id)) {
-            await removeSynced(entidad, local.id);
+          for (const raw of data) {
+            const id = String(raw.id);
+            serverIds.add(id);
+            if (pendingIds.has(id)) continue;
+            const mapped = fromPostgresRow(entidad, raw);
+            toPut.push({ id, data: mapped, version: extractRowVersion(raw, 1) });
           }
-        }
-      }),
-    );
 
+          await putSyncedBatch(entidad, toPut);
+
+          const existingLocal = await listSynced<{ id: string }>(entidad);
+          const toRemove = existingLocal
+            .filter((local) => !serverIds.has(local.id) && !pendingIds.has(local.id))
+            .map((local) => local.id);
+          await removeSyncedBatch(entidad, toRemove);
+        }),
+      );
+    };
+
+    // Phase 1: Pull core UI entities first so /pedidos, /cobros, /clientes open rapidly
+    await pullEntities(coreEntities);
     await attachOrderItemsToOrdersInSynced();
     await setMeta(LAST_SYNC_META_KEY, syncStartedAt);
     dataCache.clear();
     dispatchDataUpdated("all");
+
+    // Phase 2: Pull secondary modules (cashflow, payroll, stock, audits, prizes) in background
+    if (secondaryEntities.length > 0) {
+      void pullEntities(secondaryEntities)
+        .then(() => {
+          dataCache.clear();
+          dispatchDataUpdated("all");
+        })
+        .catch(() => {});
+    }
   }
 
   /**
@@ -650,67 +916,118 @@ class SyncEngine {
       pendingByEntity.set(m.entidad, set);
     }
 
+    const userRole = await resolveCurrentUserRole(supabase, sessionData.session.user.id);
+    const entitiesToSync = getSyncEntitiesForRole(userRole);
+    const reconcileForRole = RECONCILE_ENTITIES.filter((e) => entitiesToSync.includes(e));
+
     let orderOrDetailChanged = false;
     let anyChanged = false;
 
     await Promise.all(
-      TOPOLOGICAL_ENTITY_ORDER.map(async (entidad) => {
+      entitiesToSync.map(async (entidad) => {
         const table = ENTITY_TABLE_MAP[entidad];
-        const { data, error } = await supabase
-          .from(table)
-          .select("*")
-          .gt("updated_at", lastSyncAt);
+        const selectCols = getSelectColumns(entidad);
+        const { data, error } = await fetchCursorPages<Record<string, unknown>>(
+          (cursorId, limit) => {
+            let query = supabase
+              .from(table)
+              .select(selectCols)
+              .gt("updated_at", lastSyncAt)
+              .order("id", { ascending: true })
+              .range(0, limit - 1);
+            if (cursorId && typeof query.gt === "function") {
+              query = query.gt("id", cursorId);
+            }
+            return query;
+          },
+        );
         if (error || !data || data.length === 0) return;
 
         const pendingIds = pendingByEntity.get(entidad) ?? new Set<string>();
+        const toRemove: string[] = [];
+        const toPut: { id: string; data: unknown; version: number }[] = [];
 
-        for (const raw of data as Record<string, unknown>[]) {
+        for (const raw of data) {
           const id = String(raw.id);
           if (pendingIds.has(id)) continue;
 
           if (raw.deleted_at) {
-            await removeSynced(entidad, id);
+            toRemove.push(id);
           } else {
             const mapped = fromPostgresRow<Record<string, unknown>>(entidad, raw);
             if (entidad === "pedido") {
               const prev = await getSynced<Order>("pedido", id);
               if (prev?.items) mapped.items = prev.items;
             }
-            await putSynced(entidad, id, mapped, extractRowVersion(raw, 1));
+            toPut.push({ id, data: mapped, version: extractRowVersion(raw, 1) });
           }
 
-          invalidateCacheForEntity(entidad);
           anyChanged = true;
           if (entidad === "pedido" || entidad === "pedido_detalle") {
             orderOrDetailChanged = true;
           }
         }
-      }),
-    );
 
-    // Lightweight visible-ID reconciliation for RLS-scoped / hard-deleted rows
-    await Promise.all(
-      RECONCILE_ENTITIES.map(async (entidad) => {
-        const table = ENTITY_TABLE_MAP[entidad];
-        const { data, error } = await supabase
-          .from(table)
-          .select("id")
-          .is("deleted_at", null);
-        if (error || !data) return;
-
-        const visibleIds = new Set(data.map((r) => String((r as { id: string }).id)));
-        const pendingIds = pendingByEntity.get(entidad) ?? new Set<string>();
-        const locals = await listSynced<{ id: string }>(entidad);
-
-        for (const local of locals) {
-          if (!visibleIds.has(local.id) && !pendingIds.has(local.id)) {
-            await removeSynced(entidad, local.id);
-            invalidateCacheForEntity(entidad);
-            anyChanged = true;
-          }
+        if (toRemove.length > 0) await removeSyncedBatch(entidad, toRemove);
+        if (toPut.length > 0) await putSyncedBatch(entidad, toPut);
+        if (toRemove.length > 0 || toPut.length > 0) {
+          invalidateCacheForEntity(entidad);
         }
       }),
     );
+
+    // Paginated visible-ID reconciliation for role-scoped operational entities only
+    // (never touches historial_consultado).
+    const cutoffIso = getOperationalWindowCutoffIso();
+    let needsFullHeal = false;
+    await Promise.all(
+      reconcileForRole.map(async (entidad) => {
+        const table = ENTITY_TABLE_MAP[entidad];
+        const { data, error } = await fetchCursorPages<{ id: string }>((cursorId, limit) => {
+          let query = supabase
+            .from(table)
+            .select("id")
+            .is("deleted_at", null)
+            .order("id", { ascending: true })
+            .range(0, limit - 1);
+          if (cursorId && typeof query.gt === "function") {
+            query = query.gt("id", cursorId);
+          }
+          query = applyOperationalWindowFilter(entidad, query, cutoffIso);
+          return query;
+        });
+        if (error || !data) return;
+
+        const visibleIds = new Set(data.map((r) => String(r.id)));
+        const pendingIds = pendingByEntity.get(entidad) ?? new Set<string>();
+        const locals = await listSynced<{ id: string }>(entidad);
+        const localIds = new Set(locals.map((l) => l.id));
+
+        for (const serverId of visibleIds) {
+          if (!localIds.has(serverId)) {
+            needsFullHeal = true;
+            break;
+          }
+        }
+
+        const toRemove = locals
+          .filter((local) => !visibleIds.has(local.id) && !pendingIds.has(local.id))
+          .map((local) => local.id);
+
+        if (toRemove.length > 0) {
+          await removeSyncedBatch(entidad, toRemove);
+          invalidateCacheForEntity(entidad);
+          anyChanged = true;
+        }
+      }),
+    );
+
+    // Self-heal when the server has visible rows missing from local IndexedDB
+    // (e.g., role/assignment changes or historical bulk loads with updated_at <= lastSyncAt)
+    if (needsFullHeal) {
+      await this.pullAll();
+      return;
+    }
 
     if (orderOrDetailChanged) {
       await attachOrderItemsToOrdersInSynced();
@@ -734,11 +1051,24 @@ class SyncEngine {
     if (!sessionData.session) return;
 
     const table = ENTITY_TABLE_MAP[entidad];
-    let query = supabase.from(table).select("*");
-    if (isSoftDeletableEntity(entidad)) {
-      query = query.is("deleted_at", null);
-    }
-    const { data, error } = await query;
+    const softDeletable = isSoftDeletableEntity(entidad);
+    const selectCols = getSelectColumns(entidad);
+    const cutoffIso = getOperationalWindowCutoffIso();
+    const { data, error } = await fetchCursorPages<Record<string, unknown>>((cursorId, limit) => {
+      let query = supabase
+        .from(table)
+        .select(selectCols)
+        .order("id", { ascending: true })
+        .range(0, limit - 1);
+      if (softDeletable) {
+        query = query.is("deleted_at", null);
+      }
+      if (cursorId && typeof query.gt === "function") {
+        query = query.gt("id", cursorId);
+      }
+      query = applyOperationalWindowFilter(entidad, query, cutoffIso);
+      return query;
+    });
     if (error || !data) return;
 
     const pendingList = await listPending();
@@ -746,8 +1076,9 @@ class SyncEngine {
       pendingList.filter((m) => m.entidad === entidad).map((m) => m.registroId),
     );
     const serverIds = new Set<string>();
+    const toPut: { id: string; data: unknown; version: number }[] = [];
 
-    for (const raw of data as Record<string, unknown>[]) {
+    for (const raw of data) {
       const id = String(raw.id);
       serverIds.add(id);
       if (pendingIds.has(id)) continue;
@@ -756,15 +1087,16 @@ class SyncEngine {
         const prev = await getSynced<Order>("pedido", id);
         if (prev?.items) mapped.items = prev.items;
       }
-      await putSynced(entidad, id, mapped, extractRowVersion(raw, 1));
+      toPut.push({ id, data: mapped, version: extractRowVersion(raw, 1) });
     }
 
+    await putSyncedBatch(entidad, toPut);
+
     const existingLocal = await listSynced<{ id: string }>(entidad);
-    for (const local of existingLocal) {
-      if (!serverIds.has(local.id) && !pendingIds.has(local.id)) {
-        await removeSynced(entidad, local.id);
-      }
-    }
+    const toRemove = existingLocal
+      .filter((local) => !serverIds.has(local.id) && !pendingIds.has(local.id))
+      .map((local) => local.id);
+    await removeSyncedBatch(entidad, toRemove);
 
     if (entidad === "pedido" || entidad === "pedido_detalle") {
       await attachOrderItemsToOrdersInSynced();

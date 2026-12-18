@@ -102,6 +102,8 @@ export function PhotoThumbnail({
         <img
           src={previewUrl}
           alt={alt}
+          width={48}
+          height={48}
           loading="lazy"
           decoding="async"
           onError={() => setLoadFailedSource(path)}

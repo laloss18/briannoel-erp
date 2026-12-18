@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { getDataProvider } from "@/lib/data";
 import { useSession } from "@/lib/session/session-provider";
 import { hasAtMostDecimals, roundUnitPrice, type Product, type Profile } from "@/types";
@@ -81,6 +81,7 @@ export function useProductsPage(initialUser?: Profile | null): UseProductsPageRe
   const [error, setError] = useState<string | null>(null);
 
   const [searchText, setSearchText] = useState("");
+  const deferredSearchText = useDeferredValue(searchText);
   const [statusFilter, setStatusFilter] = useState<ProductStatusFilter>("todos");
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -160,15 +161,15 @@ export function useProductsPage(initialUser?: Profile | null): UseProductsPageRe
     return products.filter((p) => {
       if (statusFilter === "activos" && !p.activo) return false;
       if (statusFilter === "inactivos" && p.activo) return false;
-      if (searchText.trim()) {
-        const q = searchText.trim().toLowerCase();
+      if (deferredSearchText.trim()) {
+        const q = deferredSearchText.trim().toLowerCase();
         const matchesName = p.nombre.toLowerCase().includes(q);
         const matchesSku = p.sku.toLowerCase().includes(q);
         if (!matchesName && !matchesSku) return false;
       }
       return true;
     });
-  }, [products, searchText, statusFilter]);
+  }, [products, deferredSearchText, statusFilter]);
 
   const activeFiltersCount = (statusFilter !== "todos" ? 1 : 0) + (searchText.trim() ? 1 : 0);
 

@@ -22,6 +22,7 @@ import {
   summarizePendingCommitments,
 } from "@/lib/domain/cashflow";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
+import { useProgressiveList } from "@/lib/hooks/use-progressive-list";
 import { formatDate } from "@/lib/utils/format";
 import type {
   AccountPayable,
@@ -94,6 +95,14 @@ export function MovementList({
     if (activeTab === "transferencias") return m.tipo === "transferencia";
     return true;
   });
+
+  const {
+    visibleItems: visibleMovements,
+    hasMore: hasMoreMovements,
+    remainingCount: remainingMovementsCount,
+    loadMore: loadMoreMovements,
+    sentinelRef: movementSentinelRef,
+  } = useProgressiveList(filteredMovements, 30);
 
   const expensesCount = movements.filter((m) => m.tipo === "egreso").length;
   const incomeCount = movements.filter((m) => m.tipo === "ingreso").length;
@@ -241,10 +250,11 @@ export function MovementList({
           </p>
         </Card>
       ) : effectiveMode === "table" ? (
-        <DataLedgerTable<CashFlowMovement>
-          ariaLabel="Tabla de movimientos de caja"
-          rows={filteredMovements}
-          getRowKey={(m) => m.id}
+        <div className="flex flex-col gap-2">
+          <DataLedgerTable<CashFlowMovement>
+            ariaLabel="Tabla de movimientos de caja"
+            rows={visibleMovements}
+            getRowKey={(m) => m.id}
           onRowClick={(m) => setSelectedMovement(m)}
           columns={[
             {
@@ -323,10 +333,24 @@ export function MovementList({
               ),
             },
           ]}
-        />
+          />
+          {hasMoreMovements ? (
+            <div ref={movementSentinelRef} className="flex justify-center pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={loadMoreMovements}
+                className="min-h-[44px]"
+              >
+                Mostrar más ({remainingMovementsCount} restantes)
+              </Button>
+            </div>
+          ) : null}
+        </div>
       ) : (
         <div className="flex flex-col gap-4">
-          {groupMovementsByDate(filteredMovements).map((group) => (
+          {groupMovementsByDate(visibleMovements).map((group) => (
             <section key={group.dateKey} className="flex flex-col gap-2" aria-label={`Movimientos de ${group.label}`}>
               <div className="flex items-center justify-between px-1">
                 <span className="text-xs font-bold uppercase tracking-wider text-muted">
@@ -365,6 +389,19 @@ export function MovementList({
               </div>
             </section>
           ))}
+          {hasMoreMovements ? (
+            <div ref={movementSentinelRef} className="flex justify-center pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={loadMoreMovements}
+                className="min-h-[44px]"
+              >
+                Mostrar más ({remainingMovementsCount} restantes)
+              </Button>
+            </div>
+          ) : null}
         </div>
       )}
 

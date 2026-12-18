@@ -394,17 +394,36 @@ export class SupabaseOfflineProvider implements DataProvider, SupabaseProviderHo
       try {
         await this.loadAllFromIndexedDb();
 
+        const lastSync = await getMeta<string>("lastSyncAt");
+        const hasWarmLocalData = Boolean(lastSync) && this.profiles.length > 0;
+
+        if (hasWarmLocalData) {
+          // Non-blocking SWR startup: unblock UI immediately with local IndexedDB data
+          // and run delta sync in the background.
+          this.initialized = true;
+          dataCache.clear();
+          if (typeof navigator === "undefined" || navigator.onLine) {
+            void (async () => {
+              try {
+                const supabase = createSupabaseBrowserClient();
+                const { data } = await supabase.auth.getSession();
+                if (data.session) {
+                  await syncEngine.pullDelta();
+                }
+              } catch (err) {
+                console.warn("[SupabaseOfflineProvider] Background delta sync skipped:", err);
+              }
+            })();
+          }
+          return;
+        }
+
         if (typeof navigator === "undefined" || navigator.onLine) {
           try {
             const supabase = createSupabaseBrowserClient();
             const { data } = await supabase.auth.getSession();
             if (data.session) {
-              const lastSync = await getMeta<string>("lastSyncAt");
-              if (!lastSync || this.profiles.length === 0) {
-                await syncEngine.pullAll();
-              } else {
-                await syncEngine.pullDelta();
-              }
+              await syncEngine.pullAll();
               await this.loadAllFromIndexedDb();
             }
           } catch (err) {

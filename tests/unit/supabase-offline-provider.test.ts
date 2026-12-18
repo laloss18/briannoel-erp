@@ -169,6 +169,40 @@ describe("SupabaseOfflineProvider & SyncEngine (Supabase mode mocked offline)", 
                   ],
                   error: null,
                 }),
+                order: () => ({
+                  range: () => ({
+                    is: async () => ({
+                      data: [
+                        {
+                          id: "ped-cas-1",
+                          cliente_id: "cli-top-1",
+                          producto: "Galletas Trigo de Oro 90g",
+                          cantidad: 10,
+                          tipo_venta: "credito",
+                          precio_unitario_usd: 2,
+                          subtotal_usd: 20,
+                          descuento_usd: 0,
+                          iva_pct: 16,
+                          iva_usd: 0,
+                          recargo_mora_usd: 0,
+                          monto_total_usd: 20,
+                          monto_pagado_usd: 0,
+                          estado: "evaluado",
+                          deuda_estado: "pendiente",
+                          promotor_id: "user-owner",
+                          tasa_bcv: 42.5,
+                          dias_credito: 15,
+                          fecha_vencimiento: "2026-12-18",
+                          fecha_pedido: "2026-12-03T09:00:00Z",
+                          version: 4,
+                          created_at: "2026-12-03T09:00:00Z",
+                          updated_at: "2026-12-03T11:00:00Z",
+                        },
+                      ],
+                      error: null,
+                    }),
+                  }),
+                }),
               };
             }),
           };
@@ -177,6 +211,11 @@ describe("SupabaseOfflineProvider & SyncEngine (Supabase mode mocked offline)", 
         return {
           select: vi.fn(() => ({
             is: async () => ({ data: [], error: null }),
+            order: () => ({
+              range: () => ({
+                is: async () => ({ data: [], error: null }),
+              }),
+            }),
           })),
         };
       }),

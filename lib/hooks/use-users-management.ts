@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { showToast } from "@/components/ui/toast";
 import { getDataProvider } from "@/lib/data";
@@ -63,6 +63,7 @@ export function useUsersManagement() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [searchText, setSearchText] = useState("");
+  const deferredSearchText = useDeferredValue(searchText);
   const [statusFilter, setStatusFilter] = useState<UserStatusFilter>(() =>
     parseInitialStatusFilter(searchParams.get("estado")),
   );
@@ -188,7 +189,7 @@ export function useUsersManagement() {
   );
 
   const filteredUsers = useMemo(() => {
-    const query = searchText.trim().toLowerCase();
+    const query = deferredSearchText.trim().toLowerCase();
     return users.filter((profile) => {
       const regStatus = getRegistrationStatus(profile);
       const isActive = profile.activo !== false;
@@ -208,7 +209,7 @@ export function useUsersManagement() {
         roleLabel.includes(query)
       );
     });
-  }, [users, searchText, statusFilter, roleFilter]);
+  }, [users, deferredSearchText, statusFilter, roleFilter]);
 
   function openCreateDrawer() {
     setEditingUser(null);

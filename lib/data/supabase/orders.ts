@@ -1,11 +1,13 @@
 import { buildAppConfig } from "@/lib/domain/config";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { fromPostgresRow } from "@/lib/sync/mappers";
 import type { Pedido, PedidoHistorial } from "@/types";
+import { dataCache } from "../cache";
 import {
   cambiarEstadoPedidoInState,
   cerrarPedidoManualInState,
   createPedidoInState,
   deletePedidoInState,
-  listPedidosInState,
   updatePedidoInState,
 } from "../mock/orders";
 import type {
@@ -17,7 +19,11 @@ import type { SupabaseProviderHost } from "./types";
 
 export async function listOrdersOp(host: SupabaseProviderHost): Promise<Pedido[]> {
   await host.ensureInitialized();
-  return listPedidosInState(host);
+  // In Supabase mode, PostgreSQL triggers are server-authority for totals/mora/debt;
+  // avoid running the mock O(N) full-recalculation sweep across 10k+ orders on every view load.
+  return dataCache.fetchOr("pedidos", async () =>
+    host.pedidos.filter((p) => p.deleted_at === null),
+  );
 }
 
 export async function createOrderOp(
@@ -178,6 +184,30 @@ export async function listOrderHistoryOp(
   pedidoId?: string,
 ): Promise<PedidoHistorial[]> {
   await host.ensureInitialized();
-  const all = [...host.historial];
-  return pedidoId ? all.filter((h) => h.pedido_id === pedidoId) : all;
+  if (pedidoId) {
+    const local = host.historial.filter((h) => h.pedido_id === pedidoId);
+    if (local.length > 0) return local;
+    // Lazy-load order history on demand from Supabase (avoids pulling 25k+ rows at startup)
+    if (typeof navigator === "undefined" || navigator.onLine) {
+      try {
+        const supabase = createSupabaseBrowserClient();
+        const { data, error } = await supabase
+          .from("pedidos_historial")
+          .select("*")
+          .eq("pedido_id", pedidoId)
+          .order("created_at", { ascending: true });
+        if (!error && data && data.length > 0) {
+          const mapped = (data as Record<string, unknown>[]).map((row) =>
+            fromPostgresRow<PedidoHistorial>("pedido_historial", row),
+          );
+          host.historial.push(...mapped);
+          return mapped;
+        }
+      } catch {
+        // Offline or network error: return local entries
+      }
+    }
+    return local;
+  }
+  return [...host.historial];
 }

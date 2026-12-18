@@ -7,6 +7,10 @@ interface MetaRecord {
   updated_at: string;
 }
 
+export interface HistoricalRecord<T = unknown> extends SyncedRecord<T> {
+  cached_at: string;
+}
+
 interface BriannoelDB extends DBSchema {
   synced: {
     key: string;
@@ -14,6 +18,15 @@ interface BriannoelDB extends DBSchema {
     indexes: {
       by_entidad: string;
       by_id: string;
+    };
+  };
+  historial_consultado: {
+    key: string;
+    value: HistoricalRecord;
+    indexes: {
+      by_entidad: string;
+      by_id: string;
+      by_cached_at: string;
     };
   };
   pending: {
@@ -35,7 +48,7 @@ interface BriannoelDB extends DBSchema {
 }
 
 const DB_NAME = "briannoel-erp-v1";
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 let dbPromise: Promise<IDBPDatabase<BriannoelDB>> | null = null;
 
@@ -51,6 +64,13 @@ export function getOfflineDB(): Promise<IDBPDatabase<BriannoelDB>> {
           const syncedStore = db.createObjectStore("synced", { keyPath: "key" });
           syncedStore.createIndex("by_entidad", "entidad");
           syncedStore.createIndex("by_id", "id");
+        }
+
+        if (!db.objectStoreNames.contains("historial_consultado")) {
+          const histStore = db.createObjectStore("historial_consultado", { keyPath: "key" });
+          histStore.createIndex("by_entidad", "entidad");
+          histStore.createIndex("by_id", "id");
+          histStore.createIndex("by_cached_at", "cached_at");
         }
 
         if (!db.objectStoreNames.contains("pending")) {
@@ -95,6 +115,43 @@ export async function putSynced<T = unknown>(
   await db.put("synced", record);
 }
 
+export async function putSyncedBatch<T = unknown>(
+  entidad: MutationEntity,
+  items: { id: string; data: T; version?: number }[],
+): Promise<void> {
+  if (items.length === 0) return;
+  const db = await getOfflineDB();
+  const now = new Date().toISOString();
+  const tx = db.transaction("synced", "readwrite");
+  const store = tx.objectStore("synced");
+  for (const item of items) {
+    const record: SyncedRecord<T> = {
+      key: buildKey(entidad, item.id),
+      entidad,
+      id: item.id,
+      data: item.data,
+      version: item.version ?? 1,
+      updated_at: now,
+    };
+    void store.put(record);
+  }
+  await tx.done;
+}
+
+export async function removeSyncedBatch(
+  entidad: MutationEntity,
+  ids: readonly string[],
+): Promise<void> {
+  if (ids.length === 0) return;
+  const db = await getOfflineDB();
+  const tx = db.transaction("synced", "readwrite");
+  const store = tx.objectStore("synced");
+  for (const id of ids) {
+    void store.delete(buildKey(entidad, id));
+  }
+  await tx.done;
+}
+
 export async function getSynced<T = unknown>(
   entidad: MutationEntity,
   id: string,
@@ -110,6 +167,56 @@ export async function listSynced<T = unknown>(entidad: MutationEntity): Promise<
   const index = tx.store.index("by_entidad");
   const records = await index.getAll(entidad);
   return records.map((r) => r.data as T);
+}
+
+export async function putHistoricalBatch<T = unknown>(
+  entidad: MutationEntity,
+  items: { id: string; data: T; version?: number }[],
+): Promise<void> {
+  if (items.length === 0) return;
+  const db = await getOfflineDB();
+  const now = new Date().toISOString();
+  const tx = db.transaction("historial_consultado", "readwrite");
+  const store = tx.objectStore("historial_consultado");
+  for (const item of items) {
+    const record: HistoricalRecord<T> = {
+      key: buildKey(entidad, item.id),
+      entidad,
+      id: item.id,
+      data: item.data,
+      version: item.version ?? 1,
+      updated_at: now,
+      cached_at: now,
+    };
+    void store.put(record);
+  }
+  await tx.done;
+}
+
+export async function listHistorical<T = unknown>(entidad: MutationEntity): Promise<T[]> {
+  const db = await getOfflineDB();
+  const tx = db.transaction("historial_consultado", "readonly");
+  const index = tx.store.index("by_entidad");
+  const records = await index.getAll(entidad);
+  return records.map((r) => r.data as T);
+}
+
+export async function clearHistoricalData(): Promise<void> {
+  const db = await getOfflineDB();
+  await db.clear("historial_consultado");
+}
+
+export async function pruneExpiredHistorical(maxAgeDays = 30): Promise<number> {
+  const db = await getOfflineDB();
+  const cutoffIso = new Date(Date.now() - maxAgeDays * 86_400_000).toISOString();
+  const tx = db.transaction("historial_consultado", "readwrite");
+  const index = tx.store.index("by_cached_at");
+  const expiredKeys = await index.getAllKeys(IDBKeyRange.upperBound(cutoffIso, true));
+  for (const key of expiredKeys) {
+    void tx.store.delete(key);
+  }
+  await tx.done;
+  return expiredKeys.length;
 }
 
 export async function removeSynced(entidad: MutationEntity, id: string): Promise<void> {
@@ -284,9 +391,13 @@ export async function seedIfEmpty(seedData: SeedCollections): Promise<boolean> {
 
 export async function clearAllOfflineData(): Promise<void> {
   const db = await getOfflineDB();
-  const tx = db.transaction(["synced", "pending", "blobs", "meta"], "readwrite");
+  const tx = db.transaction(
+    ["synced", "historial_consultado", "pending", "blobs", "meta"],
+    "readwrite",
+  );
   await Promise.all([
     tx.objectStore("synced").clear(),
+    tx.objectStore("historial_consultado").clear(),
     tx.objectStore("pending").clear(),
     tx.objectStore("blobs").clear(),
     tx.objectStore("meta").clear(),
