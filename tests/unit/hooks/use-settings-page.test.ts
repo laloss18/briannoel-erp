@@ -49,12 +49,10 @@ describe("useSettingsPage", () => {
       expect(result.current.loading).toBe(false);
     });
 
-    expect(result.current.canManageUsers).toBe(true);
     expect(result.current.canManageConfig).toBe(true);
     expect(result.current.name).toBeTruthy();
     expect(result.current.email).toBeTruthy();
     expect(result.current.closeThreshold).toBeDefined();
-    expect(result.current.profiles).not.toBeNull();
   });
 
   it("limits permissions for promotor role", async () => {
@@ -76,7 +74,6 @@ describe("useSettingsPage", () => {
       expect(result.current.loading).toBe(false);
     });
 
-    expect(result.current.canManageUsers).toBe(false);
     expect(result.current.canManageConfig).toBe(false);
   });
 
@@ -141,33 +138,5 @@ describe("useSettingsPage", () => {
 
     expect(ok).toBe(true);
     expect(result.current.thresholdMessage).toContain("exitosamente");
-  });
-
-  it("handles team user creation modal and validations", async () => {
-    const { result } = renderHook(() => useSettingsPage());
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    act(() => {
-      result.current.openCreateUserModal();
-    });
-
-    expect(result.current.userModalOpen).toBe(true);
-
-    let created: unknown;
-    await act(async () => {
-      created = await result.current.handleCreateUser();
-    });
-
-    expect(created).toBeNull();
-    expect(result.current.userError).toBe("Escribe el nombre.");
-
-    act(() => {
-      result.current.closeCreateUserModal();
-    });
-
-    expect(result.current.userModalOpen).toBe(false);
   });
 });

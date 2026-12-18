@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AlertCircle, ArrowRightLeft, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { Select, Textarea } from "@/components/ui/input";
+import { FilterSelect } from "@/components/ui/filter-drawer";
+import { Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { StatusBanner } from "@/components/ui/status-banner";
 import { getDataProvider } from "@/lib/data";
@@ -45,7 +46,11 @@ export function TransferPortfolioModal({
       .listProfiles("supervisor")
       .then((list) => {
         if (!active) return;
-        setSupervisors(list.filter((p) => p.activo !== false));
+        setSupervisors(
+          list
+            .filter((p) => p.activo !== false)
+            .sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" })),
+        );
       })
       .catch(() => {
         if (active) setSupervisors([]);
@@ -127,72 +132,73 @@ export function TransferPortfolioModal({
           </StatusBanner>
         ) : null}
 
-        <Field label="Tipo de traspaso" htmlFor="transfer-scope">
-          <Select
-            id="transfer-scope"
-            value={scope}
-            onChange={(e) => {
-              setScope(e.target.value as TransferScope);
-              setError(null);
-              setSuccessMsg(null);
-            }}
-          >
-            <option value="cliente">Por cliente específico</option>
-            <option value="zona">Por zona completa</option>
-          </Select>
-        </Field>
+        <FilterSelect
+          id="transfer-scope"
+          label="Tipo de traspaso"
+          value={scope}
+          defaultValue="cliente"
+          onChange={(val) => {
+            setScope((val || "cliente") as TransferScope);
+            setError(null);
+            setSuccessMsg(null);
+          }}
+          options={[
+            { id: "cliente", label: "Por cliente específico" },
+            { id: "zona", label: "Por zona completa" },
+          ]}
+        />
 
         {scope === "cliente" ? (
-          <Field label="Cliente" htmlFor="transfer-customer" required>
-            <Select
-              id="transfer-customer"
-              value={selectedCustomerId}
-              onChange={(e) => setSelectedCustomerId(e.target.value)}
-            >
-              <option value="">Selecciona un cliente…</option>
-              {activeCustomers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nombre} ({c.cedula_tipo}-{c.cedula_numero})
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <FilterSelect
+            id="transfer-customer"
+            label="Cliente"
+            value={selectedCustomerId}
+            defaultValue=""
+            placeholder="Selecciona un cliente…"
+            searchPlaceholder="Buscar cliente…"
+            emptyLabel="Sin clientes coincidentes"
+            onChange={(val) => setSelectedCustomerId(val)}
+            options={activeCustomers.map((c) => ({
+              id: c.id,
+              label: `${c.nombre} (${c.cedula_tipo}-${c.cedula_numero})`,
+            }))}
+          />
         ) : (
-          <Field
-            label="Zona"
-            htmlFor="transfer-zone"
-            hint={`${targetCustomerIds.length} cliente(s) en esta zona`}
-            required
-          >
-            <Select
+          <div className="flex flex-col gap-1">
+            <FilterSelect
               id="transfer-zone"
+              label="Zona"
               value={selectedZoneId}
-              onChange={(e) => setSelectedZoneId(e.target.value)}
-            >
-              <option value="">Selecciona una zona…</option>
-              {sortedZones.map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.nombre}
-                </option>
-              ))}
-            </Select>
-          </Field>
+              defaultValue=""
+              placeholder="Selecciona una zona…"
+              searchPlaceholder="Buscar zona…"
+              emptyLabel="Sin zonas coincidentes"
+              onChange={(val) => setSelectedZoneId(val)}
+              options={sortedZones.map((z) => ({
+                id: z.id,
+                label: z.nombre,
+              }))}
+            />
+            <span className="text-xs text-muted px-0.5">
+              {targetCustomerIds.length} cliente(s) en esta zona
+            </span>
+          </div>
         )}
 
-        <Field label="Supervisor destino" htmlFor="transfer-supervisor" required>
-          <Select
-            id="transfer-supervisor"
-            value={targetSupervisorId}
-            onChange={(e) => setTargetSupervisorId(e.target.value)}
-          >
-            <option value="">Selecciona un supervisor…</option>
-            {supervisors.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <FilterSelect
+          id="transfer-supervisor"
+          label="Supervisor destino"
+          value={targetSupervisorId}
+          defaultValue=""
+          placeholder="Selecciona un supervisor…"
+          searchPlaceholder="Buscar supervisor…"
+          emptyLabel="Sin supervisores coincidentes"
+          onChange={(val) => setTargetSupervisorId(val)}
+          options={supervisors.map((s) => ({
+            id: s.id,
+            label: s.name,
+          }))}
+        />
 
         <Field label="Motivo del traspaso" htmlFor="transfer-reason" required>
           <Textarea
@@ -215,7 +221,7 @@ export function TransferPortfolioModal({
           </Button>
           <Button type="submit" disabled={submitting} className="min-h-[44px]">
             <ArrowRightLeft className="h-4 w-4 mr-1.5" aria-hidden />
-            {submitting ? "Traspasando..." : "Confirmar traspaso"}
+            {submitting ? "Traspasando…" : "Confirmar"}
           </Button>
         </div>
       </form>

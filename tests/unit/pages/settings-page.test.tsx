@@ -38,6 +38,7 @@ describe("SettingsPage", () => {
     render(<AjustesPage />);
 
     expect(screen.queryByText(/precios de venta de productos/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^usuarios \(/i)).not.toBeInTheDocument();
     expect(await screen.findByText(/cierre manual de pedidos y condonación/i)).toBeInTheDocument();
 
     const thresholdInput = screen.getByLabelText(/umbral máximo de condonación/i);

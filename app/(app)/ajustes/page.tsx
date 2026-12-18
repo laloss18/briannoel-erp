@@ -1,25 +1,19 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { Check, Plus, RefreshCw, ShieldCheck, UserRound, Wifi } from "lucide-react";
+import { Check, RefreshCw, ShieldCheck, Wifi } from "lucide-react";
+import { AppUpdateCard } from "@/components/settings/app-update-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CompactFieldRow } from "@/components/ui/compact-field-row";
 import { Field } from "@/components/ui/field";
-import { Input, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useSettingsPage } from "@/lib/hooks/use-settings-page";
 import { useSync } from "@/lib/sync/sync-context";
 import { ROLE_LABELS } from "@/lib/utils/labels";
-import { ROLES, type Role } from "@/types";
-
-const Modal = dynamic(
-  () => import("@/components/ui/modal").then((m) => m.Modal),
-  { ssr: false },
-);
 
 export default function AjustesPage() {
   const {
@@ -33,7 +27,7 @@ export default function AjustesPage() {
   const {
     user,
     loading,
-    canManageUsers,
+    canManageConfig,
     name,
     setName,
     phone,
@@ -58,16 +52,6 @@ export default function AjustesPage() {
     prizeRulesMessage,
     prizeRulesError,
     handleSavePrizeRules,
-    profiles,
-    sortedUsers,
-    userModalOpen,
-    userForm,
-    setUserForm,
-    creatingUser,
-    userError,
-    openCreateUserModal,
-    closeCreateUserModal,
-    handleCreateUser,
   } = useSettingsPage();
 
   if (loading || !user) {
@@ -81,11 +65,7 @@ export default function AjustesPage() {
           </div>
           <div className="flex flex-col gap-5 lg:col-span-7">
             <Skeleton className="h-44 w-full rounded-2xl" />
-            <Skeleton className="h-6 w-36" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <Skeleton className="h-20 rounded-2xl" />
-              <Skeleton className="h-20 rounded-2xl" />
-            </div>
+            <Skeleton className="h-44 w-full rounded-2xl" />
           </div>
         </div>
       </div>
@@ -239,9 +219,11 @@ export default function AjustesPage() {
               </Button>
             </div>
           </Card>
+
+          <AppUpdateCard />
         </section>
 
-        {canManageUsers ? (
+        {canManageConfig ? (
           <section className="flex flex-col gap-5 lg:col-span-7">
             <Card className="flex flex-col gap-4 p-4 sm:p-5">
               <div>
@@ -358,151 +340,9 @@ export default function AjustesPage() {
                 </Button>
               </form>
             </Card>
-
-            <div className="flex items-center justify-between gap-3 pt-3">
-              <h2 className="text-lg font-semibold text-foreground">
-                Usuarios <span className="font-mono tabular-nums">({sortedUsers.length})</span>
-              </h2>
-              <Button
-                size="sm"
-                onClick={openCreateUserModal}
-                className="min-h-[44px] font-bold"
-              >
-                <Plus className="h-4 w-4" aria-hidden />
-                Nuevo
-              </Button>
-            </div>
-
-            {profiles === null ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <Skeleton className="h-20 rounded-2xl" />
-                <Skeleton className="h-20 rounded-2xl" />
-              </div>
-            ) : (
-              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {sortedUsers.map((p) => (
-                  <li key={p.id}>
-                    <Card className="flex items-start gap-3 p-3.5 hover:border-border-strong hover:bg-surface-hover transition-colors">
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary-soft text-primary mt-0.5">
-                        <UserRound className="h-5 w-5" aria-hidden />
-                      </span>
-                      <div className="flex min-w-0 flex-1 flex-col gap-1">
-                        <div className="flex flex-col min-w-0">
-                          <span className="truncate text-sm font-semibold text-foreground">{p.name}</span>
-                          <span className="truncate text-xs text-muted">{p.email}</span>
-                        </div>
-                        <div className="flex items-center pt-0.5">
-                          <Badge
-                            tone="neutral"
-                            size="sm"
-                            icon={<ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />}
-                          >
-                            {ROLE_LABELS[p.role]}
-                          </Badge>
-                        </div>
-                      </div>
-                    </Card>
-                  </li>
-                ))}
-              </ul>
-            )}
           </section>
         ) : null}
       </div>
-
-      <Modal open={userModalOpen} title="Agregar usuario" onClose={closeCreateUserModal}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleCreateUser();
-          }}
-          className="flex flex-col gap-4"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Nombre" htmlFor="u-nombre" required>
-              <Input
-                id="u-nombre"
-                value={userForm.nombre}
-                onChange={(e) => setUserForm((f) => ({ ...f, nombre: e.target.value }))}
-                className="min-h-[44px]"
-                required
-              />
-            </Field>
-            <Field label="Teléfono" htmlFor="u-telefono" required>
-              <Input
-                id="u-telefono"
-                type="tel"
-                inputMode="tel"
-                value={userForm.telefono}
-                onChange={(e) => setUserForm((f) => ({ ...f, telefono: e.target.value }))}
-                className="min-h-[44px] font-mono tabular-nums"
-                required
-              />
-            </Field>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Correo" htmlFor="u-email" required>
-              <Input
-                id="u-email"
-                type="email"
-                inputMode="email"
-                value={userForm.email}
-                onChange={(e) => setUserForm((f) => ({ ...f, email: e.target.value }))}
-                className="min-h-[44px]"
-                required
-              />
-            </Field>
-            <Field label="Contraseña" htmlFor="u-password" required hint="Mínimo 6 caracteres.">
-              <Input
-                id="u-password"
-                type="password"
-                value={userForm.password}
-                onChange={(e) => setUserForm((f) => ({ ...f, password: e.target.value }))}
-                className="min-h-[44px]"
-                required
-              />
-            </Field>
-          </div>
-          <Field label="Rol" htmlFor="u-rol" required>
-            <Select
-              id="u-rol"
-              value={userForm.role}
-              onChange={(e) => setUserForm((f) => ({ ...f, role: e.target.value as Role }))}
-              className="min-h-[44px]"
-              required
-            >
-              {ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_LABELS[r]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          {userError ? <p className="text-sm font-medium text-danger">{userError}</p> : null}
-
-          <div className="flex gap-3 pt-2 border-t border-border/50">
-            <Button
-              type="button"
-              variant="secondary"
-              className="flex-1 min-h-[44px]"
-              onClick={closeCreateUserModal}
-              disabled={creatingUser}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              className="flex-1 min-h-[44px]"
-              disabled={creatingUser}
-            >
-              {creatingUser ? <Spinner className="h-5 w-5" /> : null}
-              Crear
-            </Button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 }

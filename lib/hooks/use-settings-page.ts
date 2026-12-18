@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { getDataProvider } from "@/lib/data";
 import { useSession } from "@/lib/session/session-provider";
 import {
@@ -8,30 +8,12 @@ import {
   roundUnitPrice,
   type Configuracion,
   type Profile,
-  type Role,
   type TasaCambio,
 } from "@/types";
-
-export interface NewUserFormState {
-  nombre: string;
-  telefono: string;
-  email: string;
-  password: string;
-  role: Role;
-}
-
-export const EMPTY_USER_FORM: NewUserFormState = {
-  nombre: "",
-  telefono: "",
-  email: "",
-  password: "",
-  role: "promotor",
-};
 
 export interface UseSettingsPageReturn {
   user: Profile | null;
   loading: boolean;
-  canManageUsers: boolean;
   canManageConfig: boolean;
 
   // Profile Form & State
@@ -90,20 +72,6 @@ export interface UseSettingsPageReturn {
   setRateError: (err: string | null) => void;
   handleSaveRate: (tasa?: number, fuente?: "BCV" | "manual") => Promise<TasaCambio | null>;
 
-  // User / Team Management
-  profiles: Profile[] | null;
-  sortedUsers: Profile[];
-  userModalOpen: boolean;
-  setUserModalOpen: (open: boolean) => void;
-  userForm: NewUserFormState;
-  setUserForm: React.Dispatch<React.SetStateAction<NewUserFormState>>;
-  creatingUser: boolean;
-  userError: string | null;
-  setUserError: (err: string | null) => void;
-  openCreateUserModal: () => void;
-  closeCreateUserModal: () => void;
-  handleCreateUser: () => Promise<Profile | null>;
-
   // Data Reload
   loadData: () => Promise<void>;
   reload: () => Promise<void>;
@@ -112,8 +80,8 @@ export interface UseSettingsPageReturn {
 
 /**
  * Encapsulates user profile updating, business parameters (ADR-38 manual close threshold,
- * product base rates, company policies), exchange rate management, and team user creation
- * for the settings page (`/mas/ajustes`).
+ * ADR-44 prize rules, company policies), and exchange rate management
+ * for the settings page (`/ajustes`).
  */
 export function useSettingsPage(initialUser?: Profile | null): UseSettingsPageReturn {
   const session = useSession();
@@ -129,13 +97,6 @@ export function useSettingsPage(initialUser?: Profile | null): UseSettingsPageRe
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
-
-  // Users management
-  const [profiles, setProfiles] = useState<Profile[] | null>(null);
-  const [userModalOpen, setUserModalOpen] = useState(false);
-  const [userForm, setUserForm] = useState<NewUserFormState>(EMPTY_USER_FORM);
-  const [creatingUser, setCreatingUser] = useState(false);
-  const [userError, setUserError] = useState<string | null>(null);
 
   // Manual close threshold (ADR-38)
   const [closeThreshold, setCloseThreshold] = useState("1.00");
@@ -164,8 +125,7 @@ export function useSettingsPage(initialUser?: Profile | null): UseSettingsPageRe
   const [rateMessage, setRateMessage] = useState<string | null>(null);
   const [rateError, setRateError] = useState<string | null>(null);
 
-  const canManageUsers = user?.role === "admin" || user?.role === "owner";
-  const canManageConfig = canManageUsers;
+  const canManageConfig = user?.role === "admin" || user?.role === "owner";
 
   async function loadData() {
     if (!user) {
@@ -178,19 +138,14 @@ export function useSettingsPage(initialUser?: Profile | null): UseSettingsPageRe
       const ratesPromise = provider.listTasas();
       const currentRatePromise = provider.getTasaActual();
 
-      let usersPromise: Promise<Profile[]> = Promise.resolve([]);
-      let configPromise: Promise<Configuracion[]> = Promise.resolve([]);
+      const configPromise: Promise<Configuracion[]> = canManageConfig
+        ? provider.getConfig()
+        : Promise.resolve([]);
 
-      if (canManageUsers) {
-        usersPromise = provider.listProfiles();
-        configPromise = provider.getConfig();
-      }
-
-      const [profile, rates, currRate, profs, cfg] = await Promise.all([
+      const [profile, rates, currRate, cfg] = await Promise.all([
         profilePromise,
         ratesPromise,
         currentRatePromise,
-        usersPromise,
         configPromise,
       ]);
 
@@ -205,8 +160,7 @@ export function useSettingsPage(initialUser?: Profile | null): UseSettingsPageRe
         setRateValue(String(currRate.tasa));
       }
 
-      if (canManageUsers) {
-        setProfiles(profs);
+      if (canManageConfig) {
         setConfig(cfg);
         const thresholdRow = cfg.find((c) => c.clave === "umbral_cierre_manual_usd");
         if (thresholdRow && typeof thresholdRow.valor === "number") {
@@ -231,22 +185,12 @@ export function useSettingsPage(initialUser?: Profile | null): UseSettingsPageRe
     const ratesPromise = provider.listTasas();
     const currentRatePromise = provider.getTasaActual();
 
-    let usersPromise: Promise<Profile[]> = Promise.resolve([]);
-    let configPromise: Promise<Configuracion[]> = Promise.resolve([]);
+    const configPromise: Promise<Configuracion[]> = canManageConfig
+      ? provider.getConfig()
+      : Promise.resolve([]);
 
-    if (canManageUsers) {
-      usersPromise = provider.listProfiles();
-      configPromise = provider.getConfig();
-    }
-
-    Promise.all([
-      profilePromise,
-      ratesPromise,
-      currentRatePromise,
-      usersPromise,
-      configPromise,
-    ])
-      .then(([profile, rates, currRate, profs, cfg]) => {
+    Promise.all([profilePromise, ratesPromise, currentRatePromise, configPromise])
+      .then(([profile, rates, currRate, cfg]) => {
         if (!active) return;
         if (profile) {
           setName(profile.name);
@@ -259,8 +203,7 @@ export function useSettingsPage(initialUser?: Profile | null): UseSettingsPageRe
           setRateValue(String(currRate.tasa));
         }
 
-        if (canManageUsers) {
-          setProfiles(profs);
+        if (canManageConfig) {
           setConfig(cfg);
           const thresholdRow = cfg.find((c) => c.clave === "umbral_cierre_manual_usd");
           if (thresholdRow && typeof thresholdRow.valor === "number") {
@@ -288,7 +231,7 @@ export function useSettingsPage(initialUser?: Profile | null): UseSettingsPageRe
     return () => {
       active = false;
     };
-  }, [user, canManageUsers]);
+  }, [user, canManageConfig]);
 
   async function handleSaveProfile(): Promise<Profile | null> {
     setProfileMessage(null);
@@ -445,68 +388,9 @@ export function useSettingsPage(initialUser?: Profile | null): UseSettingsPageRe
     }
   }
 
-  function openCreateUserModal() {
-    setUserForm(EMPTY_USER_FORM);
-    setUserError(null);
-    setUserModalOpen(true);
-  }
-
-  function closeCreateUserModal() {
-    setUserModalOpen(false);
-    setUserError(null);
-  }
-
-  async function handleCreateUser(): Promise<Profile | null> {
-    setUserError(null);
-    if (!userForm.nombre.trim()) {
-      setUserError("Escribe el nombre.");
-      return null;
-    }
-    if (!userForm.telefono.trim()) {
-      setUserError("Escribe el teléfono.");
-      return null;
-    }
-    if (!userForm.email.trim()) {
-      setUserError("Escribe el correo.");
-      return null;
-    }
-    if (userForm.password.length < 6) {
-      setUserError("La contraseña debe tener al menos 6 caracteres.");
-      return null;
-    }
-    setCreatingUser(true);
-    try {
-      const provider = getDataProvider();
-      const created = await provider.createUsuario({
-        nombre: userForm.nombre.trim(),
-        telefono: userForm.telefono.trim(),
-        email: userForm.email.trim(),
-        password: userForm.password,
-        role: userForm.role,
-      });
-      const p = await provider.listProfiles();
-      setProfiles(p);
-      setUserForm(EMPTY_USER_FORM);
-      setUserModalOpen(false);
-      return created;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Error al crear el usuario.";
-      setUserError(msg);
-      return null;
-    } finally {
-      setCreatingUser(false);
-    }
-  }
-
-  const sortedUsers = useMemo(
-    () => (profiles ?? []).slice().sort((a, b) => a.name.localeCompare(b.name, "es")),
-    [profiles],
-  );
-
   return {
     user,
     loading,
-    canManageUsers,
     canManageConfig,
     name,
     setName,
@@ -554,18 +438,6 @@ export function useSettingsPage(initialUser?: Profile | null): UseSettingsPageRe
     rateError,
     setRateError,
     handleSaveRate,
-    profiles,
-    sortedUsers,
-    userModalOpen,
-    setUserModalOpen,
-    userForm,
-    setUserForm,
-    creatingUser,
-    userError,
-    setUserError,
-    openCreateUserModal,
-    closeCreateUserModal,
-    handleCreateUser,
     loadData,
     reload: loadData,
     refresh: loadData,
