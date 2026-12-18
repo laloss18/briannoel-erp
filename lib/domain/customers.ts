@@ -4,6 +4,7 @@ import {
   type Customer,
   type DebtStatus,
   type Order,
+  type Role,
   type Zone,
 } from "@/types";
 
@@ -142,6 +143,27 @@ export function getZoneName(zoneId: string | null, zones: Zone[]): string | null
 export function getCustomerZone(customer: Customer, zones: Zone[]): Zone | null {
   if (!customer.zona_id) return null;
   return zones.find((z) => z.id === customer.zona_id) ?? null;
+}
+
+export function customerHasOverdueDebt(
+  clienteId: string,
+  orders: readonly Order[],
+): boolean {
+  return orders.some(
+    (order) =>
+      order.cliente_id === clienteId &&
+      order.deleted_at === null &&
+      order.estado !== "cancelado" &&
+      order.deuda_estado === "vencido",
+  );
+}
+
+export function isPromoterBlockedByOverdueDebt(
+  role: Role | undefined,
+  clienteId: string,
+  orders: readonly Order[],
+): boolean {
+  return role === "promotor" && customerHasOverdueDebt(clienteId, orders);
 }
 
 export type ResumenCliente = CustomerPortfolioSummary;

@@ -605,7 +605,7 @@ export function useKpisPage() {
       ? "Personalizado"
       : (KPI_PRESETS.find((p) => p.key === preset)?.label ?? "");
 
-  const bppModeLabel = bppMode === "base" ? "Sin recargos" : "Con recargos";
+  const bppModeLabel = bppMode === "base" ? "Solo ventas" : "Con recargos";
   const collectedBpp = bppMode === "base" ? bpp.cobradoBase : bpp.cobrado;
   const receivableBpp = bppMode === "base" ? bpp.porCobrarBase : bpp.porCobrar;
   const billedCohort =
@@ -645,12 +645,12 @@ export function useKpisPage() {
         `Clientes reactivados: ${formatNumber(newAndReactivated.reactivados)}`,
         `Unidades despachadas: ${formatNumber(metrics.unidadesDespachadas)}`,
         "",
-        `Índice de recaudación por cohorte — entregada ${formatDate(startDate)} a ${formatDate(endDate)}, corte ${formatDate(bpp.corte)}${isCohortOpen ? " (parcial)" : ""}`,
+        `Cobranza del período — entregados ${formatDate(startDate)} a ${formatDate(endDate)}, corte ${formatDate(bpp.corte)}${isCohortOpen ? " (en curso)" : ""}`,
         `Cálculo: ${bppModeLabel}`,
-        `Índice de recaudación: ${formatPercentage(collectionIndex)} · ${formatNumber(bpp.pedidos)} pedidos entregados · ${formatNumber(bpp.clientes)} clientes`,
-        `BPP: ${formatRef(bppValue)} por pedido (cobranza ÷ pedidos) · Ticket promedio: ${formatRef(averageTicket)} (ventas ÷ pedidos) · tasa a tiempo: ${formatPercentage(bpp.tasaCobroAlVencer)}`,
-        `Cobrado: ${formatRef(collectedBpp)} · pendiente: ${formatRef(receivableBpp)} · facturado: ${formatRef(billedCohort)}`,
-        `Facturado base: ${formatRef(bpp.facturadoBase)} · recuperación posterior: ${formatRef(bpp.recuperacionPosterior)}`,
+        `Porcentaje cobrado: ${formatPercentage(collectionIndex)} · ${formatNumber(bpp.pedidos)} pedidos entregados · ${formatNumber(bpp.clientes)} clientes`,
+        `Cobro por pedido: ${formatRef(bppValue)} · Ticket promedio: ${formatRef(averageTicket)} · tasa a tiempo: ${formatPercentage(bpp.tasaCobroAlVencer)}`,
+        `Cobrado: ${formatRef(collectedBpp)} · por cobrar: ${formatRef(receivableBpp)} · facturado: ${formatRef(billedCohort)}`,
+        `Facturado base: ${formatRef(bpp.facturadoBase)} · cobrado después del período: ${formatRef(bpp.recuperacionPosterior)}`,
         `Recargo generado: ${formatRef(bpp.recargoGenerado)} · recargo cobrado: ${formatRef(bpp.recargoCobrado)} · verificado: ${formatPercentage(bpp.tasaVerificacion)}`,
         `Sin pagos al vencer: ${formatNumber(bpp.sinAbonoAlVencer)} · sin pagos al corte: ${formatNumber(bpp.sinAbonoAlCorte)} · vencidos: ${formatNumber(bpp.vencidos)} · morosos: ${formatNumber(bpp.morosos)}`,
         "",

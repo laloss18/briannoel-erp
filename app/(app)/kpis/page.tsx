@@ -10,9 +10,8 @@ import { MyPerformanceSection } from "@/components/kpis/my-performance-section";
 import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { Card } from "@/components/ui/card";
 import type { BarDato, Serie } from "@/components/ui/chart";
-import { Field } from "@/components/ui/field";
+import { FilterDateInput } from "@/components/ui/filter-drawer";
 import { InfoHint } from "@/components/ui/info-hint";
-import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { CardGridSkeleton } from "@/components/ui/skeleton";
 import { LoadingScreen } from "@/components/ui/spinner";
@@ -26,6 +25,9 @@ import {
   useKpisPage,
   type PeriodPreset,
 } from "@/lib/hooks/use-kpis-page";
+
+const SLEEK_TOGGLE_CLASS =
+  "rounded-xl bg-surface-muted/80 p-1 [&>button]:rounded-lg [&>button]:min-h-[32px] [&>button]:h-8 [&>button]:py-0 [&>button]:text-xs";
 
 const AgingDebtChart = dynamic(
   () => import("@/components/kpis/aging-debt-chart").then((m) => m.AgingDebtChart),
@@ -59,7 +61,7 @@ const ExpirationProjectionCard = dynamic(
 
 const ExecutiveSummaryCard = dynamic(
   () => import("@/components/kpis/executive-summary-card").then((m) => m.ExecutiveSummaryCard),
-  { ssr: false, loading: () => <div className="h-48 rounded-2xl bg-surface-muted/50 animate-pulse" /> },
+  { ssr: false, loading: () => <div className="h-28 rounded-2xl bg-surface-muted/50 animate-pulse" /> },
 );
 
 const UpcomingExpirationsCard = dynamic(
@@ -77,6 +79,28 @@ const BarChart = dynamic(
   { ssr: false, loading: () => <div className="h-44 rounded-xl bg-surface-muted/50 animate-pulse" /> },
 );
 
+function SectionLabel({
+  title,
+  info,
+  infoLabel,
+  action,
+}: {
+  title: string;
+  info?: string;
+  infoLabel?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-1.5">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-muted">{title}</h2>
+        {info ? <InfoHint texto={info} label={infoLabel ?? title} /> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
 function ChartSectionCard({
   title,
   action,
@@ -87,7 +111,7 @@ function ChartSectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="flex flex-col gap-2 p-4">
+    <Card className="flex flex-col gap-2.5 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-foreground">{title}</h3>
         {action}
@@ -105,7 +129,6 @@ function KpisContent() {
     user,
     loading,
     formatRef,
-    currencyRef,
     preset,
     setPreset,
     fromDate,
@@ -169,7 +192,7 @@ function KpisContent() {
   if (loading) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="KPIs" subtitle="Cargando métricas y análisis…" />
+        <PageHeader title="Indicadores" subtitle="Cargando métricas y análisis…" />
         <CardGridSkeleton count={4} />
       </div>
     );
@@ -187,11 +210,12 @@ function KpisContent() {
   const salesMetricToggle = (
     <CapsuleToggle
       ariaLabel="Métrica de ventas"
+      size="xs"
       value={salesMetric}
       onChange={setSalesMetric}
-      className="[&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
+      className={SLEEK_TOGGLE_CLASS}
       options={[
-        { value: "usd", label: "USD" },
+        { value: "usd", label: "Monto" },
         { value: "unidades", label: "Unidades" },
       ]}
     />
@@ -200,9 +224,10 @@ function KpisContent() {
   const salesGroupToggle = (
     <CapsuleToggle
       ariaLabel="Agrupar ventas por"
+      size="xs"
       value={salesGroup}
       onChange={setSalesGroup}
-      className="[&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
+      className={SLEEK_TOGGLE_CLASS}
       options={[
         { value: "promotor", label: "Promotor" },
         { value: "supervisor", label: "Supervisor" },
@@ -212,235 +237,214 @@ function KpisContent() {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
-        title="KPIs"
-        subtitle={`${isManagement ? "Negocio" : "Mi desempeño"} · ${periodLabel} (${formatDate(startDate)} – ${formatDate(endDate)})`}
-      />
+      <div className="sticky top-14 z-20 -mx-4 border-b border-border/60 bg-background/95 px-4 py-3 backdrop-blur-sm sm:-mx-6 sm:px-6">
+        <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
+                Indicadores
+              </h1>
+              <p className="text-xs text-muted tabular-nums">
+                {isManagement ? "Negocio" : "Mi rendimiento"} · {periodLabel} (
+                {formatDate(startDate)} – {formatDate(endDate)})
+              </p>
+            </div>
 
-      <div className="flex flex-col gap-3">
-        <CapsuleToggle
-          ariaLabel="Período"
-          className="self-start [&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
-          value={preset}
-          onChange={setPreset}
-          options={[
-            ...KPI_PRESETS.map((p) => ({ value: p.key, label: p.label })),
-            { value: "personalizado" as PeriodPreset, label: "Rango" },
-          ]}
-        />
+            <div className="overflow-x-auto pb-0.5 sm:overflow-visible sm:pb-0">
+              <CapsuleToggle
+                ariaLabel="Período"
+                size="xs"
+                className={`w-max ${SLEEK_TOGGLE_CLASS}`}
+                value={preset}
+                onChange={setPreset}
+                options={[
+                  ...KPI_PRESETS.map((p) => ({ value: p.key, label: p.label })),
+                  { value: "personalizado" as PeriodPreset, label: "Rango" },
+                ]}
+              />
+            </div>
+          </div>
 
-        {preset === "personalizado" ? (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Desde" htmlFor="kpi-desde">
-              <Input
+          {preset === "personalizado" ? (
+            <div className="grid grid-cols-2 gap-2.5 sm:max-w-md">
+              <FilterDateInput
                 id="kpi-desde"
-                type="date"
+                label="Desde"
                 value={fromDate}
-                max={toDate}
-                onChange={(e) => setFromDate(e.target.value)}
+                onChange={(next) => {
+                  setFromDate(next);
+                  if (next && toDate && next > toDate) setToDate(next);
+                }}
               />
-            </Field>
-            <Field label="Hasta" htmlFor="kpi-hasta">
-              <Input
+              <FilterDateInput
                 id="kpi-hasta"
-                type="date"
+                label="Hasta"
                 value={toDate}
-                min={fromDate}
-                onChange={(e) => setToDate(e.target.value)}
+                onChange={(next) => {
+                  setToDate(next);
+                  if (next && fromDate && next < fromDate) setFromDate(next);
+                }}
               />
-            </Field>
-          </div>
-        ) : null}
+            </div>
+          ) : null}
 
-        {isManagement ? (
-          <div className="w-full sm:w-auto">
-            <CapsuleToggle
-              size="md"
-              value={domainTab}
-              onChange={(val) => setDomainTab(val as KpiDomainTab)}
-              options={[
-                { value: "resumen", label: "Resumen & BPP" },
-                { value: "cartera", label: "Mora & Proyecciones" },
-                { value: "equipo", label: "Equipo & Canales" },
-              ]}
-              className="self-start [&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
-            />
-          </div>
-        ) : null}
+          {isManagement ? (
+            <div className="overflow-x-auto pb-0.5 sm:overflow-visible sm:pb-0">
+              <CapsuleToggle
+                ariaLabel="Sección de indicadores"
+                size="xs"
+                value={domainTab}
+                onChange={(val) => setDomainTab(val as KpiDomainTab)}
+                options={[
+                  { value: "resumen", label: "Resumen" },
+                  { value: "cartera", label: "Cartera y mora" },
+                  { value: "equipo", label: "Equipo y ventas" },
+                ]}
+                className={`w-max ${SLEEK_TOGGLE_CLASS}`}
+              />
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      {isManagement ? (
+      {/* Priority alerts surfaced at top for fast decisions */}
+      {!isManagement || domainTab === "resumen" ? (
+        <section className="flex flex-col gap-2">
+          <ActionableAlerts alertas={visibleAlerts} />
+        </section>
+      ) : null}
+
+      {/* Compact shareable summary bar */}
+      {!isManagement || domainTab === "resumen" ? (
+        <ExecutiveSummaryCard
+          role={user.role}
+          periodLabel={periodLabel}
+          dateRange={{ inicio: startDate, fin: endDate }}
+          evaluatedDays={days.length}
+          metrics={metrics}
+          promoterSales={promoterSales}
+          newAndReactivated={newAndReactivated}
+          showBpp={showBpp}
+          bppModeLabel={bppModeLabel}
+          bppValue={bppValue}
+          collectionIndex={collectionIndex}
+          averageTicket={averageTicket}
+          summaryText={summaryText}
+          onDownload={downloadSummary}
+        />
+      ) : null}
+
+      {/* Management Tab 1: Business Pulse */}
+      {isManagement && domainTab === "resumen" ? (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold text-foreground">Resumen del negocio</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <SectionLabel title="Pulso del negocio" />
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
             <KpiSummaryCard
               label="Ventas entregadas"
               value={formatRef(metrics.ventas)}
-              info="Total facturado en moneda de referencia de los pedidos entregados con éxito durante el período seleccionado. No incluye pedidos pendientes ni recargos por mora."
+              info="Total facturado de los pedidos entregados en el período seleccionado. No incluye pedidos pendientes ni recargos por mora."
               trend={calculateDelta(metrics.ventas, previousMetrics.ventas)}
-              secondary={`${formatNumber(metrics.unidadesDespachadas)} ${metrics.unidadesDespachadas === 1 ? "unidad despachada" : "unidades despachadas"}`}
+              secondary={`${formatNumber(metrics.unidadesDespachadas)} ${metrics.unidadesDespachadas === 1 ? "unidad" : "unidades"}`}
             />
             <KpiSummaryCard
-              label="Cobranza efectiva"
+              label="Cobranza total"
               value={formatRef(metrics.cobranza)}
-              info="Dinero real que ingresó a caja o cuenta bancaria en este período (sin importar la fecha en que se despachó el pedido)."
-              secondary={`${formatPercentage(metrics.efectividadCobranza)} de cobro sobre la deuda vencida`}
+              info="Dinero real que ingresó a caja o banco en este período (sin importar cuándo se entregó el pedido)."
+              secondary={`${formatPercentage(metrics.efectividadCobranza)} de recuperación`}
               tone={metrics.efectividadCobranza >= 60 ? "success" : "neutral"}
             />
             <KpiSummaryCard
               label="Cartera vencida"
               value={formatRef(metrics.carteraVencida)}
-              info="Saldo adeudado por clientes cuyo plazo de crédito ya expiró al cierre del período. Incluye el recargo de mora del 16% si ya superó los 15 días de atraso."
-              secondary={`${formatNumber(aging.pedidos)} pedidos vencidos al ${formatDate(periodCutoff)}`}
+              info="Saldo adeudado por clientes cuyo plazo de crédito ya venció al cierre del período. Incluye el recargo del 16% si superó 15 días de atraso."
+              secondary={`${formatNumber(aging.pedidos)} pedidos al ${formatDate(periodCutoff)}`}
               tone={metrics.carteraVencida > 0 ? "danger" : "success"}
             />
             <KpiSummaryCard
-              label="Frecuencia de clientes"
-              value={`${formatNumber(metrics.clientesActivos)} activos`}
-              info="Clientes que compraron en este período. Recompra = porcentaje que realizó 2 o más pedidos. Reactivados = clientes antiguos que tenían más de 15 días inactivos y volvieron a comprar."
-              secondary={`${formatPercentage(metrics.tasaRecompra)} recompra · ${formatNumber(newAndReactivated.reactivados)} reactivados (>15d)`}
+              label="Clientes activos"
+              value={formatNumber(metrics.clientesActivos)}
+              info="Clientes que compraron en este período. Recompra = clientes con 2 o más pedidos. Reactivados = clientes que tenían más de 15 días sin comprar."
+              secondary={`${formatPercentage(metrics.tasaRecompra)} recompra · +${formatNumber(newAndReactivated.reactivados)} reactivados`}
               tone={metrics.tasaRecompra >= 30 ? "success" : "neutral"}
             />
           </div>
         </section>
       ) : null}
 
+      {/* Collection performance for orders delivered in the period */}
       {showBpp && (!isManagement || domainTab === "resumen") ? (
-        <>
-          <section className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1">
-                <h2 className="text-lg font-semibold text-foreground">
-                  Índice de recaudación por cohorte
-                </h2>
-                <InfoHint
-                  texto="Mide el desempeño de cobro de los pedidos entregados en estas fechas. Índice = porcentaje de la venta que ya ingresó a caja. BPP = recaudación promedio obtenida por cada pedido despachado. Ticket promedio = valor comercial medio por pedido."
-                  label="Cómo se calcula el índice de recaudación"
-                />
-              </div>
+        <section className="flex flex-col gap-3">
+          <SectionLabel
+            title="Cobranza del período"
+            info="Mide cuánto se ha cobrado de los pedidos entregados en estas fechas. Cobro por pedido = dinero cobrado ÷ pedidos entregados. Ticket promedio = valor promedio por pedido."
+            infoLabel="Cómo se calcula la cobranza del período"
+            action={
               <CapsuleToggle
-                ariaLabel="Cálculo de recaudación"
+                ariaLabel="Cálculo de cobranza"
+                size="xs"
                 value={bppMode}
                 onChange={setBppMode}
-                className="[&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
+                className={SLEEK_TOGGLE_CLASS}
                 options={[
-                  { value: "base", label: "Sin recargos" },
+                  { value: "base", label: "Solo ventas" },
                   { value: "total", label: "Con recargos" },
                 ]}
               />
-            </div>
-            <p className="text-sm text-muted">
-              Cohorte de pedidos entregados del {formatDate(startDate)} al {formatDate(endDate)}. Corte de cobranza:{" "}
-              {formatDate(bpp.corte)}.
+            }
+          />
+          <p className="text-xs text-muted">
+            Pedidos entregados del {formatDate(startDate)} al {formatDate(endDate)} · Fecha de
+            evaluación: {formatDate(bpp.corte)}.
+          </p>
+          {isCohortOpen ? (
+            <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning">
+              Período en curso: evaluado hasta hoy ({formatDate(TODAY_ISO)}). Incluye pedidos que
+              aún están dentro de su plazo de crédito.
             </p>
-            {isCohortOpen ? (
-              <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning">
-                Cohorte abierta: el corte se calculó hasta hoy ({formatDate(TODAY_ISO)}). Los pagos posteriores no cambian este índice.
-              </p>
-            ) : null}
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <KpiSummaryCard
-                label="BPP (Cobranza/pedido)"
-                value={formatRef(bppValue)}
-                size="lg"
-                info="Dinero cobrado dividido entre los pedidos entregados. Indica cuánto efectivo real ha recuperado la empresa por cada pedido despachado."
-                secondary={`${formatRef(collectedBpp)} cobrados en ${formatNumber(bpp.pedidos)} pedidos`}
-                tone={bppValue > 0 ? "success" : "neutral"}
-              />
-              <KpiSummaryCard
-                label="Ticket promedio"
-                value={formatRef(averageTicket)}
-                info="Valor facturado dividido entre los pedidos despachados. Refleja el monto promedio de venta por despacho."
-                secondary={`${formatRef(billedCohort)} facturados en ${formatNumber(bpp.pedidos)} pedidos`}
-              />
-              <KpiSummaryCard
-                label="Índice de recaudación"
-                value={formatPercentage(collectionIndex)}
-                info="Porcentaje del total vendido en este grupo que ya se logró cobrar hasta la fecha de corte. Evalúa la efectividad de cobranza del lote."
-                secondary={`${formatNumber(bpp.pedidos)} pedidos · ${formatNumber(bpp.clientes)} clientes · ${bppModeLabel.toLowerCase()}`}
-                tone={
-                  collectionIndex >= 80
-                    ? "success"
-                    : collectionIndex >= 50
-                      ? "warning"
-                      : "danger"
-                }
-              />
-              <KpiSummaryCard
-                label="Cobrado al corte"
-                value={formatRef(collectedBpp)}
-                info="Total de dinero recuperado de este lote de pedidos hasta la fecha límite establecida."
-                secondary={`Pendiente: ${formatRef(receivableBpp)}`}
-                tone={receivableBpp > 0 ? "warning" : "success"}
-              />
-            </div>
-
-            <CohortSummaryBlocks bpp={bpp} modo={bppMode} />
-          </section>
-
-          {isManagement || user.role === "supervisor" ? (
-            <section className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1">
-                  <h2 className="text-lg font-semibold text-foreground">Cobranza por responsable</h2>
-                  <InfoHint
-                    texto="Cada fila agrupa los pedidos de la cohorte por cobrador o supervisor asignado. % Cumplimiento = cobrado ÷ facturado × 100. Si aparece «Sin asignar», reasigna esos pedidos para que tengan responsable."
-                    label="Cómo leer la cobranza por responsable"
-                  />
-                </div>
-                {isManagement ? (
-                  <CapsuleToggle
-                    ariaLabel="Agrupar cobranza por"
-                    value={dimension}
-                    onChange={setDimension}
-                    className="[&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
-                    options={[
-                      { value: "cobrador", label: "Cobrador" },
-                      { value: "supervisor", label: "Supervisor" },
-                    ]}
-                  />
-                ) : null}
-              </div>
-              <Card className="flex flex-col gap-2 p-4">
-                <CohortAnalysisTable
-                  personas={bpp.personas}
-                  perfiles={profilesMap}
-                  dimension={dimension}
-                  modo={bppMode}
-                />
-              </Card>
-            </section>
           ) : null}
-        </>
-      ) : null}
 
-      {showBpp && (!isManagement || domainTab === "cartera") ? (
-        <>
-          <section className="flex flex-col gap-3">
-            <div className="flex items-center gap-1">
-              <h2 className="text-lg font-semibold text-foreground">Antigüedad de la deuda</h2>
-              <InfoHint
-                texto="Muestra cuánto dinero está vencido y desde hace cuánto al cierre del rango. Los tramos se colorean de menor a mayor riesgo: 0–15, 16–30, 31–60 y más de 60 días. Incluye el recargo ya aplicado."
-                label="Cómo leer la antigüedad"
-              />
-            </div>
-            <p className="text-sm text-muted">
-              Saldo vencido al {formatDate(periodCutoff)}, agrupado por tiempo desde el vencimiento.
-            </p>
-            <AgingDebtChart aging={aging} />
-          </section>
-
-          <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ExpirationProjectionCard projection={projection7Days} />
-            <PromoterDefaultCard
-              promoters={promotersDefault}
-              getProfileName={getProfileName}
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+            <KpiSummaryCard
+              label="Cobro por pedido"
+              value={formatRef(bppValue)}
+              size="lg"
+              info="Dinero cobrado dividido entre los pedidos entregados. Indica cuánto efectivo real se ha recuperado por cada pedido despachado."
+              secondary={`${formatRef(collectedBpp)} en ${formatNumber(bpp.pedidos)} pedidos`}
+              tone={bppValue > 0 ? "success" : "neutral"}
             />
-          </section>
-        </>
+            <KpiSummaryCard
+              label="Ticket promedio"
+              value={formatRef(averageTicket)}
+              info="Valor facturado dividido entre los pedidos despachados. Refleja el monto promedio de venta por pedido."
+              secondary={`${formatRef(billedCohort)} en ${formatNumber(bpp.pedidos)} pedidos`}
+            />
+            <KpiSummaryCard
+              label="Porcentaje cobrado"
+              value={formatPercentage(collectionIndex)}
+              info="Porcentaje del total vendido en este período que ya se logró cobrar."
+              secondary={`${formatNumber(bpp.pedidos)} pedidos · ${formatNumber(bpp.clientes)} clientes`}
+              tone={
+                collectionIndex >= 80
+                  ? "success"
+                  : collectionIndex >= 50
+                    ? "warning"
+                    : "danger"
+              }
+            />
+            <KpiSummaryCard
+              label="Cobrado"
+              value={formatRef(collectedBpp)}
+              info="Total de dinero recuperado de los pedidos entregados en este período."
+              secondary={`Por cobrar: ${formatRef(receivableBpp)}`}
+              tone={receivableBpp > 0 ? "warning" : "success"}
+            />
+          </div>
+
+          <CohortSummaryBlocks bpp={bpp} modo={bppMode} />
+        </section>
       ) : null}
 
+      {/* Non-management personal performance */}
       {!isManagement ? (
         <MyPerformanceSection
           role={user.role}
@@ -460,39 +464,57 @@ function KpisContent() {
         />
       ) : null}
 
-      {!isManagement || domainTab === "resumen" ? (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold text-foreground">Resumen ejecutivo</h2>
-          <ExecutiveSummaryCard
-            role={user.role}
-            periodLabel={periodLabel}
-            dateRange={{ inicio: startDate, fin: endDate }}
-            evaluatedDays={days.length}
-            metrics={metrics}
-            promoterSales={promoterSales}
-            newAndReactivated={newAndReactivated}
-            showBpp={showBpp}
-            bppModeLabel={bppModeLabel}
-            bppValue={bppValue}
-            collectionIndex={collectionIndex}
-            averageTicket={averageTicket}
-            summaryText={summaryText}
-            onDownload={downloadSummary}
+      {/* Management Tab 2: Portfolio, Aging & Risk (also visible to supervisor/cobrador) */}
+      {showBpp && (!isManagement || domainTab === "cartera") ? (
+        <>
+          <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="flex flex-col gap-2.5">
+              <SectionLabel
+                title="Antigüedad de deuda vencida"
+                info="Muestra cuánto dinero está vencido y desde hace cuántos días. Incluye el recargo del 16% ya aplicado."
+                infoLabel="Cómo leer la antigüedad de deuda"
+              />
+              <AgingDebtChart aging={aging} />
+            </div>
+            <div className="flex flex-col gap-2.5">
+              <SectionLabel title="Cobros proyectados" />
+              <ExpirationProjectionCard projection={projection7Days} />
+            </div>
+          </section>
+
+          {preventiveAlerts.length > 0 ? (
+            <section className="flex flex-col gap-2.5">
+              <UpcomingExpirationsCard
+                alerts={preventiveAlerts}
+                getCustomerName={getCustomerName}
+              />
+            </section>
+          ) : null}
+
+          <OverdueByZoneCard
+            orders={scopedOrders}
+            customers={scopedCustomers}
+            zones={zones}
+            municipalities={municipalities}
+            states={states}
+            periodCutoff={periodCutoff}
           />
-        </section>
+
+          <section className="flex flex-col gap-2.5">
+            <PromoterDefaultCard
+              promoters={promotersDefault}
+              getProfileName={getProfileName}
+            />
+          </section>
+        </>
       ) : null}
 
-      {!isPromoter && (!isManagement || domainTab === "equipo") ? (
-        <section className="flex flex-col gap-3">
-          <ChannelBreakdownCard payments={periodPayments} />
-        </section>
-      ) : null}
-
+      {/* Management Tab 3: Team, Evolution & Payment Methods */}
       {!isPromoter && user.role !== "cobrador" && (!isManagement || domainTab === "equipo") ? (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold text-foreground">Evolución</h2>
+          <SectionLabel title="Evolución y ventas del equipo" />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ChartSectionCard title="Ventas entregadas y cobranza por día">
+            <ChartSectionCard title="Ventas entregadas vs cobranza por día">
               <LineChart
                 labels={dayLabels}
                 series={salesCollectionSeries}
@@ -528,40 +550,49 @@ function KpisContent() {
         </section>
       ) : null}
 
-      {!isPromoter && (!isManagement || domainTab === "resumen" || domainTab === "cartera") ? (
-        <OverdueByZoneCard
-          orders={scopedOrders}
-          customers={scopedCustomers}
-          zones={zones}
-          municipalities={municipalities}
-          states={states}
-          periodCutoff={periodCutoff}
-        />
+      {showBpp && (user.role === "supervisor" || (isManagement && domainTab === "equipo")) ? (
+        <section className="flex flex-col gap-3">
+          <SectionLabel
+            title="Cobranza por responsable"
+            info="Agrupa los pedidos del período por cobrador o supervisor asignado. % Cumplimiento = cobrado ÷ facturado × 100. Si aparece «Sin asignar», reasigna esos pedidos."
+            infoLabel="Cómo leer la cobranza por responsable"
+            action={
+              isManagement ? (
+                <CapsuleToggle
+                  ariaLabel="Agrupar cobranza por"
+                  size="xs"
+                  value={dimension}
+                  onChange={setDimension}
+                  className={SLEEK_TOGGLE_CLASS}
+                  options={[
+                    { value: "cobrador", label: "Cobrador" },
+                    { value: "supervisor", label: "Supervisor" },
+                  ]}
+                />
+              ) : null
+            }
+          />
+          <Card className="flex flex-col gap-2 p-4">
+            <CohortAnalysisTable
+              personas={bpp.personas}
+              perfiles={profilesMap}
+              dimension={dimension}
+              modo={bppMode}
+            />
+          </Card>
+        </section>
       ) : null}
 
-      {!isManagement || domainTab === "equipo" ? (
+      {!isPromoter && (!isManagement || domainTab === "equipo") ? (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold text-foreground">Mi actividad</h2>
-          {isManagement ? (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <ChartSectionCard title={`Ventas despachadas por día (${currencyRef})`}>
-                <LineChart
-                  labels={dayLabels}
-                  series={[{ label: "Ventas despachadas", color: "primary", values: salesSeries }]}
-                  formatValor={formatRef}
-                  ariaLabel="Ventas despachadas por día"
-                />
-              </ChartSectionCard>
-              <ChartSectionCard title={`Cobranza recaudada por día (${currencyRef})`}>
-                <LineChart
-                  labels={dayLabels}
-                  series={[{ label: "Cobranza total", color: "success", values: collectionSeries }]}
-                  formatValor={formatRef}
-                  ariaLabel="Cobranza recaudada por día"
-                />
-              </ChartSectionCard>
-            </div>
-          ) : null}
+          <ChannelBreakdownCard payments={periodPayments} />
+        </section>
+      ) : null}
+
+      {/* Non-management daily activity charts (no duplication for management) */}
+      {!isManagement ? (
+        <section className="flex flex-col gap-3">
+          <SectionLabel title="Mi actividad diaria" />
           {user.role === "supervisor" ? (
             <ChartSectionCard title="Cobranza por día">
               <LineChart
@@ -612,26 +643,6 @@ function KpisContent() {
           ) : null}
         </section>
       ) : null}
-
-      {!isPromoter && preventiveAlerts.length > 0 && (!isManagement || domainTab === "cartera") ? (
-        <section className="flex flex-col gap-3">
-          <UpcomingExpirationsCard
-            alerts={preventiveAlerts}
-            getCustomerName={getCustomerName}
-          />
-        </section>
-      ) : null}
-
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center gap-1">
-          <h2 className="text-lg font-semibold text-foreground">Acciones recomendadas</h2>
-          <InfoHint
-            texto="Cada alerta abre la pantalla donde puedes resolverla: pedidos morosos, cobros por verificar, clientes sin pedidos recientes o pedidos sin cobrador asignado."
-            label="Qué significan las alertas"
-          />
-        </div>
-        <ActionableAlerts alertas={visibleAlerts} />
-      </section>
     </div>
   );
 }

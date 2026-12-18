@@ -214,6 +214,23 @@
   display: none;
 }
 
+/* Route sheet preview containment & below-the-fold deferred rendering (modern-web-guidance) */
+.route-preview-container {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px auto 600px;
+}
+
+@supports not (content-visibility: auto) {
+  .route-preview-container {
+    contain: layout style paint;
+  }
+}
+
+.route-preview-item-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 160px;
+}
+
 @supports (animation-timeline: scroll(self inline)) {
   .scroll-fade-x {
     mask:

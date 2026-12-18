@@ -4,8 +4,9 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { BarDato } from "@/components/ui/chart";
+import { FilterSelect } from "@/components/ui/filter-drawer";
 import { InfoHint } from "@/components/ui/info-hint";
-import { Input, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { CapsuleToggle } from "@/components/ui/capsule-toggle";
 import { ZoneMultiSelect } from "@/components/ui/zone-multi-select";
@@ -167,23 +168,26 @@ export function OverdueByZoneCard({
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center gap-1">
-        <h2 className="text-lg font-semibold text-foreground">Cartera vencida por zona</h2>
+      <div className="flex items-center gap-1.5">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
+          Cartera vencida por zona
+        </h2>
         <InfoHint
           texto={`Saldo vencido al ${formatDate(cutoffDate)}, agrupado por la zona o estado del cliente.`}
           label="Qué significa cartera vencida"
         />
       </div>
-      <Card className="flex flex-col gap-2 p-4">
+      <Card className="flex flex-col gap-3 p-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-foreground">
             {groupBy === "zona" ? "Vencido por zona" : "Vencido por estado"}
           </h3>
           <CapsuleToggle
             ariaLabel="Agrupar por"
+            size="xs"
             value={groupBy}
             onChange={setGroupBy}
-            className="[&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
+            className="rounded-xl bg-surface-muted/80 p-1 [&>button]:rounded-lg [&>button]:min-h-[32px] [&>button]:h-8 [&>button]:py-0 [&>button]:text-xs"
             options={[
               { value: "zona", label: "Zona" },
               { value: "estado", label: "Estado" },
@@ -192,76 +196,82 @@ export function OverdueByZoneCard({
         </div>
 
         {groupBy === "zona" && (
-          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-2.5 pb-2 border-b border-border/70">
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={stateFilter}
-                onChange={(e) => setStateFilter(e.target.value)}
-                className="w-full sm:w-auto min-h-[44px] h-11 text-xs font-medium"
-                aria-label="Filtrar por estado"
-              >
-                <option value="">Todos los estados</option>
-                {states.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nombre}
-                  </option>
-                ))}
-              </Select>
+          <div className="grid grid-cols-1 gap-2.5 border-b border-border/70 pb-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
+            <FilterSelect
+              id="kpi-overdue-state"
+              label="Estado"
+              value={stateFilter}
+              defaultValue=""
+              placeholder="Todos los estados"
+              onChange={setStateFilter}
+              options={[
+                { id: "", label: "Todos los estados" },
+                ...states.map((s) => ({ id: s.id, label: s.nombre })),
+              ]}
+            />
 
+            <div className="flex flex-col gap-1">
+              <label htmlFor="kpi-overdue-search" className="text-xs font-medium text-foreground/80">
+                Buscar zona
+              </label>
+              <Input
+                id="kpi-overdue-search"
+                type="text"
+                value={zoneSearch}
+                onChange={(e) => setZoneSearch(e.target.value)}
+                placeholder="Nombre de zona…"
+                className="h-10 min-h-[40px] rounded-xl text-xs"
+                aria-label="Buscar zona"
+              />
+            </div>
+
+            <FilterSelect
+              id="kpi-overdue-sort"
+              label="Ordenar por"
+              value={sortOrder}
+              defaultValue="mayor"
+              onChange={(v) => setSortOrder((v || "mayor") as "mayor" | "menor" | "az")}
+              options={[
+                { id: "mayor", label: "Mayor deuda primero" },
+                { id: "menor", label: "Menor deuda primero" },
+                { id: "az", label: "Alfabético (A–Z)" },
+              ]}
+            />
+
+            <div className="flex items-end gap-2">
+              <FilterSelect
+                id="kpi-overdue-limit"
+                label="Mostrar"
+                value={String(zonesLimit)}
+                defaultValue="10"
+                onChange={(v) => setZonesLimit(Number(v || "10"))}
+                className="flex-1"
+                options={[
+                  { id: "5", label: "Top 5" },
+                  { id: "10", label: "Top 10" },
+                  { id: "20", label: "Top 20" },
+                  { id: "0", label: "Todas" },
+                ]}
+              />
               <Button
                 size="sm"
                 variant={selectedZoneIds.length > 0 ? "primary" : "secondary"}
                 onClick={() => setIsZonesModalOpen(true)}
-                className="min-h-[44px] px-3 text-xs font-semibold"
+                className="h-10 min-h-[40px] shrink-0 px-3 text-xs font-semibold"
               >
-                Zonas seleccionadas ({selectedZoneIds.length})
+                Zonas ({selectedZoneIds.length})
               </Button>
-
               {selectedZoneIds.length > 0 ? (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={() => setSelectedZoneIds([])}
-                  className="min-h-[44px] px-2.5 text-xs text-primary font-semibold"
+                  className="h-10 min-h-[40px] shrink-0 px-2 text-xs text-primary font-semibold"
                 >
                   Limpiar
                 </Button>
               ) : null}
-
-              <Input
-                type="text"
-                value={zoneSearch}
-                onChange={(e) => setZoneSearch(e.target.value)}
-                placeholder="Buscar zona…"
-                className="w-full sm:w-40 min-h-[44px] h-11"
-                aria-label="Buscar zona"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value as "mayor" | "menor" | "az")}
-                className="w-full sm:w-auto min-h-[44px] h-11 text-xs font-medium"
-                aria-label="Ordenar zonas"
-              >
-                <option value="mayor">Mayor deuda primero</option>
-                <option value="menor">Menor deuda primero</option>
-                <option value="az">Alfabético (A–Z)</option>
-              </Select>
-
-              <Select
-                value={zonesLimit}
-                onChange={(e) => setZonesLimit(Number(e.target.value))}
-                className="w-full sm:w-auto min-h-[44px] h-11 text-xs font-medium"
-                aria-label="Límite de zonas"
-              >
-                <option value={5}>Top 5</option>
-                <option value={10}>Top 10</option>
-                <option value={20}>Top 20</option>
-                <option value={0}>Todas las zonas</option>
-              </Select>
             </div>
           </div>
         )}

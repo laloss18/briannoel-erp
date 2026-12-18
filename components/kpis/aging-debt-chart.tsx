@@ -45,7 +45,7 @@ export function AgingDebtChart({ aging }: AgingDebtChartProps) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-            Saldo vencido al cierre
+            Saldo vencido
           </p>
           <div className="flex flex-wrap items-baseline gap-1.5">
             <span className="text-2xl font-bold font-mono tabular-nums text-danger">{totalEq.principal}</span>

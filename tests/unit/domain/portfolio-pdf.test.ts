@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { buildPortfolioPdfData, generateRouteSheetHtml } from "@/lib/domain/portfolio-pdf";
+import {
+  buildPortfolioPdfData,
+  generateRouteSheetHtml,
+  generateRouteSheetHtmlAsync,
+} from "@/lib/domain/portfolio-pdf";
 import type { Customer, Order, Payment, Profile, Zone } from "@/types";
 
 describe("buildPortfolioPdfData (ADR-41)", () => {
@@ -318,7 +322,16 @@ describe("buildPortfolioPdfData (ADR-41)", () => {
     expect(html).toContain("Hoja de Ruta — Cartera de Cobro");
     expect(html).toContain("Bodega La Bendición");
     expect(html).toContain("TR-12345");
+    expect(html).toContain("REC-100");
+    expect(html).toContain("abonos-table");
+    expect(html).not.toContain("##");
+    expect(html).not.toContain("Abonos (");
     expect(html).toContain("page-break-inside: avoid");
+
+    // When includePaymentHistory is false, the aligned sub-table row is omitted
+    const htmlNoPayments = generateRouteSheetHtml(result, { includePaymentHistory: false });
+    expect(htmlNoPayments).not.toContain('class="abonos-subrow"');
+    expect(htmlNoPayments).not.toContain("TR-12345");
   });
 
   it("filters by due-date period (today, next_7_days, this_week, custom) with optional prior overdue", () => {
@@ -477,5 +490,82 @@ describe("buildPortfolioPdfData (ADR-41)", () => {
       sortBy: "debt_desc",
     });
     expect(byDebtDesc.items.map((i) => i.clienteId)).toEqual(["cust-2", "cust-1"]);
+  });
+
+  it("excludes non-collectible orders (cancelado, evaluado, cerrado, captado) even with unpaid balance", () => {
+    const nonCollectibleOrders: Order[] = [
+      { ...mockOrders[0], id: "ord-cancel", estado: "cancelado", monto_pagado_usd: 0 },
+      { ...mockOrders[0], id: "ord-eval", estado: "evaluado", monto_pagado_usd: 0 },
+      { ...mockOrders[0], id: "ord-closed", estado: "cerrado", monto_pagado_usd: 0 },
+      { ...mockOrders[0], id: "ord-capt", estado: "captado", monto_pagado_usd: 0 },
+      { ...mockOrders[0], id: "ord-deliv", estado: "entregado", monto_pagado_usd: 16 },
+    ];
+
+    const result = buildPortfolioPdfData({
+      orders: nonCollectibleOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      exchangeRate: 40,
+    });
+
+    expect(result.summary.totalPedidos).toBe(1);
+    expect(result.items[0].pedidos.map((p) => p.pedidoId)).toEqual(["ord-deliv"]);
+  });
+
+  it("preserves aligned previous-payment sub-tables in generateRouteSheetHtmlAsync for large portfolios (>= 60 clients)", async () => {
+    const baseData = buildPortfolioPdfData({
+      orders: mockOrders,
+      customers: mockCustomers,
+      zones: mockZones,
+      payments: [
+        {
+          id: "pay-async-1",
+          pedido_id: "order-1",
+          cliente_id: "cust-1",
+          registrado_por: "cobr-1",
+          cobrador_id: "cobr-1",
+          supervisor_id: null,
+          monto: 16,
+          moneda: "USD",
+          monto_usd: 16,
+          tasa_aplicada: 40,
+          metodo_pago: "pago_movil",
+          numero_transaccion: "PM-998877",
+          numero_recibo: "REC-998",
+          banco_emisor: "Banesco",
+          fecha_cobro: "2026-10-12T12:00:00Z",
+          verificado: true,
+          verificado_por: "admin-1",
+          verificado_at: "2026-10-12T13:00:00Z",
+          editado_por: null,
+          editado_en: null,
+          deleted_at: null,
+          created_at: "2026-10-12T12:00:00Z",
+          updated_at: "2026-10-12T12:00:00Z",
+        },
+      ],
+      exchangeRate: 40,
+    });
+
+    const largeItems = Array.from({ length: 65 }, (_, i) => ({
+      ...baseData.items[0],
+      clienteId: `cust-bulk-${i}`,
+      clienteNombre: `Cliente ${i + 1}`,
+    }));
+
+    const html = await generateRouteSheetHtmlAsync(
+      {
+        summary: { ...baseData.summary, totalClientes: 65 },
+        items: largeItems,
+      },
+      { includePaymentHistory: true, maxPaymentsPerOrder: 3 },
+    );
+
+    expect(html).toContain('class="abonos-subrow"');
+    expect(html).toContain("abonos-table");
+    expect(html).toContain("PM-998877");
+    expect(html).toContain("REC-998");
+    expect(html).toContain(".ledger-table > thead > tr > th");
+    expect(html).not.toContain("<!--CLIENT_ROWS-->");
   });
 });

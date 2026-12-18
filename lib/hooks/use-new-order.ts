@@ -4,7 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getDataProvider } from "@/lib/data";
 import { buildAppConfig, type AppConfig } from "@/lib/domain/config";
-import { summarizeCustomer } from "@/lib/domain/customers";
+import {
+  isPromoterBlockedByOverdueDebt,
+  summarizeCustomer,
+} from "@/lib/domain/customers";
 import { getOrderUnitPriceForMode } from "@/lib/domain/prizes";
 import {
   calculateOrderTotals,
@@ -135,6 +138,11 @@ export function useNewOrder(user: Profile | null) {
     if (!customer || customer.activo) return false;
     return summarizeCustomer(customer.id, orders).deudaUsd <= 0;
   }, [customer, orders]);
+
+  const blockedByOverdueDebt = useMemo(() => {
+    if (!customer) return false;
+    return isPromoterBlockedByOverdueDebt(user?.role, customer.id, orders);
+  }, [customer, orders, user?.role]);
 
   function addLine() {
     const nextId = `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -303,6 +311,9 @@ export function useNewOrder(user: Profile | null) {
 
     if (blockedByInactiveCustomer) {
       validationErrors.cliente = "El cliente está inactivo y no tiene deudas pendientes.";
+    } else if (blockedByOverdueDebt) {
+      validationErrors.cliente =
+        "Este cliente tiene deuda vencida. Coordina con tu supervisor o administrador para crear el pedido.";
     }
 
     if (lines.length > 0) {
@@ -490,6 +501,7 @@ export function useNewOrder(user: Profile | null) {
     errores: errors,
     blockedByInactive: blockedByInactiveCustomer,
     bloqueadoPorInactivo: blockedByInactiveCustomer,
+    blockedByOverdueDebt,
     totals,
     totales: totals,
     saveOrder,

@@ -70,6 +70,7 @@ export default function NuevoPedidoPage() {
     setDiscount,
     errors,
     blockedByInactive,
+    blockedByOverdueDebt,
     totals,
     saveOrder,
   } = useNewOrder(user);
@@ -192,6 +193,8 @@ export default function NuevoPedidoPage() {
               selectedCustomer={customer}
               onSelectCustomer={setCustomer}
               onCreateNew={() => router.push("/clientes/nuevo")}
+              showAmounts={canViewAmounts(user.role)}
+              blockedByOverdueDebt={blockedByOverdueDebt}
             />
             {errors.cliente ? (
               <p className="text-xs text-danger font-medium">{errors.cliente}</p>
@@ -613,7 +616,7 @@ export default function NuevoPedidoPage() {
               size="lg"
               variant="primary"
               fullWidth
-              disabled={submitting || blockedByInactive || !customer}
+              disabled={submitting || blockedByInactive || blockedByOverdueDebt || !customer}
               onClick={saveOrder}
               className="min-h-14 text-base font-bold"
             >

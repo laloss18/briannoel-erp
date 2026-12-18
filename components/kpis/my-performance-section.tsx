@@ -103,34 +103,35 @@ export function MyPerformanceSection({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-foreground">Mi desempeño</h2>
+        <h2 className="text-xs font-bold uppercase tracking-wider text-muted">Mi rendimiento</h2>
         {!isPromoter ? (
           <CapsuleToggle
-            ariaLabel="Cálculo de recaudación"
+            ariaLabel="Cálculo de cobranza"
+            size="xs"
             value={bppMode}
             onChange={onChangeBppMode}
-            className="[&_button]:min-h-[44px] sm:[&_button]:min-h-[36px]"
+            className="rounded-xl bg-surface-muted/80 p-1 [&>button]:rounded-lg [&>button]:min-h-[32px] [&>button]:h-8 [&>button]:py-0 [&>button]:text-xs"
             options={[
-              { value: "base", label: "Sin recargos" },
+              { value: "base", label: "Solo ventas" },
               { value: "total", label: "Con recargos" },
             ]}
           />
         ) : null}
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {role === "supervisor" ? (
           <>
             <KpiSummaryCard
               grande
               className="col-span-2"
-              label="Índice de recaudación de mi cartera"
+              label="Cobranza de mi cartera"
               valor={formatPercentage(collectionIndex)}
-              info="Cobrado al corte ÷ facturado de los pedidos que entregaste en el rango × 100. No se mezcla con los cobros que registraste."
+              info="Cobrado ÷ facturado de los pedidos que entregaste en el rango × 100. No se mezcla con los cobros que registraste."
               hint={`${formatNumber(bpp.pedidos)} pedidos · ${bppModeLabel}`}
             />
-            <KpiSummaryCard label="Cobrado en la cohorte" valor={formatRef(bppCollected)} />
+            <KpiSummaryCard label="Cobrado" valor={formatRef(bppCollected)} tone="success" />
             <KpiSummaryCard
-              label="Pendiente al corte"
+              label="Por cobrar"
               valor={formatRef(bppPending)}
               peligro={bppPending > 0}
             />
@@ -152,9 +153,9 @@ export function MyPerformanceSection({
               hint="en el período"
             />
             <KpiSummaryCard
-              label="Cobranza del período"
+              label="Cobranza recibida"
               valor={formatRef(periodCollection)}
-              hint="pagos recibidos"
+              hint="pagos en el período"
             />
           </>
         ) : null}
@@ -164,12 +165,12 @@ export function MyPerformanceSection({
             <KpiSummaryCard
               grande
               className="col-span-2"
-              label="Índice de recaudación de mi cartera"
+              label="Cobranza de mi cartera"
               valor={formatPercentage(collectionIndex)}
-              info="Cobrado al corte ÷ facturado de los pedidos asignados a ti en el rango × 100. Incluye pagos registrados por otros sobre tus pedidos."
+              info="Cobrado ÷ facturado de los pedidos asignados a ti en el rango × 100. Incluye pagos registrados por otros sobre tus pedidos."
               hint={`${formatNumber(bpp.pedidos)} pedidos · ${bppModeLabel}`}
             />
-            <KpiSummaryCard label="Cobrado en la cohorte" valor={formatRef(bppCollected)} />
+            <KpiSummaryCard label="Cobrado" valor={formatRef(bppCollected)} tone="success" />
             <KpiSummaryCard
               label="Cobros registrados"
               valor={formatRef(myPeriodPayments.reduce((s, c) => s + c.monto_usd, 0))}
@@ -200,17 +201,21 @@ export function MyPerformanceSection({
             />
             <KpiSummaryCard label="Pedidos captados" valor={formatNumber(promoterSales.pedidos)} />
             <KpiSummaryCard label="Clientes atendidos" valor={formatNumber(promoterSales.clientes)} />
-            <KpiSummaryCard label="Clientes nuevos" valor={formatNumber(newAndReactivated.nuevos)} />
+            <KpiSummaryCard
+              label="Clientes nuevos"
+              valor={formatNumber(newAndReactivated.nuevos)}
+              tone="success"
+            />
             <KpiSummaryCard
               label="Clientes reactivados"
               valor={formatNumber(newAndReactivated.reactivados)}
             />
             <KpiSummaryCard
+              className="col-span-2 lg:col-span-2"
               label="Días con actividad"
               valor={formatNumber(activeDaysCount)}
-              hint="días del período"
+              hint="días con pedidos en el período"
             />
-            <KpiSummaryCard label="Unidades captadas" valor={formatNumber(promoterSales.unidades)} />
           </>
         ) : null}
       </div>

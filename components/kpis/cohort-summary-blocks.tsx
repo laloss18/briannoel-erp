@@ -29,8 +29,8 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
   const hasRiskAlert = bpp.morosos > 0 || bpp.sinAbonoAlCorte > 0;
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <Card className="flex flex-col justify-between gap-3 p-4 sm:p-5">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+      <Card className="flex flex-col justify-between gap-3 p-4">
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -38,7 +38,7 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
                 <TrendingUp className="h-4 w-4" aria-hidden />
               </div>
               <h3 className="font-semibold text-foreground text-sm sm:text-base">
-                Progreso de Recaudación
+                Progreso de cobro
               </h3>
             </div>
             <Badge
@@ -50,8 +50,8 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
 
           <p className="text-xs text-muted">
             {mode === "base"
-              ? "Calculado sobre facturación base sin recargos."
-              : "Incluye recargos por mora en facturado y cobrado."}
+              ? "Calculado sobre el valor de ventas sin recargos."
+              : "Incluye recargos por mora en el monto facturado y cobrado."}
           </p>
 
           <div className="mt-1 flex flex-col gap-1.5">
@@ -76,7 +76,7 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
           <div className="mt-2 grid grid-cols-2 gap-2 border-t border-border pt-3">
             <div>
               <span className="text-xs uppercase tracking-wider text-muted font-medium">
-                Saldo al corte
+                Saldo pendiente
               </span>
               <p
                 className={`text-base font-bold font-mono tabular-nums ${pendingBalance > 0 ? "text-warning" : "text-success"}`}
@@ -100,7 +100,7 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
 
         {bpp.recuperacionPosterior > 0 && (
           <div className="rounded-lg bg-surface-muted px-2.5 py-1.5 text-xs text-muted flex items-center justify-between gap-2">
-            <span>Cobrado post-corte:</span>
+            <span>Cobrado después del período:</span>
             <span className="font-semibold font-mono tabular-nums text-foreground">
               {formatRef(bpp.recuperacionPosterior)}
             </span>
@@ -108,7 +108,7 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
         )}
       </Card>
 
-      <Card className="flex flex-col justify-between gap-3 p-4 sm:p-5">
+      <Card className="flex flex-col justify-between gap-3 p-4">
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -124,7 +124,7 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
                 )}
               </div>
               <h3 className="font-semibold text-foreground text-sm sm:text-base">
-                Riesgo y Salud de Cartera
+                Salud de cartera
               </h3>
             </div>
             {bpp.morosos > 0 ? (
@@ -137,7 +137,7 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
           </div>
 
           <p className="text-xs text-muted">
-            Distribución de los {formatNumber(bpp.pedidos)} pedidos evaluados en la cohorte:
+            Estado de los {formatNumber(bpp.pedidos)} pedidos entregados en el período:
           </p>
 
           <div className="mt-1 flex flex-col gap-2">
@@ -215,14 +215,22 @@ export function CohortSummaryBlocks({ bpp, modo: mode }: CohortSummaryBlocksProp
           </div>
         </div>
 
-        <div className="text-xs text-muted">
-          {bpp.morosos > 0
-            ? "⚠️ Requiere intervención de cobrador para gestión en calle."
-            : "✓ Cartera en estado saludable y controlada en esta cohorte."}
+        <div className="flex items-center gap-1.5 text-xs text-muted">
+          {bpp.morosos > 0 ? (
+            <>
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-danger" aria-hidden />
+              <span>Requiere seguimiento de cobrador en ruta.</span>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
+              <span>Cartera al día y controlada en este período.</span>
+            </>
+          )}
         </div>
       </Card>
 
-      <Card className="flex flex-col justify-between gap-3 p-4 sm:p-5">
+      <Card className="flex flex-col justify-between gap-3 p-4 md:col-span-2 lg:col-span-1">
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">

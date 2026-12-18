@@ -1,3 +1,4 @@
+import { formatSafeCsvCell } from "@/lib/domain/csv-sanitize";
 import { formatDate } from "@/lib/utils/format";
 import {
   GIFT_RECIPIENT_LABELS,
@@ -46,11 +47,7 @@ function formatSigned(value: number): string {
 }
 
 function csvCell(value: string | number | null | undefined): string {
-  const str = value === null || value === undefined ? "" : String(value);
-  if (/[",\r\n;]/.test(str)) {
-    return `"${str.replaceAll('"', '""')}"`;
-  }
-  return str;
+  return formatSafeCsvCell(value, ";");
 }
 
 /**

@@ -27,6 +27,7 @@ import { SearchableListPopover } from "@/components/ui/searchable-list-popover";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusBanner } from "@/components/ui/status-banner";
 import { WarehouseAuditHistory } from "@/components/stock/warehouse-audit-history";
+import { recordExportAudit } from "@/lib/security/export-audit";
 import type { CreateWarehouseAuditInput } from "@/lib/data/provider";
 import {
   computeSupervisorPeriodLedger,
@@ -377,6 +378,16 @@ export function WarehouseAuditPanel({
   }
 
   function handleExportPdf(payload: WarehouseAuditExportPayload) {
+    void recordExportAudit({
+      exportType: "arqueo_almacen",
+      format: "pdf",
+      recordCount: payload.premiosDetalle.length,
+      filters: {
+        fechaInicio: payload.fechaInicio,
+        fechaFin: payload.fechaFin,
+        supervisorNombre: payload.supervisorNombre,
+      },
+    });
     const html = buildWarehouseAuditPdfHtml(payload);
     const opened = openWarehouseAuditPrintWindow(html);
     if (!opened) {
@@ -388,6 +399,16 @@ export function WarehouseAuditPanel({
   }
 
   function handleExportCsv(payload: WarehouseAuditExportPayload) {
+    void recordExportAudit({
+      exportType: "arqueo_almacen",
+      format: "csv",
+      recordCount: payload.premiosDetalle.length,
+      filters: {
+        fechaInicio: payload.fechaInicio,
+        fechaFin: payload.fechaFin,
+        supervisorNombre: payload.supervisorNombre,
+      },
+    });
     const csv = buildWarehouseAuditCsv(payload);
     const slug = payload.supervisorNombre
       .toLowerCase()

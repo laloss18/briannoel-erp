@@ -1,4 +1,5 @@
-import { formatOrderNumber } from "@/lib/domain/orders";
+import { formatSafeCsvCell } from "@/lib/domain/csv-sanitize";
+import { formatOrderNumber, isCollectibleOrder } from "@/lib/domain/orders";
 import { formatDate, formatUsd, formatVes } from "@/lib/utils/format";
 import { METODO_PAGO_LABELS } from "@/lib/utils/labels";
 import {
@@ -94,6 +95,7 @@ export interface BuildPortfolioPdfParams {
   customers: Customer[];
   zones: Zone[];
   payments?: Payment[];
+  preIndexedPayments?: Map<string, Payment[]>;
   profiles?: Profile[];
   exchangeRate: number;
   collectorId?: string | null;
@@ -106,6 +108,25 @@ export interface BuildPortfolioPdfParams {
   includePriorOverdue?: boolean;
   sortBy?: RouteSortBy;
   referenceDate?: Date;
+}
+
+export interface RouteSheetHtmlOptions {
+  /** Include inline previous payments per order (default true for backward compatibility). */
+  includePaymentHistory?: boolean;
+  /** Cap rendered payments per order in HTML/PDF to prevent 500-page blowups (default 3 when compact, Infinity when full). */
+  maxPaymentsPerOrder?: number;
+}
+
+export function indexPaymentsByOrder(payments: readonly Payment[]): Map<string, Payment[]> {
+  const map = new Map<string, Payment[]>();
+  for (let i = 0; i < payments.length; i++) {
+    const p = payments[i];
+    if (p.deleted_at) continue;
+    const list = map.get(p.pedido_id);
+    if (list) list.push(p);
+    else map.set(p.pedido_id, [p]);
+  }
+  return map;
 }
 
 const SORT_LABELS: Record<RouteSortBy, string> = {
@@ -249,6 +270,7 @@ export function buildPortfolioPdfData({
   customers,
   zones,
   payments = [],
+  preIndexedPayments,
   profiles = [],
   exchangeRate,
   collectorId,
@@ -273,14 +295,8 @@ export function buildPortfolioPdfData({
         ? new Set([zoneId])
         : null;
 
-  // Index payments by order id
-  const paymentsByOrder = new Map<string, Payment[]>();
-  for (const p of payments) {
-    if (p.deleted_at) continue;
-    const list = paymentsByOrder.get(p.pedido_id) ?? [];
-    list.push(p);
-    paymentsByOrder.set(p.pedido_id, list);
-  }
+  // Reuse pre-indexed payments map when provided (avoids re-indexing 16k+ payments on every filter change)
+  const paymentsByOrder = preIndexedPayments ?? indexPaymentsByOrder(payments);
 
   const now = referenceDate ? new Date(referenceDate.getTime()) : new Date();
   const effectivePeriod: RouteDuePeriod = duePeriod ?? (onlyOverdue ? "overdue" : "all");
@@ -292,16 +308,22 @@ export function buildPortfolioPdfData({
     now,
   );
 
-  // 1. Filter eligible collectible orders
+  // 1. Filter eligible collectible orders (delivered orders with pending balance)
   const collectibleOrders = orders.filter((order) => {
     if (order.deleted_at) return false;
+    if (!isCollectibleOrder(order.estado)) return false;
     // Must have pending balance
     const balanceUsd = getPendingBalanceUsd(order);
     if (balanceUsd <= 0.005) return false;
 
-    // Filter by collector if specified
-    if (collectorId && order.cobrador_asignado_id !== collectorId) {
-      return false;
+    // Filter by collector or first-instance delivery supervisor route
+    if (collectorId) {
+      const matchesAssigned = order.cobrador_asignado_id === collectorId;
+      const matchesSupervisorRoute =
+        !order.cobrador_asignado_id && order.supervisor_id === collectorId;
+      if (!matchesAssigned && !matchesSupervisorRoute) {
+        return false;
+      }
     }
 
     // Customer must exist
@@ -503,79 +525,173 @@ export function buildPortfolioPdfData({
  * Implements the Compact Voucher / Route Ticket design pattern (ADR-41) for high field efficiency,
  * minimal cognitive load, clear debt prominence, inline payments history, and complete field slip.
  */
-export function generateRouteSheetHtml(data: PortfolioPdfData): string {
-  const { summary, items } = data;
+function formatOrderCode(code: string): string {
+  return code.startsWith("#") ? code : `#${code}`;
+}
 
-  const renderPaymentsLine = (cobros: PortfolioPdfData["items"][number]["pedidos"][number]["cobros"]) => {
-    if (cobros.length === 0) return "";
-    const parts = cobros
-      .map(
-        (c) =>
-          `${formatDate(c.fechaCobro)} ${formatUsd(c.montoUsd)} (${c.metodoPagoLabel}${c.numeroTransaccion ? ` #${c.numeroTransaccion}` : ""})`,
-      )
-      .join(" &middot; ");
-    return `<div class="abonos-line">Abonos (${cobros.length}): ${parts}</div>`;
-  };
+function renderClientRowHtml(
+  client: RouteCustomerItem,
+  idx: number,
+  includePaymentHistory: boolean,
+  maxPaymentsPerOrder: number,
+): string {
+  const hasMultipleOrders = client.pedidos.length > 1;
 
-  const clientRowsHtml = items
-    .map((client, idx) => {
-      const ordersHtml = client.pedidos
-        .map((p) => {
-          const statusBadge = p.esVencido
-            ? `<span class="badge-overdue">Venc +${p.diasMora}d</span>`
-            : `<span class="badge-current">Al d&iacute;a</span>`;
-          const multiDue =
-            client.pedidos.length > 1
-              ? ` &middot; <strong class="order-due">${formatUsd(p.saldoPendienteUsd)}</strong>`
-              : "";
+  const ordersHtml = client.pedidos
+    .map((p) => {
+      const statusBadge = p.esVencido
+        ? `<span class="badge-overdue">Venc +${p.diasMora}d</span>`
+        : `<span class="badge-current">Al d&iacute;a</span>`;
+      const multiDue = hasMultipleOrders
+        ? ` &middot; <strong class="order-due">${formatUsd(p.saldoPendienteUsd)}</strong>`
+        : "";
+      return `
+        <div class="order-line">
+          <span class="order-code">${formatOrderCode(p.codigoCorto)}</span>
+          ${statusBadge}
+          <span class="order-dates">Vence ${formatDate(p.fechaVencimiento)}${multiDue}</span>
+        </div>
+      `;
+    })
+    .join("");
+
+  const totalPaid = client.pedidos.reduce((sum, p) => sum + p.montoPagadoUsd, 0);
+
+  let paymentsSubRowHtml = "";
+  if (includePaymentHistory) {
+    const paymentRows: {
+      orderCode: string;
+      payment: RoutePaymentItem;
+    }[] = [];
+    let omittedCount = 0;
+
+    for (const order of client.pedidos) {
+      if (order.cobros.length === 0) continue;
+      const sliced =
+        order.cobros.length > maxPaymentsPerOrder
+          ? order.cobros.slice(0, maxPaymentsPerOrder)
+          : order.cobros;
+      omittedCount += order.cobros.length - sliced.length;
+      for (const payment of sliced) {
+        paymentRows.push({ orderCode: order.codigoCorto, payment });
+      }
+    }
+
+    if (paymentRows.length > 0) {
+      const rowsHtml = paymentRows
+        .map(({ orderCode, payment }) => {
+          const refParts: string[] = [];
+          if (payment.numeroTransaccion) refParts.push(`#${payment.numeroTransaccion}`);
+          if (payment.numeroRecibo) refParts.push(payment.numeroRecibo);
+          const refText = refParts.length > 0 ? refParts.join(" &middot; ") : "&mdash;";
+
           return `
-            <div class="order-line">
-              <span class="order-code">#${p.codigoCorto}</span>
-              ${statusBadge}
-              <span class="order-dates">Vence ${formatDate(p.fechaVencimiento)}${multiDue}</span>
-            </div>
-            ${renderPaymentsLine(p.cobros)}
+            <tr>
+              ${hasMultipleOrders ? `<td class="ab-order">${formatOrderCode(orderCode)}</td>` : ""}
+              <td class="ab-date">${formatDate(payment.fechaCobro)}</td>
+              <td class="ab-method">${payment.metodoPagoLabel}</td>
+              <td class="ab-ref">${refText}</td>
+              <td class="ab-amount">${formatUsd(payment.montoUsd)}</td>
+            </tr>
           `;
         })
         .join("");
 
-      const totalPaid = client.pedidos.reduce((sum, p) => sum + p.montoPagadoUsd, 0);
+      const moreNote =
+        omittedCount > 0
+          ? `<div class="abonos-more">+${omittedCount} ${omittedCount === 1 ? "abono anterior" : "abonos anteriores"}</div>`
+          : "";
 
-      return `
-        <tr class="ledger-row">
-          <td class="col-client">
-            <div class="client-top">
-              <span class="index-num">${idx + 1}</span>
-              <span class="client-name">${client.clienteNombre}</span>
-            </div>
-            <div class="client-sub">${client.zonaNombre} &middot; ${client.clienteTelefono}</div>
-            <div class="client-addr">${client.clienteDireccion}</div>
-          </td>
-          <td class="col-order">
-            ${ordersHtml}
-          </td>
-          <td class="col-debt">
-            <div class="debt-usd">${formatUsd(client.totalDeudaUsd)}</div>
-            ${totalPaid > 0 ? `<div class="debt-paid">Abon: ${formatUsd(totalPaid)}</div>` : ""}
-          </td>
-          <td class="col-slip">
-            <div class="slip-line">
-              <span>Monto: ____________</span>
-              <span>Ref: __________</span>
-            </div>
-            <div class="slip-methods">
-              <span><span class="chk-box"></span>$</span>
-              <span><span class="chk-box"></span>Bs</span>
-              <span><span class="chk-box"></span>PM</span>
-              <span><span class="chk-box"></span>Trf</span>
-              <span class="slip-sep">|</span>
-              <span><span class="chk-box"></span>Aus</span>
-              <span><span class="chk-box"></span>Reag</span>
+      paymentsSubRowHtml = `
+        <tr class="abonos-subrow">
+          <td colspan="4">
+            <div class="abonos-box">
+              <table class="abonos-table${hasMultipleOrders ? " abonos-multi" : ""}">
+                <thead>
+                  <tr>
+                    ${hasMultipleOrders ? `<th class="ab-order">Pedido</th>` : ""}
+                    <th class="ab-date">Fecha</th>
+                    <th class="ab-method">M&eacute;todo</th>
+                    <th class="ab-ref">Referencia / Recibo</th>
+                    <th class="ab-amount">Monto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rowsHtml}
+                </tbody>
+              </table>
+              ${moreNote}
             </div>
           </td>
         </tr>
       `;
-    })
+    }
+  }
+
+  return `
+    <tbody class="client-group">
+      <tr class="ledger-row${paymentsSubRowHtml ? " has-abonos" : ""}">
+        <td class="col-client">
+          <div class="client-top">
+            <span class="index-num">${idx + 1}</span>
+            <span class="client-name">${client.clienteNombre}</span>
+          </div>
+          <div class="client-sub">${client.zonaNombre} &middot; ${client.clienteTelefono}</div>
+          <div class="client-addr">${client.clienteDireccion}</div>
+        </td>
+        <td class="col-order">
+          ${ordersHtml}
+        </td>
+        <td class="col-debt">
+          <div class="debt-usd">${formatUsd(client.totalDeudaUsd)}</div>
+          ${totalPaid > 0 ? `<div class="debt-paid">Abon: ${formatUsd(totalPaid)}</div>` : ""}
+        </td>
+        <td class="col-slip">
+          <div class="slip-line">
+            <span>Monto: _________</span>
+            <span>Ref: ________</span>
+          </div>
+          <div class="slip-methods">
+            <span><span class="chk-box"></span>$</span>
+            <span><span class="chk-box"></span>Bs</span>
+            <span><span class="chk-box"></span>PM</span>
+            <span><span class="chk-box"></span>Trf</span>
+            <span class="slip-sep">|</span>
+            <span><span class="chk-box"></span>Aus</span>
+            <span><span class="chk-box"></span>Reag</span>
+          </div>
+        </td>
+      </tr>
+      ${paymentsSubRowHtml}
+    </tbody>
+  `;
+}
+
+async function yieldToMainThread(): Promise<void> {
+  if (
+    typeof window !== "undefined" &&
+    "scheduler" in window &&
+    typeof (window as unknown as { scheduler?: { yield?: () => Promise<void> } }).scheduler?.yield ===
+      "function"
+  ) {
+    await (window as unknown as { scheduler: { yield: () => Promise<void> } }).scheduler.yield();
+    return;
+  }
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+export function generateRouteSheetHtml(
+  data: PortfolioPdfData,
+  options: RouteSheetHtmlOptions = {},
+): string {
+  const { summary, items } = data;
+  const includePaymentHistory = options.includePaymentHistory ?? true;
+  const maxPaymentsPerOrder = options.maxPaymentsPerOrder ?? Number.POSITIVE_INFINITY;
+
+  const clientRowsHtml = items
+    .map((client, idx) =>
+      renderClientRowHtml(client, idx, includePaymentHistory, maxPaymentsPerOrder),
+    )
     .join("");
 
   return `
@@ -697,7 +813,7 @@ export function generateRouteSheetHtml(data: PortfolioPdfData): string {
       border: 1px solid #d6d3d1;
       border-radius: 6px;
     }
-    .ledger-table thead th {
+    .ledger-table > thead > tr > th {
       background: #f5f2ec;
       color: #44403c;
       font-size: 6.5pt;
@@ -708,15 +824,22 @@ export function generateRouteSheetHtml(data: PortfolioPdfData): string {
       padding: 4px 6px;
       border-bottom: 1.2px solid #a8a29e;
     }
-    .ledger-table thead th.th-right {
+    .ledger-table > thead > tr > th.th-right {
       text-align: right;
+    }
+    .client-group {
+      page-break-inside: avoid;
+      break-inside: avoid;
     }
     .ledger-row {
       page-break-inside: avoid;
       break-inside: avoid;
       border-bottom: 1px solid #e7e5e4;
     }
-    .ledger-row:nth-child(even) {
+    .ledger-row.has-abonos {
+      border-bottom: none;
+    }
+    .client-group:nth-of-type(even) .ledger-row {
       background: #faf9f7;
     }
     .ledger-row td {
@@ -812,11 +935,96 @@ export function generateRouteSheetHtml(data: PortfolioPdfData): string {
       font-size: 6pt;
       font-weight: 700;
     }
-    .abonos-line {
-      font-size: 6pt;
+    .abonos-subrow {
+      border-bottom: 1px solid #e7e5e4;
+      background: #ffffff;
+    }
+    .client-group:nth-of-type(even) .abonos-subrow {
+      background: #faf9f7;
+    }
+    .abonos-subrow > td {
+      padding: 0 6px 4px 24px;
+    }
+    .abonos-box {
+      border-left: 2px solid #c7d2fe;
+      background: #f8f7f4;
+      border-radius: 0 4px 4px 0;
+      padding: 2.5px 6px;
+    }
+    .abonos-more {
+      font-size: 5.8pt;
+      font-weight: 600;
+      color: #78716c;
+      margin-top: 2px;
+      text-align: right;
+    }
+    .abonos-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    .abonos-table th {
+      font-size: 5.5pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.25px;
+      color: #78716c;
+      text-align: left;
+      padding: 1px 4px 1.5px 0;
+      border-bottom: 0.6px solid #e7e5e4;
+    }
+    .abonos-table td {
+      font-size: 6.2pt;
+      color: #44403c;
+      padding: 1.5px 4px 1px 0;
+      vertical-align: middle;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .abonos-table .ab-date {
+      width: 15%;
+      font-family: monospace;
+      font-variant-numeric: tabular-nums;
       color: #57534e;
-      margin-top: 1px;
-      line-height: 1.15;
+    }
+    .abonos-table .ab-method {
+      width: 28%;
+      font-weight: 600;
+      color: #1c1917;
+    }
+    .abonos-table .ab-ref {
+      width: 39%;
+      font-family: monospace;
+      font-variant-numeric: tabular-nums;
+      color: #57534e;
+    }
+    .abonos-table .ab-amount {
+      width: 18%;
+      text-align: right;
+      padding-right: 0;
+      font-family: monospace;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #15803d;
+    }
+    .abonos-table.abonos-multi .ab-order {
+      width: 12%;
+      font-family: monospace;
+      font-weight: 800;
+      color: #1c1917;
+    }
+    .abonos-table.abonos-multi .ab-date {
+      width: 14%;
+    }
+    .abonos-table.abonos-multi .ab-method {
+      width: 24%;
+    }
+    .abonos-table.abonos-multi .ab-ref {
+      width: 34%;
+    }
+    .abonos-table.abonos-multi .ab-amount {
+      width: 16%;
     }
     .debt-usd {
       font-size: 8.5pt;
@@ -918,9 +1126,7 @@ export function generateRouteSheetHtml(data: PortfolioPdfData): string {
         <th>Cobro en campo</th>
       </tr>
     </thead>
-    <tbody>
-      ${clientRowsHtml}
-    </tbody>
+    <!--CLIENT_ROWS-->${clientRowsHtml}
   </table>
 
   <div class="footer">
@@ -930,4 +1136,91 @@ export function generateRouteSheetHtml(data: PortfolioPdfData): string {
 </body>
 </html>
   `;
+}
+
+/**
+ * Non-blocking version of `generateRouteSheetHtml` that yields to the main thread
+ * every ~50ms via `scheduler.yield()` (with `setTimeout` fallback) so clicking Print/PDF
+ * on large portfolios never freezes the UI or hurts INP.
+ */
+export async function generateRouteSheetHtmlAsync(
+  data: PortfolioPdfData,
+  options: RouteSheetHtmlOptions = {},
+): Promise<string> {
+  const { items } = data;
+  const includePaymentHistory = options.includePaymentHistory ?? true;
+  const maxPaymentsPerOrder = options.maxPaymentsPerOrder ?? 3;
+
+  // Small portfolios (< 60 clients) complete in < 5ms synchronously without overhead
+  if (items.length < 60) {
+    return generateRouteSheetHtml(data, { includePaymentHistory, maxPaymentsPerOrder });
+  }
+
+  const parts: string[] = new Array(items.length);
+  let deadline = performance.now() + 50;
+  for (let i = 0; i < items.length; i++) {
+    parts[i] = renderClientRowHtml(items[i], i, includePaymentHistory, maxPaymentsPerOrder);
+    if (performance.now() >= deadline) {
+      await yieldToMainThread();
+      deadline = performance.now() + 50;
+    }
+  }
+
+  const shell = generateRouteSheetHtml({ summary: data.summary, items: [] }, options);
+  return shell.replace("<!--CLIENT_ROWS-->", () => parts.join(""));
+}
+
+function escapeCsvCell(value: string | number | null | undefined): string {
+  return formatSafeCsvCell(value);
+}
+
+/**
+ * Generates an instant UTF-8 CSV (with BOM for Excel) of the filtered route portfolio.
+ */
+export function generateRouteSheetCsv(data: PortfolioPdfData): string {
+  const headers = [
+    "#",
+    "Cliente",
+    "Cédula/RIF",
+    "Teléfono",
+    "Zona",
+    "Dirección",
+    "Pedido",
+    "Estado",
+    "Días Mora",
+    "Vencimiento",
+    "Total USD",
+    "Pagado USD",
+    "Exigible USD",
+    "Exigible Bs",
+    "Cant. Abonos",
+  ];
+  const lines: string[] = [headers.join(",")];
+  let rowIndex = 1;
+  for (const client of data.items) {
+    for (const order of client.pedidos) {
+      lines.push(
+        [
+          rowIndex++,
+          client.clienteNombre,
+          client.clienteCedula,
+          client.clienteTelefono,
+          client.zonaNombre,
+          client.clienteDireccion,
+          formatOrderCode(order.codigoCorto),
+          order.esVencido ? "Vencido" : "Al día",
+          order.diasMora,
+          order.fechaVencimiento.slice(0, 10),
+          order.montoTotalUsd.toFixed(2),
+          order.montoPagadoUsd.toFixed(2),
+          order.saldoPendienteUsd.toFixed(2),
+          order.saldoPendienteVes.toFixed(2),
+          order.cobros.length,
+        ]
+          .map(escapeCsvCell)
+          .join(","),
+      );
+    }
+  }
+  return `\uFEFF${lines.join("\r\n")}`;
 }

@@ -18,6 +18,7 @@ import {
 } from "@/lib/domain/reconciliation";
 import {
   filterVisibleOrders,
+  filterVisiblePayments,
   canEditPayment,
   canVerifyPayment,
 } from "@/lib/domain/permissions";
@@ -143,41 +144,62 @@ export function usePaymentsPage() {
     return [...set].sort((a, b) => a.localeCompare(b, "es"));
   }, [payments]);
 
+  // Pre-sort role-scoped payments ONCE instead of re-sorting 16k+ rows on every filter/keystroke
+  const scopedSortedPayments = useMemo(() => {
+    if (!user) return [];
+    const scoped = filterVisiblePayments(user.role, user.id, payments, visibleOrders);
+    return [...scoped].sort((a, b) => (a.fecha_cobro < b.fecha_cobro ? 1 : -1));
+  }, [user, payments, visibleOrders]);
+
   const visiblePayments = useMemo(() => {
-    const ids = new Set(visibleOrders.map((p) => p.id));
     const q = searchQuery.trim().toLowerCase();
     const f = filters;
-    return payments
-      .filter((c) => ids.has(c.pedido_id))
-      .filter((c) => {
-        if (q) {
-          const matchesReceipt = (c.numero_recibo ?? "").toLowerCase().includes(q);
-          const matchesTransaction = (c.numero_transaccion ?? "").toLowerCase().includes(q);
+    const queryRef = f.referencia ? f.referencia.replace(/\D/g, "") : "";
+    const hasAnyFilter =
+      Boolean(q) ||
+      Boolean(f.desde) ||
+      Boolean(f.hasta) ||
+      Boolean(f.banco) ||
+      Boolean(f.metodo) ||
+      Boolean(f.verificado) ||
+      Boolean(queryRef);
+
+    if (!hasAnyFilter) return scopedSortedPayments;
+
+    const result: Payment[] = [];
+    for (let i = 0; i < scopedSortedPayments.length; i++) {
+      const c = scopedSortedPayments[i];
+      if (f.verificado === "si" && !c.verificado) continue;
+      if (f.verificado === "no" && c.verificado) continue;
+      if (f.metodo && c.metodo_pago !== f.metodo) continue;
+      if (f.banco && (c.banco_emisor ?? "") !== f.banco) continue;
+      if (f.desde || f.hasta) {
+        const day = c.fecha_cobro.slice(0, 10);
+        if (f.desde && day < f.desde) continue;
+        if (f.hasta && day > f.hasta) continue;
+      }
+      if (queryRef) {
+        const ref = (c.numero_transaccion ?? "").replace(/\D/g, "");
+        if (!ref.includes(queryRef)) continue;
+      }
+      if (q) {
+        const matchesReceipt = (c.numero_recibo ?? "").toLowerCase().includes(q);
+        const matchesTransaction = (c.numero_transaccion ?? "").toLowerCase().includes(q);
+        let matchesCustomer = false;
+        if (!matchesReceipt && !matchesTransaction) {
           const customer = customersMap.get(c.cliente_id);
-          const matchesCustomer = customer
+          matchesCustomer = customer
             ? customer.nombre.toLowerCase().includes(q) ||
               matchesPhone(customer.telefono, q) ||
               customer.cedula_numero.includes(q)
             : false;
-          if (!matchesReceipt && !matchesTransaction && !matchesCustomer) return false;
         }
-
-        const day = c.fecha_cobro.slice(0, 10);
-        if (f.desde && day < f.desde) return false;
-        if (f.hasta && day > f.hasta) return false;
-        if (f.banco && (c.banco_emisor ?? "") !== f.banco) return false;
-        if (f.metodo && c.metodo_pago !== f.metodo) return false;
-        if (f.verificado === "si" && !c.verificado) return false;
-        if (f.verificado === "no" && c.verificado) return false;
-        if (f.referencia) {
-          const ref = (c.numero_transaccion ?? "").replace(/\D/g, "");
-          const queryRef = f.referencia.replace(/\D/g, "");
-          if (queryRef && !ref.includes(queryRef)) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => (a.fecha_cobro < b.fecha_cobro ? 1 : -1));
-  }, [visibleOrders, payments, customersMap, searchQuery, filters]);
+        if (!matchesReceipt && !matchesTransaction && !matchesCustomer) continue;
+      }
+      result.push(c);
+    }
+    return result;
+  }, [scopedSortedPayments, customersMap, searchQuery, filters]);
 
   const activeChips = useMemo(() => {
     const list: { key: keyof PaymentFilters; label: string }[] = [];

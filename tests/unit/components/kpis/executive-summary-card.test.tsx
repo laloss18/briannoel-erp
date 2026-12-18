@@ -35,11 +35,11 @@ describe("ExecutiveSummaryCard", () => {
     );
 
     expect(screen.getByText("Últimos 30 días")).toBeInTheDocument();
-    expect(screen.getByText("Ventas")).toBeInTheDocument();
-    expect(screen.getByText("Cobranza")).toBeInTheDocument();
-    expect(screen.getByText("BPP")).toBeInTheDocument();
-    expect(screen.getByText("Cartera vencida")).toBeInTheDocument();
-    expect(screen.getByText(/Balance operativo:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Balance del período:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cobro promedio de \$200\.00 por pedido/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Copiar resumen/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Compartir resumen por WhatsApp/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Descargar resumen/i })).toBeInTheDocument();
   });
 
   it("renders collection-focused scorecard for cobrador role", () => {
@@ -60,9 +60,9 @@ describe("ExecutiveSummaryCard", () => {
       />,
     );
 
-    expect(screen.getByText("Cobranza acumulada")).toBeInTheDocument();
-    expect(screen.getByText("Cartera vencida")).toBeInTheDocument();
-    expect(screen.getByText(/Gestión de cobranzas:/i)).toBeInTheDocument();
-    expect(screen.queryByText("Ventas")).not.toBeInTheDocument();
+    expect(screen.getByText("Hoy")).toBeInTheDocument();
+    expect(screen.getByText(/Resumen de cobros:/i)).toBeInTheDocument();
+    expect(screen.getByText(/\$2,800\.00/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Balance del período:/i)).not.toBeInTheDocument();
   });
 });

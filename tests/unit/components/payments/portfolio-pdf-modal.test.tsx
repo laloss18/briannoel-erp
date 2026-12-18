@@ -133,8 +133,10 @@ describe("PortfolioPdfModal", () => {
     expect(screen.getAllByText("Bodega La Bendición")[0]).toBeInTheDocument();
     expect(screen.getAllByText(/Av\. Bolívar #10/i)[0]).toBeInTheDocument();
     expect(screen.getAllByText(/Exigible/i).length).toBeGreaterThanOrEqual(1);
-    // Verifies previous payment is listed under order
-    expect(screen.getAllByText(/Abonos \(1\)/i)[0]).toBeInTheDocument();
+    // Verifies previous payment is listed in a structured aligned table under the order
+    expect(screen.getByText("Fecha")).toBeInTheDocument();
+    expect(screen.getByText("Método")).toBeInTheDocument();
+    expect(screen.getByText("Monto")).toBeInTheDocument();
     expect(screen.getByText(/EFEC-01/i)).toBeInTheDocument();
   });
 

@@ -35,7 +35,7 @@ function makePayment(partial: Partial<Payment>): Payment {
 describe("ChannelBreakdownCard", () => {
   it("displays empty state when there are no payments", () => {
     render(<ChannelBreakdownCard cobros={[]} />);
-    expect(screen.getByText("Desglose por canal de recaudación")).toBeInTheDocument();
+    expect(screen.getByText("Cobros por método de pago")).toBeInTheDocument();
     expect(
       screen.getByText("No hay cobros registrados en el período seleccionado."),
     ).toBeInTheDocument();

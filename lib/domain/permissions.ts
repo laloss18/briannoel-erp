@@ -1,4 +1,4 @@
-import type { Customer, Order, Role } from "@/types";
+import type { Customer, Order, Payment, Role } from "@/types";
 
 /** Supervisors, admins, and owners have full cross-zone customer visibility. */
 export function isCustomerManagementRole(role: Role): boolean {
@@ -112,31 +112,79 @@ export function canCreateOrder(role: Role): boolean {
 }
 
 export function canViewAllOrders(role: Role): boolean {
-  return isCustomerManagementRole(role);
+  return role === "admin" || role === "owner";
 }
 
 /**
- * Mirrors the `pedidos_read_by_role` RLS policy.
- * Collectors only see overdue orders explicitly assigned to them (ADR-25).
+ * Mirrors the `pedidos_read_by_role` RLS policy (migration 0016).
+ * - owner/admin: all orders
+ * - supervisor: own orders (supervisor_id or promotor_id) + unassigned `captado` orders
+ * - promotor: own captured orders
+ * - cobrador: assigned overdue orders (ADR-25)
+ * - almacen: evaluado/entregado orders
  */
 export function filterVisibleOrders(role: Role, userId: string, orders: Order[]): Order[] {
   if (canViewAllOrders(role)) return orders;
+  if (role === "supervisor") {
+    return orders.filter(
+      (o) =>
+        o.supervisor_id === userId ||
+        o.promotor_id === userId ||
+        (o.estado === "captado" && !o.supervisor_id),
+    );
+  }
   if (role === "promotor") return orders.filter((o) => o.promotor_id === userId);
   if (role === "cobrador") {
     return orders.filter(
       (o) => o.deuda_estado === "vencido" && o.cobrador_asignado_id === userId,
     );
   }
+  if (role === "almacen") {
+    return orders.filter((o) => o.estado === "evaluado" || o.estado === "entregado");
+  }
   return [];
 }
 
 export function canViewOrder(role: Role, userId: string, order: Order): boolean {
   if (canViewAllOrders(role)) return true;
+  if (role === "supervisor") {
+    return (
+      order.supervisor_id === userId ||
+      order.promotor_id === userId ||
+      (order.estado === "captado" && !order.supervisor_id)
+    );
+  }
   if (role === "promotor") return order.promotor_id === userId;
   if (role === "cobrador") {
     return order.deuda_estado === "vencido" && order.cobrador_asignado_id === userId;
   }
+  if (role === "almacen") {
+    return order.estado === "evaluado" || order.estado === "entregado";
+  }
   return false;
+}
+
+/**
+ * Mirrors the `cobros_read_by_role` RLS policy (migration 0016).
+ * Supervisors only see payments they collected (`supervisor_id` or `registrado_por`).
+ */
+export function filterVisiblePayments(
+  role: Role,
+  userId: string,
+  payments: Payment[],
+  visibleOrders: Order[] = [],
+): Payment[] {
+  if (role === "admin" || role === "owner") return payments;
+  if (role === "supervisor") {
+    return payments.filter((p) => p.supervisor_id === userId || p.registrado_por === userId);
+  }
+  if (role === "cobrador") {
+    const orderIds = new Set(visibleOrders.map((o) => o.id));
+    return payments.filter(
+      (p) => p.cobrador_id === userId || p.registrado_por === userId || orderIds.has(p.pedido_id),
+    );
+  }
+  return [];
 }
 
 export function canEvaluateOrder(role: Role): boolean {

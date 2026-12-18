@@ -1,8 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { MapPin, Plus, Users } from "lucide-react";
+import { ArrowRightLeft, MapPin, Plus, Users } from "lucide-react";
 import { CustomerCard } from "@/components/customers/customer-card";
 import { CreditScoreRing } from "@/components/customers/credit-score-ring";
 import { CardMenu } from "@/components/ui/action-menu";
@@ -52,9 +53,18 @@ const Modal = dynamic(
   { ssr: false },
 );
 
+const TransferPortfolioModal = dynamic(
+  () =>
+    import("@/components/customers/transfer-portfolio-modal").then(
+      (m) => m.TransferPortfolioModal,
+    ),
+  { ssr: false },
+);
+
 export default function ClientesPage() {
   const { viewMode, effectiveMode, setViewMode } = useResponsiveViewMode("cards");
   const { formatRef } = useCurrencyRef();
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
   const {
     user,
     router,
@@ -104,6 +114,16 @@ export default function ClientesPage() {
         action={
           <div className="hidden md:flex items-center gap-2">
             <ViewModeToggle value={viewMode} onChange={setViewMode} />
+            {user.role === "owner" || user.role === "admin" ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setTransferModalOpen(true)}
+              >
+                <ArrowRightLeft className="h-4 w-4" aria-hidden />
+                Traspasar cartera
+              </Button>
+            ) : null}
             {canManageZones ? (
               <Button variant="secondary" size="sm" onClick={() => router.push("/zonas")}>
                 <MapPin className="h-4 w-4" aria-hidden />
@@ -458,6 +478,15 @@ export default function ClientesPage() {
             />
           </div>
         </Modal>
+      ) : null}
+
+      {transferModalOpen ? (
+        <TransferPortfolioModal
+          open={transferModalOpen}
+          onClose={() => setTransferModalOpen(false)}
+          customers={customers}
+          zones={Array.from(zonesMap.values())}
+        />
       ) : null}
     </div>
   );

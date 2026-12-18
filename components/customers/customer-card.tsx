@@ -180,7 +180,11 @@ export const CustomerCard = memo(function CustomerCard({
                   size="sm"
                   className="shrink-0 py-0.5 px-2 text-xs font-semibold whitespace-nowrap gap-1"
                 >
-                  <span>Deuda</span>
+                  <span>
+                    {!verMontos && summary.deudaEstado === "vencido"
+                      ? "Con deuda vencida"
+                      : "Deuda"}
+                  </span>
                   {verMontos && summary.deudaUsd > 0 ? (
                     <span className="font-mono font-bold tabular-nums">
                       {formatearRef(summary.deudaUsd)}

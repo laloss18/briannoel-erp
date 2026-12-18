@@ -29,7 +29,7 @@ describe("UpcomingExpirationsCard", () => {
       />,
     );
 
-    expect(screen.getByText("Vencimientos Próximos (1 a 4 días)")).toBeInTheDocument();
+    expect(screen.getByText("Vencimientos próximos (1 a 4 días)")).toBeInTheDocument();
     expect(screen.getByText("Panadería La Flor")).toBeInTheDocument();
     expect(screen.getByText(/En 2 días/i)).toBeInTheDocument();
   });

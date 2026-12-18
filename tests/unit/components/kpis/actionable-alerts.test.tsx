@@ -15,7 +15,7 @@ describe("ActionableAlerts", () => {
   it("displays empty state when there are no alerts", () => {
     render(<ActionableAlerts alertas={[]} />);
     expect(
-      screen.getByText("Todo en orden. No hay alertas para este período."),
+      screen.getByText("Todo al día. No hay alertas activas para este período."),
     ).toBeInTheDocument();
   });
 

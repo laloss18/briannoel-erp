@@ -146,8 +146,8 @@ export function ChannelBreakdownCard({
   if (channels.length === 0) {
     return (
       <Card className={`p-4 ${className ?? ""}`}>
-        <h3 className="text-base font-semibold text-foreground">
-          Desglose por canal de recaudación
+        <h3 className="text-sm sm:text-base font-semibold text-foreground">
+          Cobros por método de pago
         </h3>
         <p className="py-6 text-center text-sm text-muted">
           No hay cobros registrados en el período seleccionado.
@@ -160,11 +160,11 @@ export function ChannelBreakdownCard({
     <Card className={`flex flex-col gap-4 p-4 ${className ?? ""}`}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-base font-semibold text-foreground">
-            Desglose por canal de recaudación
+          <h3 className="text-sm sm:text-base font-semibold text-foreground">
+            Cobros por método de pago
           </h3>
           <p className="text-xs text-muted tabular-nums">
-            Distribución del dinero recaudado por vía de pago ({formatNumber(totalTransactions)} cobros)
+            Distribución del dinero cobrado por vía de pago ({formatNumber(totalTransactions)} cobros)
           </p>
         </div>
         <div className="flex flex-wrap items-baseline gap-3 self-start sm:self-auto">
@@ -176,7 +176,7 @@ export function ChannelBreakdownCard({
           </div>
           {totalCollectedBs > 0 && (
             <div className="flex items-baseline gap-1.5 border-l border-border/60 pl-3">
-              <span className="text-xs font-medium text-muted">Total Bancos:</span>
+              <span className="text-xs font-medium text-muted">Total en Bs:</span>
               <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-primary">
                 {formatVes(totalCollectedBs)}
               </span>

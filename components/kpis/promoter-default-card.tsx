@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ArrowUpDown,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -13,8 +12,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { FilterSelect } from "@/components/ui/filter-drawer";
 import { InfoHint } from "@/components/ui/info-hint";
-import { Select } from "@/components/ui/input";
 import { formatNumber } from "@/lib/utils/format";
 import { useCurrencyRef } from "@/lib/hooks/use-currency-ref";
 import type { PromoterDefaultSummary } from "@/lib/domain/kpis";
@@ -81,11 +80,11 @@ export function PromoterDefaultCard({
   const visibleItems = isExpanded ? sortedPromoters : sortedPromoters.slice(0, 5);
 
   return (
-    <Card className="flex flex-col gap-3.5 p-4 sm:p-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+    <Card className="flex flex-col gap-3.5 p-4">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5">
         <div className="flex items-center gap-1.5">
-          <h3 className="font-semibold text-foreground text-base sm:text-lg">
-            Calidad de Cartera por Promotor
+          <h3 className="font-semibold text-foreground text-sm sm:text-base">
+            Calidad de cartera por promotor
           </h3>
           <InfoHint
             texto="Evalúa la efectividad de la captación. Moroso = pedido impago con más de 21 días desde la entrega (+6 días vencido). Permite distinguir a los promotores que colocan pedidos en clientes cumplidores."
@@ -93,23 +92,20 @@ export function PromoterDefaultCard({
           />
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
-          <span className="text-muted flex items-center gap-1 shrink-0">
-            <ArrowUpDown className="h-3 w-3" aria-hidden />
-            Ordenar por:
-          </span>
-          <Select
-            value={sortOrder}
-            onChange={(e) => setSortOrder(e.target.value as PromoterSortOrder)}
-            aria-label="Ordenar promotores por"
-            className="w-auto min-h-[44px] h-11 text-xs font-semibold"
-          >
-            <option value="mora_desc">Mayor morosidad</option>
-            <option value="cumplimiento_desc">Mayor cumplimiento</option>
-            <option value="facturado_desc">Mayor facturado</option>
-            <option value="pedidos_desc">Más pedidos</option>
-          </Select>
-        </div>
+        <FilterSelect
+          id="kpi-promoters-sort"
+          label="Ordenar por"
+          value={sortOrder}
+          defaultValue="mora_desc"
+          onChange={(v) => setSortOrder((v || "mora_desc") as PromoterSortOrder)}
+          className="w-full sm:w-52"
+          options={[
+            { id: "mora_desc", label: "Mayor morosidad" },
+            { id: "cumplimiento_desc", label: "Mayor cumplimiento" },
+            { id: "facturado_desc", label: "Mayor facturado" },
+            { id: "pedidos_desc", label: "Más pedidos" },
+          ]}
+        />
       </div>
 
       <div className="flex items-center justify-between text-xs text-muted">

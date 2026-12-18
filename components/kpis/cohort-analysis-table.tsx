@@ -68,7 +68,7 @@ export function CohortAnalysisTable({
               <th className="px-2 py-2 text-right font-semibold">Facturado</th>
               <th className="px-2 py-2 text-right font-semibold">Cobrado</th>
               <th className="px-2 py-2 text-right font-semibold">
-                BPP ({currencyRef === "EUR" ? "€" : "$"}/ped.)
+                Promedio/ped. ({currencyRef === "EUR" ? "€" : "$"})
               </th>
               <th className="px-2 py-2 text-right font-semibold">Pendiente</th>
               <th className="py-2 pl-2 text-right font-semibold">% Cumplimiento</th>
@@ -224,7 +224,9 @@ export function CohortAnalysisTable({
                 <div className="flex flex-col rounded-lg bg-surface-muted/50 p-2">
                   <span className="text-xs text-muted font-medium">Cobrado</span>
                   <span className="text-sm font-bold font-mono tabular-nums text-success">{formatRef(collected)}</span>
-                  <span className="text-xs font-mono tabular-nums text-muted">BPP: {formatRef(personBpp)}/ped.</span>
+                  <span className="text-xs font-mono tabular-nums text-muted">
+                    Prom.: {formatRef(personBpp)}/ped.
+                  </span>
                 </div>
                 <div className="flex flex-col rounded-lg bg-surface-muted/50 p-2">
                   <span className="text-xs text-muted font-medium">Facturado / Saldo</span>

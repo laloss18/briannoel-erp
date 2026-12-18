@@ -44,8 +44,8 @@ describe("CohortSummaryBlocks", () => {
   it("renders 3 organized blocks: collection progress, portfolio health, and cash vs credit structure", () => {
     render(<CohortSummaryBlocks bpp={mockBppSummary} modo="base" />);
 
-    expect(screen.getByText("Progreso de Recaudación")).toBeInTheDocument();
-    expect(screen.getByText("Riesgo y Salud de Cartera")).toBeInTheDocument();
+    expect(screen.getByText("Progreso de cobro")).toBeInTheDocument();
+    expect(screen.getByText("Salud de cartera")).toBeInTheDocument();
     expect(screen.getByText("Contado vs Crédito")).toBeInTheDocument();
 
     expect(screen.getByText("75% recaudado")).toBeInTheDocument();

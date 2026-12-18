@@ -34,11 +34,11 @@ export function ExpirationProjectionCard({
     <Card className="flex flex-col gap-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <h3 className="font-semibold text-foreground text-base sm:text-lg">
-            Proyección de Cobranza (Próximos 7 Días)
+          <h3 className="font-semibold text-foreground text-sm sm:text-base">
+            Cobros proyectados (7 días)
           </h3>
           <InfoHint
-            texto="Suma en USD de las facturas con saldo pendiente cuya fecha de vencimiento cae en los próximos 7 días naturales. Ayuda al supervisor a organizar la ruta de visita y cobro según los días con mayor flujo esperado."
+            texto="Suma de facturas con saldo pendiente cuya fecha de vencimiento cae en los próximos 7 días. Ayuda a organizar la ruta según los días de mayor cobro esperado."
             label="Explicación del flujo proyectado a 7 días"
           />
         </div>

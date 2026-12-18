@@ -55,7 +55,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/clientes", label: "Clientes", icon: Users, roles: ALL_ROLES },
   { href: "/pedidos", label: "Pedidos", icon: Package, roles: ALL_ROLES },
   { href: "/cobros", label: "Cobros", icon: Wallet, roles: PAYMENT_ROLES },
-  { href: "/kpis", label: "KPIs", icon: BarChart3, roles: ALL_ROLES },
+  { href: "/kpis", label: "Indicadores", icon: BarChart3, roles: ALL_ROLES },
 ];
 
 export const NAV_GROUPS: readonly NavGroup[] = [
@@ -79,7 +79,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     title: "Gestión & Catálogos",
     items: [
-      { href: "/kpis", label: "Indicadores (KPIs)", icon: BarChart3, roles: ALL_ROLES },
+      { href: "/kpis", label: "Indicadores", icon: BarChart3, roles: ALL_ROLES },
       { href: "/productos", label: "Catálogo", icon: Package, roles: ["supervisor", "almacen", "admin", "owner"] },
       { href: "/zonas", label: "Gestión de Zonas", icon: MapPin, roles: ["supervisor", "admin", "owner"] },
       { href: "/usuarios", label: "Usuarios y accesos", icon: UserCog, roles: ["owner", "admin"] },
@@ -168,7 +168,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/cobros": "Cobros y Caja",
   "/clientes": "Clientes",
   "/clientes/nuevo": "Nuevo cliente",
-  "/kpis": "Indicadores (KPIs)",
+  "/kpis": "Indicadores",
   "/stock": "Stock del Vehículo",
   "/flujo-efectivo": "Flujo de Efectivo",
   "/nominas": "Nóminas e Incentivos",
