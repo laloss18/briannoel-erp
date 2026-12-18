@@ -1,0 +1,93 @@
+name: Daily Encrypted Database Backup
+
+on:
+  schedule:
+    # Runs daily at 03:00 UTC (23:00 VET)
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Encrypted pg_dump & Offsite Upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Install PostgreSQL 15 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-15 openssl
+
+      - name: Validate required secrets
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Missing SUPABASE_DB_URL secret (use Supabase Session Pooler URI with SSL)."
+            exit 1
+          fi
+          if [ -z "$BACKUP_ENCRYPTION_KEY" ] || [ ${#BACKUP_ENCRYPTION_KEY} -lt 32 ]; then
+            echo "::error::Missing or weak BACKUP_ENCRYPTION_KEY secret (minimum 32 characters)."
+            exit 1
+          fi
+
+      - name: Run pg_dump and encrypt with AES-256-CBC (PBKDF2)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          STAMP=$(date -u +"%Y%m%dT%H%M%SZ")
+          RAW_FILE="/tmp/briannoel-${STAMP}.dump"
+          ENC_FILE="/tmp/briannoel-${STAMP}.dump.enc"
+          SHA_FILE="/tmp/briannoel-${STAMP}.dump.enc.sha256"
+
+          pg_dump "$SUPABASE_DB_URL" \
+            --format=custom \
+            --no-owner \
+            --no-privileges \
+            --schema=public \
+            --file="$RAW_FILE"
+
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+            -in "$RAW_FILE" \
+            -out "$ENC_FILE" \
+            -pass env:BACKUP_ENCRYPTION_KEY
+
+          shred -u "$RAW_FILE" || rm -f "$RAW_FILE"
+          sha256sum "$ENC_FILE" > "$SHA_FILE"
+
+          echo "ENC_FILE=$ENC_FILE" >> "$GITHUB_ENV"
+          echo "SHA_FILE=$SHA_FILE" >> "$GITHUB_ENV"
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          ls -lh "$ENC_FILE" "$SHA_FILE"
+
+      - name: Upload encrypted backup to S3/R2 offsite bucket (if configured)
+        if: ${{ env.HAS_OFFSITE == 'true' }}
+        env:
+          HAS_OFFSITE: ${{ secrets.BACKUP_S3_URI != '' }}
+          BACKUP_S3_URI: ${{ secrets.BACKUP_S3_URI }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.BACKUP_S3_REGION || 'auto' }}
+          BACKUP_S3_ENDPOINT_URL: ${{ secrets.BACKUP_S3_ENDPOINT_URL }}
+        run: |
+          ENDPOINT_ARG=""
+          if [ -n "$BACKUP_S3_ENDPOINT_URL" ]; then
+            ENDPOINT_ARG="--endpoint-url $BACKUP_S3_ENDPOINT_URL"
+          fi
+          aws s3 cp $ENDPOINT_ARG "$ENC_FILE" "${BACKUP_S3_URI}/"
+          aws s3 cp $ENDPOINT_ARG "$SHA_FILE" "${BACKUP_S3_URI}/"
+
+      - name: Archive encrypted backup artifact (30-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: briannoel-db-backup-${{ env.STAMP }}
+          path: |
+            ${{ env.ENC_FILE }}
+            ${{ env.SHA_FILE }}
+          retention-days: 30
+          if-no-files-found: error

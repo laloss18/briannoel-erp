@@ -1,0 +1,7 @@
+packages:
+  - "."
+
+overrides:
+  zod: ">=4.6.6"
+  cross-spawn: ">=7.1.1"
+  minimatch: ">=11.0.10"
